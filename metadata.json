@@ -1,0 +1,8 @@
+{
+  "name": "Totale Traxs",
+  "description": "Precision project management, critical-path Gantt scheduling, dependency engine, Notion-inspired calendar, and time tracking workspace.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

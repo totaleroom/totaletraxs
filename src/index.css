@@ -1,0 +1,771 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ============================================================================
+ * Totale Traxs — High-Contrast Editorial Print Studio Token System
+ * Archival Paper & Carbon Ink (Light) · Obsidian Print Studio (Dark)
+ * Accent: Monochrome Dither + Vermilion Press
+ * ============================================================================ */
+:root {
+  color-scheme: light;
+
+  /* Archival Warm Paper & Carbon Ink Ramp (Ink 1–12) */
+  --ink-1: #fdfbf7;
+  --ink-1-soft: #f9f6f0;
+  --ink-2: #f6f3ec;
+  --ink-3: #efebe2;
+  --ink-4: #e6e1d6;
+  --ink-5: #dad3c6;
+  --ink-6: #c9c1b2;
+  --ink-9: #7c766d;
+  --ink-10: #635e56;
+  --ink-11: #4b4741;
+  --ink-12: #141312;
+
+  /* Primary Solid Carbon Ink CTA */
+  --primary-bg: #141312;
+  --primary-hover: #292624;
+  --primary-fg: #fdfbf7;
+
+  /* Vermilion Press Accent Ramp (10% Intentional Focal Budget) */
+  --accent-3: rgba(217, 65, 30, 0.09);
+  --accent-6: rgba(217, 65, 30, 0.34);
+  --accent-9: #d9411e;
+  --accent-10: #bf3616;
+  --accent-11: #9e2a0f;
+
+  /* Semantic Data Ramps (Always paired with labels/icons) */
+  --green-3: #edf7f0;
+  --green-6: #a7d7b8;
+  --green-9: #15803d;
+  --green-11: #166534;
+
+  --amber-3: #fdf6e7;
+  --amber-6: #ebd094;
+  --amber-9: #b45309;
+  --amber-11: #92400e;
+
+  --red-3: #fdf0ed;
+  --red-6: #f3b5a7;
+  --red-9: #c22e1a;
+  --red-11: #9a2212;
+
+  --blue-3: #eef4fa;
+  --blue-6: #b8cfe8;
+  --blue-9: #1d4ed8;
+  --blue-11: #1e40af;
+
+  /* Workspace Bridge Variables */
+  --bg-canvas: var(--ink-2);
+  --bg-sidebar: var(--ink-1-soft);
+  --bg-surface: var(--ink-1);
+  --bg-surface-subtle: var(--ink-3);
+  --bg-surface-hover: var(--ink-4);
+  --border-subtle: rgba(20, 19, 18, 0.1);
+  --border-strong: rgba(20, 19, 18, 0.22);
+  --text-primary: var(--ink-12);
+  --text-secondary: var(--ink-11);
+  --text-tertiary: var(--ink-10);
+  --accent-primary: var(--accent-9);
+  --accent-hover: var(--accent-10);
+  --accent-tint: var(--accent-3);
+  --focus-ring: rgba(217, 65, 30, 0.24);
+
+  /* Crisp Print Micro-Shadows (Zero Blurry Glows) */
+  --shadow-button: 0 1px 1px 0 rgb(20 19 18 / 0.08), 0 0 0 1px rgb(20 19 18 / 0.11);
+  --shadow-button-hover: 0 2px 4px 0 rgb(20 19 18 / 0.12), 0 0 0 1px rgb(20 19 18 / 0.18);
+  --shadow-primary: 0 0 0 1px rgb(20 19 18 / 0.92), 0 2px 4px 0 rgb(20 19 18 / 0.18);
+  --shadow-card: 0 0 0 1px rgb(20 19 18 / 0.09), 0 1px 2px 0 rgb(20 19 18 / 0.06),
+    0 4px 10px -4px rgb(20 19 18 / 0.06);
+  --shadow-menu: 0 0 0 1px rgb(20 19 18 / 0.1), 0 10px 28px -6px rgb(20 19 18 / 0.16),
+    0 2px 6px -1px rgb(20 19 18 / 0.08);
+  --shadow-modal: 0 0 0 1px rgb(20 19 18 / 0.11), 0 20px 48px -10px rgb(20 19 18 / 0.24),
+    0 4px 14px -2px rgb(20 19 18 / 0.1);
+  --shadow-segmented-pill: 0 1px 2px 0 rgb(20 19 18 / 0.1), 0 0 0 0.5px rgb(20 19 18 / 0.09);
+
+  /* Liquid Glass Refraction Tokens (Light) */
+  --glass-bg: rgba(253, 251, 247, 0.72);
+  --glass-popover-bg: rgba(253, 251, 247, 0.86);
+  --glass-border: rgba(20, 19, 18, 0.14);
+  --glass-specular: inset 0 1px 0 0 rgba(255, 255, 255, 0.85),
+    inset 0 -1px 0 0 rgba(20, 19, 18, 0.06);
+  --glass-shadow: 0 12px 32px -6px rgba(20, 19, 18, 0.22), 0 2px 8px -1px rgba(20, 19, 18, 0.12);
+
+  /* Radii Ladder */
+  --radius-sm: 4px;
+  --radius-control: 6px;
+  --radius-container: 8px;
+  --radius-feature: 14px;
+  --radius-genie: 18px;
+
+  /* Dynamic Visual Studio Typography & Accent RGB */
+  --accent-rgb: 217, 65, 30;
+  --font-display: "Bobby Jones Soft", "Fredoka", "Plus Jakarta Sans", sans-serif;
+  --font-ui: "Timeless Sans", "DM Sans", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+
+  /* Typography Scale & Touch Input Floor */
+  --text-body: 13px;
+  --text-field: 13px;
+  --ui-density-scale: 1;
+  --ease-tactile: cubic-bezier(0.23, 1, 0.32, 1);
+
+  --skeleton-a: #ebe6dc;
+  --skeleton-b: #e0dace;
+  --scrollbar-thumb: rgba(20, 19, 18, 0.22);
+  --scrollbar-thumb-hover: rgba(20, 19, 18, 0.38);
+}
+
+.dark {
+  color-scheme: dark;
+
+  /* Deep Obsidian Print Studio Ramp */
+  --ink-1: #181716;
+  --ink-1-soft: #141312;
+  --ink-2: #111010;
+  --ink-3: #201e1c;
+  --ink-4: #292624;
+  --ink-5: #332f2c;
+  --ink-6: #403b37;
+  --ink-9: #8a847c;
+  --ink-10: #9f988f;
+  --ink-11: #bdb7ae;
+  --ink-12: #f4f1ea;
+
+  /* Inverted High-Contrast Paper Primary CTA for Dark Mode */
+  --primary-bg: #f4f1ea;
+  --primary-hover: #ffffff;
+  --primary-fg: #141312;
+
+  /* Luminous Vermilion Dark Accent */
+  --accent-rgb: 242, 92, 59;
+  --accent-3: rgba(242, 92, 59, 0.14);
+  --accent-6: rgba(242, 92, 59, 0.38);
+  --accent-9: #f25c3b;
+  --accent-10: #ff7152;
+  --accent-11: #ff947c;
+
+  /* Semantic Dark Ramps */
+  --green-3: rgba(34, 197, 94, 0.14);
+  --green-6: rgba(74, 222, 128, 0.28);
+  --green-9: #22c55e;
+  --green-11: #4ade80;
+
+  --amber-3: rgba(245, 158, 11, 0.15);
+  --amber-6: rgba(251, 191, 36, 0.3);
+  --amber-9: #f59e0b;
+  --amber-11: #fbbf24;
+
+  --red-3: rgba(242, 92, 59, 0.16);
+  --red-6: rgba(248, 113, 113, 0.34);
+  --red-9: #f25c3b;
+  --red-11: #fca5a5;
+
+  --blue-3: rgba(59, 130, 246, 0.16);
+  --blue-6: rgba(96, 165, 250, 0.32);
+  --blue-9: #3b82f6;
+  --blue-11: #93c5fd;
+
+  --bg-canvas: var(--ink-2);
+  --bg-sidebar: var(--ink-1-soft);
+  --bg-surface: var(--ink-1);
+  --bg-surface-subtle: var(--ink-3);
+  --bg-surface-hover: var(--ink-4);
+  --border-subtle: rgba(244, 241, 234, 0.1);
+  --border-strong: rgba(244, 241, 234, 0.2);
+  --text-primary: var(--ink-12);
+  --text-secondary: var(--ink-11);
+  --text-tertiary: var(--ink-10);
+  --accent-primary: var(--accent-9);
+  --accent-hover: var(--accent-10);
+  --accent-tint: var(--accent-3);
+  --focus-ring: rgba(242, 92, 59, 0.32);
+
+  --shadow-button: 0 1px 2px 0 rgb(0 0 0 / 0.4), 0 0 0 1px rgb(244 241 234 / 0.09);
+  --shadow-button-hover: 0 2px 5px 0 rgb(0 0 0 / 0.5), 0 0 0 1px rgb(244 241 234 / 0.16);
+  --shadow-primary: 0 1px 2px 0 rgb(0 0 0 / 0.45), 0 0 0 1px rgb(244 241 234 / 0.22);
+  --shadow-card: 0 0 0 1px rgb(244 241 234 / 0.08), 0 1px 2px 0 rgb(0 0 0 / 0.35),
+    0 6px 14px -4px rgb(0 0 0 / 0.3);
+  --shadow-menu: 0 0 0 1px rgb(244 241 234 / 0.12), 0 14px 32px -6px rgb(0 0 0 / 0.65);
+  --shadow-modal: 0 0 0 1px rgb(244 241 234 / 0.12), 0 24px 56px -10px rgb(0 0 0 / 0.72);
+  --shadow-segmented-pill: 0 1px 2px 0 rgb(0 0 0 / 0.45), 0 0 0 0.5px rgb(244 241 234 / 0.12);
+
+  /* Liquid Glass Refraction Tokens (Dark) */
+  --glass-bg: rgba(32, 30, 28, 0.72);
+  --glass-popover-bg: rgba(24, 23, 22, 0.86);
+  --glass-border: rgba(244, 241, 234, 0.16);
+  --glass-specular: inset 0 1px 0 0 rgba(255, 255, 255, 0.2),
+    inset 0 -1px 0 0 rgba(0, 0, 0, 0.35);
+  --glass-shadow: 0 16px 40px -6px rgba(0, 0, 0, 0.65), 0 2px 10px -1px rgba(0, 0, 0, 0.4);
+
+  --skeleton-a: #201e1c;
+  --skeleton-b: #2b2825;
+  --scrollbar-thumb: rgba(244, 241, 234, 0.2);
+  --scrollbar-thumb-hover: rgba(244, 241, 234, 0.36);
+}
+
+/* Prevent iOS Safari zoom on coarse touch inputs */
+@media (pointer: coarse) {
+  :root {
+    --text-field: 16px;
+  }
+}
+
+@theme {
+  --font-serif: var(--font-display);
+  --font-sans: var(--font-ui);
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-surface-subtle: var(--bg-surface-subtle);
+  --color-ink: var(--text-primary);
+  --color-ink-muted: var(--text-secondary);
+  --color-ink-faint: var(--text-tertiary);
+  --color-hairline: var(--border-subtle);
+  --color-accent: var(--accent-primary);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-tint: var(--accent-tint);
+}
+
+@layer base {
+  html {
+    font-family: var(--font-ui);
+    font-size: 16px;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    scroll-behavior: smooth;
+  }
+
+  .dark html,
+  html.dark {
+    letter-spacing: 0.008em;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-ui);
+    font-size: var(--text-body);
+    line-height: 1.5;
+  }
+
+  html[data-density="compact"] {
+    font-size: 15px;
+  }
+
+  html[data-density="spacious"] {
+    font-size: 17px;
+  }
+
+  button,
+  [role="button"] {
+    cursor: pointer;
+  }
+
+  input,
+  select,
+  textarea {
+    color: inherit;
+    font-size: var(--text-field);
+  }
+}
+
+.font-editorial {
+  font-family: var(--font-display);
+  font-optical-sizing: auto;
+  text-wrap: balance;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.text-balance {
+  text-wrap: balance;
+}
+
+/* ============================================================================
+ * Tactile Editorial Print & Liquid Glass Surfaces
+ * ============================================================================ */
+
+/* Raised studio sheet with crisp hairline ring & print micro-shadow */
+.tactile-card {
+  background-color: var(--bg-surface);
+  border-radius: var(--radius-container);
+  box-shadow: var(--shadow-card);
+}
+
+/* Sunken input well */
+.tactile-well {
+  background-color: var(--ink-3);
+  color: var(--text-primary);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  transition: background-color 150ms var(--ease-tactile), box-shadow 150ms var(--ease-tactile),
+    border-color 150ms var(--ease-tactile);
+}
+
+.tactile-well::placeholder {
+  color: var(--text-tertiary);
+}
+
+.tactile-well:hover:not(:disabled) {
+  background-color: var(--ink-4);
+}
+
+.tactile-well:focus,
+.tactile-well:focus-within {
+  background-color: var(--ink-4);
+  outline: none;
+  border-color: var(--accent-6);
+  box-shadow: 0 0 0 2px var(--focus-ring);
+}
+
+/* Tactile press scale */
+.tactile-press {
+  transition: transform 150ms var(--ease-tactile), background-color 150ms var(--ease-tactile),
+    box-shadow 150ms var(--ease-tactile), color 150ms var(--ease-tactile),
+    border-color 150ms var(--ease-tactile);
+}
+
+.tactile-press:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Primary Carbon Ink CTA Button */
+.tactile-btn-primary {
+  background-color: var(--primary-bg);
+  color: var(--primary-fg);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-primary);
+  transition: transform 150ms var(--ease-tactile), background-color 150ms var(--ease-tactile),
+    opacity 150ms var(--ease-tactile);
+}
+
+.tactile-btn-primary:hover:not(:disabled) {
+  background-color: var(--primary-hover);
+}
+
+.tactile-btn-primary:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Raised Secondary Tactile Button */
+.tactile-btn-secondary {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-button);
+  transition: transform 150ms var(--ease-tactile), background-color 150ms var(--ease-tactile),
+    box-shadow 150ms var(--ease-tactile);
+}
+
+.tactile-btn-secondary:hover:not(:disabled) {
+  background-color: var(--ink-1-soft);
+  box-shadow: var(--shadow-button-hover);
+}
+
+.tactile-btn-secondary:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+/* Recessed Popover / Modal / Menu Elevation */
+.tactile-menu {
+  background-color: var(--bg-surface);
+  border-radius: var(--radius-container);
+  box-shadow: var(--shadow-menu);
+}
+
+.tactile-modal {
+  background-color: var(--bg-surface);
+  border-radius: var(--radius-feature);
+  box-shadow: var(--shadow-modal);
+}
+
+/* Liquid Glass Materiality (iOS 26 .glass inspired specular lens) */
+.liquid-glass {
+  background: var(--glass-bg);
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-specular), var(--glass-shadow);
+}
+
+.liquid-glass-popover {
+  background: var(--glass-popover-bg);
+  backdrop-filter: blur(28px) saturate(175%);
+  -webkit-backdrop-filter: blur(28px) saturate(175%);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-specular), var(--glass-shadow);
+}
+
+/* ============================================================================
+ * Liquid Glass + Thin Internal Dither Ink Navigation Highlight
+ * Inspired by frosted translucent buttons with delicate halftone ink gradient inside
+ * ============================================================================ */
+.nav-liquid-dither {
+  background: linear-gradient(
+    118deg,
+    rgba(255, 255, 255, 0.72) 0%,
+    rgba(253, 251, 247, 0.52) 55%,
+    rgba(var(--accent-rgb), 0.13) 100%
+  );
+  backdrop-filter: blur(16px) saturate(165%);
+  -webkit-backdrop-filter: blur(16px) saturate(165%);
+  border: 1px solid rgba(20, 19, 18, 0.11);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.92),
+    inset 0 -1px 0 0 rgba(20, 19, 18, 0.05),
+    0 2px 10px -3px rgba(20, 19, 18, 0.11),
+    0 1px 2px 0 rgba(20, 19, 18, 0.06);
+}
+
+.dark .nav-liquid-dither {
+  background: linear-gradient(
+    118deg,
+    rgba(255, 255, 255, 0.09) 0%,
+    rgba(32, 30, 28, 0.56) 56%,
+    rgba(var(--accent-rgb), 0.2) 100%
+  );
+  border: 1px solid rgba(244, 241, 234, 0.14);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.2),
+    inset 0 -1px 0 0 rgba(0, 0, 0, 0.35),
+    0 4px 14px -4px rgba(0, 0, 0, 0.5);
+}
+
+.nav-liquid-dither-grain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  /* Delicate fine Bayer-like halftone ink dot matrix inside the frosted glass */
+  background-image:
+    radial-gradient(rgba(var(--accent-rgb), 0.38) 0.75px, transparent 0.75px),
+    radial-gradient(rgba(20, 19, 18, 0.16) 0.65px, transparent 0.65px);
+  background-size: 4px 4px, 6px 6px;
+  background-position: 0 0, 2px 2px;
+  mask-image: linear-gradient(100deg, transparent 18%, rgba(0, 0, 0, 0.35) 56%, rgba(0, 0, 0, 0.92) 100%);
+  -webkit-mask-image: linear-gradient(100deg, transparent 18%, rgba(0, 0, 0, 0.35) 56%, rgba(0, 0, 0, 0.92) 100%);
+  opacity: 0.78;
+}
+
+.dark .nav-liquid-dither-grain {
+  background-image:
+    radial-gradient(rgba(var(--accent-rgb), 0.52) 0.8px, transparent 0.8px),
+    radial-gradient(rgba(244, 241, 234, 0.16) 0.65px, transparent 0.65px);
+  opacity: 0.72;
+}
+
+.nav-liquid-dither-specular {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.36) 0%,
+    rgba(255, 255, 255, 0) 48%
+  );
+}
+
+.dark .nav-liquid-dither-specular {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.11) 0%,
+    rgba(255, 255, 255, 0) 48%
+  );
+}
+
+.nav-minimal-ink {
+  background-color: var(--accent-tint);
+  border: 1px solid var(--accent-6);
+}
+
+/* ============================================================================
+ * Overflow-Aware Hover/Focus Running Text (MarqueeText)
+ * ============================================================================ */
+.marquee-shell {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+}
+
+.marquee-track {
+  display: inline-block;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+  will-change: transform;
+}
+
+.marquee-shell.is-overflowing {
+  mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 14px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, #000 0%, #000 calc(100% - 14px), transparent 100%);
+}
+
+@keyframes traxs-marquee-glide {
+  0%, 10% {
+    transform: translateX(0);
+  }
+  75%, 88% {
+    transform: translateX(var(--marquee-shift, -40px));
+  }
+  100% {
+    transform: translateX(0);
+  }
+}
+
+/* Trigger smoothly on hover or keyboard focus of self or parent interactive button/group */
+.marquee-shell.is-overflowing:hover .marquee-track,
+.marquee-shell.is-overflowing:focus-within .marquee-track,
+button:hover > .marquee-shell.is-overflowing .marquee-track,
+button:hover .marquee-shell.is-overflowing .marquee-track,
+button:focus-visible .marquee-shell.is-overflowing .marquee-track,
+.group:hover .marquee-shell.is-overflowing .marquee-track {
+  max-width: none;
+  overflow: visible;
+  text-overflow: clip;
+  animation: traxs-marquee-glide var(--marquee-duration, 4.5s) ease-in-out infinite;
+}
+
+/* Zero-shake dedicated viewport scroller */
+.viewport-scroller {
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+
+/* Organic Stipple Ink Screen-Print Blending */
+.stipple-ink-art {
+  mix-blend-mode: multiply;
+  filter: contrast(1.08);
+  opacity: 0.88;
+}
+
+.dark .stipple-ink-art {
+  mix-blend-mode: screen;
+  filter: invert(1) contrast(1.06);
+  opacity: 0.82;
+}
+
+/* Physical Tactile Range Slider */
+input[type="range"].tactile-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 9999px;
+  background-color: var(--ink-3);
+  box-shadow: inset 0 1px 2px rgb(20 19 18 / 0.14);
+  cursor: pointer;
+}
+
+input[type="range"].tactile-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-button);
+  transition: transform 150ms var(--ease-tactile), border-color 150ms var(--ease-tactile);
+}
+
+input[type="range"].tactile-range::-webkit-slider-thumb:hover {
+  transform: scale(1.1);
+  border-color: var(--accent-primary);
+}
+
+input[type="range"].tactile-range::-webkit-slider-thumb:active {
+  transform: scale(0.95);
+}
+
+input[type="range"].tactile-range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-button);
+  transition: transform 150ms var(--ease-tactile), border-color 150ms var(--ease-tactile);
+}
+
+/* Monochrome & Vermilion Print Halftone Surfaces */
+.halftone-subtle {
+  background-image: radial-gradient(rgba(20, 19, 18, 0.08) 1px, transparent 1px);
+  background-size: 8px 8px;
+}
+
+.dark .halftone-subtle {
+  background-image: radial-gradient(rgba(244, 241, 234, 0.07) 1px, transparent 1px);
+}
+
+.halftone-accent {
+  background-image: radial-gradient(rgba(217, 65, 30, 0.16) 1px, transparent 1px);
+  background-size: 6px 6px;
+}
+
+.halftone-fade {
+  background-image: radial-gradient(rgba(20, 19, 18, 0.09) 1px, transparent 1px);
+  background-size: 6px 6px;
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.85), transparent);
+  -webkit-mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.85), transparent);
+}
+
+.dark .halftone-fade {
+  background-image: radial-gradient(rgba(244, 241, 234, 0.08) 1px, transparent 1px);
+}
+
+/* Orbital Signal Dash Animation (AffectUI Orbit Map) */
+@keyframes orbit-signal {
+  from {
+    stroke-dashoffset: 36;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.animate-orbit-signal {
+  stroke-dasharray: 4 8;
+  animation: orbit-signal 2.4s linear infinite;
+}
+
+/* Smooth skeleton shimmer */
+@keyframes traxs-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.ascii-skeleton-bar {
+  background: linear-gradient(
+    90deg,
+    var(--skeleton-a) 25%,
+    var(--skeleton-b) 50%,
+    var(--skeleton-a) 75%
+  );
+  background-size: 200% 100%;
+  animation: traxs-shimmer 1.6s ease-in-out infinite;
+  border-radius: 4px;
+}
+
+/* Compositor-only sheet, genie & peek transitions */
+@keyframes genie-sheet-in {
+  from {
+    transform: translateY(28px) scale(0.96);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes plane-sheet-up {
+  from {
+    transform: translateY(100%);
+    opacity: 0.92;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes plane-peek-in {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+@keyframes plane-modal-in {
+  from {
+    transform: scale(0.97) translateY(6px);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+  }
+}
+
+.animate-genie-in {
+  animation: genie-sheet-in 220ms var(--ease-tactile) both;
+}
+
+.animate-plane-sheet {
+  animation: plane-sheet-up 180ms var(--ease-tactile) both;
+}
+
+.animate-plane-peek {
+  animation: plane-peek-in 160ms var(--ease-tactile) both;
+}
+
+.animate-plane-modal {
+  animation: plane-modal-in 150ms var(--ease-tactile) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ascii-skeleton-bar,
+  .animate-genie-in,
+  .animate-plane-sheet,
+  .animate-plane-peek,
+  .animate-plane-modal,
+  .animate-orbit-signal,
+  .marquee-track {
+    animation: none !important;
+  }
+  * {
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Safe area helper for iOS / Android notched devices */
+.pb-safe {
+  padding-bottom: max(0.375rem, env(safe-area-inset-bottom));
+}
+
+/* Thin tactile scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
+}
+
+/* Keep collapsed sidebar project rail centered on a single vertical axis even when scrollable */
+.sidebar-collapsed-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.sidebar-collapsed-scroll::-webkit-scrollbar {
+  display: none;
+}
+

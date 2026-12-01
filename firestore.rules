@@ -1,0 +1,460 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Pillar 3: Reusable Global Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateString(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isOptionalDateString(val) {
+      return val == '' || isValidDateString(val);
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'email', 'photoURL',
+          'allowConcurrentTimers', 'progressRollupMode',
+          'workingDays', 'notificationPrefs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'photoURL',
+          'allowConcurrentTimers', 'progressRollupMode',
+          'workingDays', 'notificationPrefs',
+          'language', 'sidebarCollapsed', 'projectTabOrder',
+          'ganttThemeId', 'ganttCustomColors', 'showTooltips',
+          'touchMode', 'calendarDefaultView', 'calendarSnapMinutes',
+          'defaultHiddenResourceColumns', 'defaultCustomResourceTypes',
+          'defaultCustomResourceColumns',
+          'themeMode', 'peekMode', 'displayOptions', 'pinnedProjectTabs',
+          'createdAt', 'updatedAt'
+        ])
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() <= 120
+        && data.email is string && data.email.size() <= 200
+        && data.photoURL is string && data.photoURL.size() <= 500
+        && data.allowConcurrentTimers is bool
+        && data.progressRollupMode in ['weighted', 'average', 'manual']
+        && data.workingDays is list && data.workingDays.size() <= 7
+        && (data.workingDays.size() == 0 || data.workingDays[0] is int)
+        && data.notificationPrefs is map
+        && (!('language' in data) || data.language in ['en', 'id'])
+        && (!('sidebarCollapsed' in data) || data.sidebarCollapsed is bool)
+        && (!('projectTabOrder' in data) || (
+          data.projectTabOrder is list && data.projectTabOrder.size() <= 15
+          && (data.projectTabOrder.size() == 0 || data.projectTabOrder[0] is string)
+        ))
+        && (!('ganttThemeId' in data) || (data.ganttThemeId is string && data.ganttThemeId.size() <= 40))
+        && (!('ganttCustomColors' in data) || data.ganttCustomColors is map || data.ganttCustomColors == null)
+        && (!('showTooltips' in data) || data.showTooltips is bool)
+        && (!('touchMode' in data) || data.touchMode in ['auto', 'comfortable'])
+        && (!('calendarDefaultView' in data) || data.calendarDefaultView in ['month', 'week', 'day', 'agenda'])
+        && (!('calendarSnapMinutes' in data) || data.calendarSnapMinutes in [15, 30, 60])
+        && (!('defaultHiddenResourceColumns' in data) || (
+          data.defaultHiddenResourceColumns is list && data.defaultHiddenResourceColumns.size() <= 20
+          && (data.defaultHiddenResourceColumns.size() == 0 || data.defaultHiddenResourceColumns[0] is string)
+        ))
+        && (!('defaultCustomResourceTypes' in data) || (
+          data.defaultCustomResourceTypes is list && data.defaultCustomResourceTypes.size() <= 30
+          && (data.defaultCustomResourceTypes.size() == 0 || data.defaultCustomResourceTypes[0] is string)
+        ))
+        && (!('defaultCustomResourceColumns' in data) || (
+          data.defaultCustomResourceColumns is list && data.defaultCustomResourceColumns.size() <= 20
+          && (data.defaultCustomResourceColumns.size() == 0 || data.defaultCustomResourceColumns[0] is map)
+        ))
+        && (!('themeMode' in data) || data.themeMode in ['light', 'dark', 'system'])
+        && (!('peekMode' in data) || data.peekMode in ['side', 'modal', 'full'])
+        && (!('displayOptions' in data) || data.displayOptions is map)
+        && (!('pinnedProjectTabs' in data) || (
+          data.pinnedProjectTabs is list && data.pinnedProjectTabs.size() <= 10
+          && (data.pinnedProjectTabs.size() == 0 || data.pinnedProjectTabs[0] is string)
+        ))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data, projectId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'workspaceName', 'category', 'name',
+          'description', 'coverUrl', 'ownerName', 'teamMembers',
+          'status', 'priority', 'startDate', 'targetEndDate',
+          'baselineEndDate', 'progressRollupMode', 'manualProgress',
+          'notes', 'attachments', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'workspaceName', 'category', 'name',
+          'description', 'coverUrl', 'ownerName', 'teamMembers',
+          'status', 'priority', 'startDate', 'targetEndDate',
+          'baselineEndDate', 'statusDate', 'defaultDurationUnit',
+          'progressRollupMode', 'manualProgress', 'notes', 'attachments',
+          'calendar', 'resources', 'assignments', 'baselines', 'activeBaselineId',
+          'hiddenResourceColumns', 'customResourceColumns', 'customResourceTypes',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id == projectId
+        && isValidId(data.id)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.workspaceName is string && data.workspaceName.size() >= 1 && data.workspaceName.size() <= 80
+        && data.category is string && data.category.size() <= 60
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && data.description is string && data.description.size() <= 2000
+        && data.coverUrl is string && data.coverUrl.size() <= 500
+        && data.ownerName is string && data.ownerName.size() <= 120
+        && data.teamMembers is list && data.teamMembers.size() <= 30
+        && (data.teamMembers.size() == 0 || data.teamMembers[0] is string)
+        && data.status in ['planning', 'active', 'at_risk', 'on_hold', 'completed', 'archived']
+        && data.priority in ['low', 'medium', 'high', 'critical']
+        && isValidDateString(data.startDate)
+        && isValidDateString(data.targetEndDate)
+        && isValidDateString(data.baselineEndDate)
+        && (!('statusDate' in data) || isOptionalDateString(data.statusDate))
+        && (!('defaultDurationUnit' in data) || data.defaultDurationUnit in ['days', 'hours', 'weeks', 'elapsed_days'])
+        && data.progressRollupMode in ['weighted', 'average', 'manual']
+        && data.manualProgress is number && data.manualProgress >= 0 && data.manualProgress <= 100
+        && data.notes is string && data.notes.size() <= 5000
+        && data.attachments is list && data.attachments.size() <= 20
+        && (data.attachments.size() == 0 || data.attachments[0] is map)
+        && (!('calendar' in data) || data.calendar is map)
+        && (!('resources' in data) || (data.resources is list && data.resources.size() <= 60))
+        && (!('assignments' in data) || (data.assignments is list && data.assignments.size() <= 200))
+        && (!('baselines' in data) || (data.baselines is list && data.baselines.size() <= 10))
+        && (!('activeBaselineId' in data) || (data.activeBaselineId is string && data.activeBaselineId.size() <= 128))
+        && (!('hiddenResourceColumns' in data) || (
+          data.hiddenResourceColumns is list && data.hiddenResourceColumns.size() <= 20
+          && (data.hiddenResourceColumns.size() == 0 || data.hiddenResourceColumns[0] is string)
+        ))
+        && (!('customResourceColumns' in data) || (
+          data.customResourceColumns is list && data.customResourceColumns.size() <= 20
+          && (data.customResourceColumns.size() == 0 || data.customResourceColumns[0] is map)
+        ))
+        && (!('customResourceTypes' in data) || (
+          data.customResourceTypes is list && data.customResourceTypes.size() <= 30
+          && (data.customResourceTypes.size() == 0 || data.customResourceTypes[0] is string)
+        ))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTask(data, projectId, taskId) {
+      return data.keys().hasAll([
+          'id', 'projectId', 'ownerId', 'parentId', 'wbsCode',
+          'orderIndex', 'level', 'name', 'description',
+          'startDate', 'endDate', 'baselineStartDate', 'baselineEndDate',
+          'durationDays', 'assigneeName', 'status', 'priority',
+          'progress', 'isMilestone', 'dependencies', 'estimatedHours',
+          'actualHours', 'checklist', 'comments', 'attachments',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'uid', 'projectId', 'ownerId', 'parentId', 'wbsCode',
+          'outlineLevel', 'orderIndex', 'level', 'name', 'description',
+          'schedulingMode', 'startDate', 'endDate', 'actualStartDate', 'actualFinishDate',
+          'baselineStartDate', 'baselineEndDate', 'durationDays', 'durationUnit',
+          'constraintType', 'constraintDate', 'deadline', 'assigneeName', 'resourceIds',
+          'status', 'priority', 'progress', 'isMilestone', 'dependencies',
+          'estimatedHours', 'actualHours', 'remainingHours',
+          'checklist', 'comments', 'attachments',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id == taskId
+        && isValidId(data.id)
+        && (!('uid' in data) || (data.uid is number && data.uid >= 0 && data.uid <= 1000000))
+        && data.projectId == projectId
+        && isValidId(data.projectId)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.parentId is string && data.parentId.size() <= 128
+        && data.wbsCode is string && data.wbsCode.size() <= 32
+        && (!('outlineLevel' in data) || (data.outlineLevel is number && data.outlineLevel >= 1 && data.outlineLevel <= 20))
+        && data.orderIndex is number && data.orderIndex >= 0 && data.orderIndex <= 100000
+        && data.level in ['phase', 'activity', 'subactivity', 'subtask']
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 200
+        && data.description is string && data.description.size() <= 3000
+        && (!('schedulingMode' in data) || data.schedulingMode in ['auto', 'manual'])
+        && isValidDateString(data.startDate)
+        && isValidDateString(data.endDate)
+        && (!('actualStartDate' in data) || isOptionalDateString(data.actualStartDate))
+        && (!('actualFinishDate' in data) || isOptionalDateString(data.actualFinishDate))
+        && isValidDateString(data.baselineStartDate)
+        && isValidDateString(data.baselineEndDate)
+        && data.durationDays is number && data.durationDays >= 0 && data.durationDays <= 3650
+        && (!('durationUnit' in data) || data.durationUnit in ['days', 'hours', 'weeks', 'elapsed_days'])
+        && (!('constraintType' in data) || data.constraintType in ['ASAP', 'ALAP', 'MSO', 'MFO', 'SNET', 'SNLT', 'FNET', 'FNLT'])
+        && (!('constraintDate' in data) || isOptionalDateString(data.constraintDate))
+        && (!('deadline' in data) || isOptionalDateString(data.deadline))
+        && data.assigneeName is string && data.assigneeName.size() <= 120
+        && (!('resourceIds' in data) || (data.resourceIds is list && data.resourceIds.size() <= 20))
+        && data.status in ['not_started', 'in_progress', 'blocked', 'in_review', 'completed', 'archived']
+        && data.priority in ['low', 'medium', 'high', 'critical']
+        && data.progress is number && data.progress >= 0 && data.progress <= 100
+        && data.isMilestone is bool
+        && data.dependencies is list && data.dependencies.size() <= 25
+        && (data.dependencies.size() == 0 || data.dependencies[0] is map)
+        && data.estimatedHours is number && data.estimatedHours >= 0 && data.estimatedHours <= 100000
+        && data.actualHours is number && data.actualHours >= 0 && data.actualHours <= 100000
+        && (!('remainingHours' in data) || (data.remainingHours is number && data.remainingHours >= 0 && data.remainingHours <= 100000))
+        && data.checklist is list && data.checklist.size() <= 50
+        && (data.checklist.size() == 0 || data.checklist[0] is map)
+        && data.comments is list && data.comments.size() <= 100
+        && (data.comments.size() == 0 || data.comments[0] is map)
+        && data.attachments is list && data.attachments.size() <= 20
+        && (data.attachments.size() == 0 || data.attachments[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTimeEntry(data, entryId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'projectId', 'taskId', 'projectName', 'taskName',
+          'startTimeIso', 'endTimeIso', 'durationSeconds', 'isRunning',
+          'note', 'entryType', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'projectId', 'taskId', 'projectName', 'taskName',
+          'startTimeIso', 'endTimeIso', 'durationSeconds', 'isRunning',
+          'note', 'entryType', 'createdAt', 'updatedAt'
+        ])
+        && data.id == entryId
+        && isValidId(data.id)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isValidId(data.projectId)
+        && isValidId(data.taskId)
+        && data.projectName is string && data.projectName.size() <= 160
+        && data.taskName is string && data.taskName.size() <= 200
+        && data.startTimeIso is string && data.startTimeIso.size() <= 40
+        && data.endTimeIso is string && data.endTimeIso.size() <= 40
+        && data.durationSeconds is number && data.durationSeconds >= 0 && data.durationSeconds <= 31536000
+        && data.isRunning is bool
+        && data.note is string && data.note.size() <= 500
+        && data.entryType in ['timer', 'manual']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidActivityLog(data, logId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'projectId', 'taskId', 'actorName',
+          'actionType', 'summary', 'isRead', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'projectId', 'taskId', 'actorName',
+          'actionType', 'summary', 'isRead', 'createdAt'
+        ])
+        && data.id == logId
+        && isValidId(data.id)
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.projectId is string && data.projectId.size() <= 128
+        && data.taskId is string && data.taskId.size() <= 128
+        && data.actorName is string && data.actorName.size() <= 120
+        && data.actionType in ['project', 'task', 'dependency', 'schedule', 'timer', 'import', 'milestone', 'baseline', 'assistant']
+        && data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 400
+        && data.isRead is bool
+        && data.createdAt is timestamp;
+    }
+
+    function ownsParentProject(projectId) {
+      return exists(/databases/$(database)/documents/projects/$(projectId))
+        && get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid;
+    }
+
+    // 1. Private User Profile (PII strictly isolated to owner)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'email', 'photoURL', 'allowConcurrentTimers',
+            'progressRollupMode', 'workingDays', 'notificationPrefs',
+            'language', 'sidebarCollapsed', 'projectTabOrder',
+            'ganttThemeId', 'ganttCustomColors', 'showTooltips',
+            'touchMode', 'calendarDefaultView', 'calendarSnapMinutes',
+            'defaultHiddenResourceColumns', 'defaultCustomResourceTypes',
+            'defaultCustomResourceColumns',
+            'themeMode', 'peekMode', 'displayOptions', 'pinnedProjectTabs',
+            'updatedAt'
+          ])
+        );
+      allow delete: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
+    }
+
+    // 2. Projects Collection
+    match /projects/{projectId} {
+      allow get: if isSignedIn() && isValidId(projectId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(projectId)
+        && isValidProject(incoming(), projectId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(projectId)
+        && existing().ownerId == request.auth.uid
+        && isValidProject(incoming(), projectId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (existing().status == 'archived'
+            && incoming().status in ['planning', 'active', 'on_hold']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          (existing().status != 'archived'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'workspaceName', 'category', 'name', 'description', 'coverUrl',
+              'ownerName', 'teamMembers', 'status', 'priority',
+              'startDate', 'targetEndDate', 'baselineEndDate', 'statusDate',
+              'defaultDurationUnit', 'progressRollupMode', 'manualProgress',
+              'notes', 'attachments', 'calendar', 'resources', 'assignments',
+              'baselines', 'activeBaselineId',
+              'hiddenResourceColumns', 'customResourceColumns', 'customResourceTypes',
+              'updatedAt'
+            ]))
+        );
+      allow delete: if isVerifiedUser() && isValidId(projectId) && existing().ownerId == request.auth.uid;
+
+      // 2a. Tasks Subcollection (Master Gate checks parent project ownership)
+      match /tasks/{taskId} {
+        allow get: if isSignedIn()
+          && isValidId(projectId)
+          && isValidId(taskId)
+          && existing().ownerId == request.auth.uid
+          && ownsParentProject(projectId);
+        allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(projectId)
+          && isValidId(taskId)
+          && isValidTask(incoming(), projectId, taskId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && ownsParentProject(projectId);
+        allow update: if isVerifiedUser()
+          && isValidId(projectId)
+          && isValidId(taskId)
+          && existing().ownerId == request.auth.uid
+          && isValidTask(incoming(), projectId, taskId)
+          && incoming().id == existing().id
+          && incoming().projectId == existing().projectId
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && ownsParentProject(projectId)
+          && (
+            (existing().status == 'archived'
+              && incoming().status in ['not_started', 'in_progress']
+              && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+            (existing().status != 'archived'
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'uid', 'parentId', 'wbsCode', 'outlineLevel', 'orderIndex', 'level',
+                'name', 'description', 'schedulingMode', 'startDate', 'endDate',
+                'actualStartDate', 'actualFinishDate', 'baselineStartDate', 'baselineEndDate',
+                'durationDays', 'durationUnit', 'constraintType', 'constraintDate', 'deadline',
+                'assigneeName', 'resourceIds', 'status', 'priority', 'progress',
+                'isMilestone', 'dependencies', 'estimatedHours', 'actualHours', 'remainingHours',
+                'checklist', 'comments', 'attachments', 'updatedAt'
+              ]))
+          );
+        allow delete: if isVerifiedUser()
+          && isValidId(projectId)
+          && isValidId(taskId)
+          && existing().ownerId == request.auth.uid
+          && ownsParentProject(projectId);
+      }
+    }
+
+    // 3. Time Entries Collection
+    match /timeEntries/{entryId} {
+      allow get: if isSignedIn() && isValidId(entryId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(entryId)
+        && isValidTimeEntry(incoming(), entryId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && ownsParentProject(incoming().projectId);
+      allow update: if isVerifiedUser()
+        && isValidId(entryId)
+        && existing().ownerId == request.auth.uid
+        && isValidTimeEntry(incoming(), entryId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().projectId == existing().projectId
+        && incoming().taskId == existing().taskId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'endTimeIso', 'durationSeconds', 'isRunning', 'note', 'updatedAt'
+          ])
+        );
+      allow delete: if isVerifiedUser() && isValidId(entryId) && existing().ownerId == request.auth.uid;
+    }
+
+    // 4. Activity Logs & Inbox Notifications
+    match /activityLogs/{logId} {
+      allow get: if isSignedIn() && isValidId(logId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(logId)
+        && isValidActivityLog(incoming(), logId)
+        && incoming().createdAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(logId)
+        && existing().ownerId == request.auth.uid
+        && isValidActivityLog(incoming(), logId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['isRead'])
+        );
+      allow delete: if isVerifiedUser() && isValidId(logId) && existing().ownerId == request.auth.uid;
+    }
+  }
+}

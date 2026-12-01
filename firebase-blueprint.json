@@ -1,0 +1,553 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile and workspace preferences isolated to the document owner.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "allowConcurrentTimers": {
+          "type": "boolean"
+        },
+        "progressRollupMode": {
+          "type": "string",
+          "enum": ["weighted", "average", "manual"]
+        },
+        "workingDays": {
+          "type": "array",
+          "description": "Day indices 0-6 (max 7 items)"
+        },
+        "notificationPrefs": {
+          "type": "object",
+          "description": "User notification toggles"
+        },
+        "language": {
+          "type": "string",
+          "enum": ["en", "id"]
+        },
+        "sidebarCollapsed": {
+          "type": "boolean"
+        },
+        "projectTabOrder": {
+          "type": "array",
+          "description": "Custom ordered list of up to 15 project workspace tab IDs"
+        },
+        "ganttThemeId": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "ganttCustomColors": {
+          "type": "object",
+          "description": "Optional custom hex color overrides for Gantt bars and indicators"
+        },
+        "showTooltips": {
+          "type": "boolean"
+        },
+        "touchMode": {
+          "type": "string",
+          "enum": ["auto", "comfortable"]
+        },
+        "calendarDefaultView": {
+          "type": "string",
+          "enum": ["month", "week", "day", "agenda"]
+        },
+        "calendarSnapMinutes": {
+          "type": "number",
+          "enum": [15, 30, 60]
+        },
+        "defaultHiddenResourceColumns": {
+          "type": "array",
+          "description": "Bounded list of up to 20 hidden built-in resource column keys"
+        },
+        "defaultCustomResourceTypes": {
+          "type": "array",
+          "description": "Bounded list of up to 30 custom resource type labels"
+        },
+        "defaultCustomResourceColumns": {
+          "type": "array",
+          "description": "Bounded list of up to 20 custom resource parameter column descriptors"
+        },
+        "themeMode": {
+          "type": "string",
+          "enum": ["light", "dark", "system"]
+        },
+        "peekMode": {
+          "type": "string",
+          "enum": ["side", "modal", "full"]
+        },
+        "displayOptions": {
+          "type": "object",
+          "description": "Plane display options (groupBy, orderBy, density, showProperties)"
+        },
+        "pinnedProjectTabs": {
+          "type": "array",
+          "description": "Bounded list of up to 10 pinned primary project view tab IDs"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "allowConcurrentTimers",
+        "progressRollupMode",
+        "workingDays",
+        "notificationPrefs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Project": {
+      "title": "Project",
+      "description": "A project container with schedule targets, visual identity, rollup configuration, notes, and attachments.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "workspaceName": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "category": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "coverUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "ownerName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "teamMembers": {
+          "type": "array",
+          "description": "Bounded list of up to 30 member names"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["planning", "active", "at_risk", "on_hold", "completed", "archived"]
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["low", "medium", "high", "critical"]
+        },
+        "startDate": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "targetEndDate": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "baselineEndDate": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "progressRollupMode": {
+          "type": "string",
+          "enum": ["weighted", "average", "manual"]
+        },
+        "manualProgress": {
+          "type": "number"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 5000
+        },
+        "attachments": {
+          "type": "array",
+          "description": "Bounded list of up to 20 reference attachment descriptors"
+        },
+        "hiddenResourceColumns": {
+          "type": "array",
+          "description": "Bounded list of up to 20 hidden built-in resource column keys"
+        },
+        "customResourceColumns": {
+          "type": "array",
+          "description": "Bounded list of up to 20 custom resource parameter column descriptors"
+        },
+        "customResourceTypes": {
+          "type": "array",
+          "description": "Bounded list of up to 30 custom resource type labels"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "workspaceName",
+        "category",
+        "name",
+        "description",
+        "coverUrl",
+        "ownerName",
+        "teamMembers",
+        "status",
+        "priority",
+        "startDate",
+        "targetEndDate",
+        "baselineEndDate",
+        "progressRollupMode",
+        "manualProgress",
+        "notes",
+        "attachments",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Task": {
+      "title": "Task",
+      "description": "Hierarchical WBS item (Phase, Activity, Subactivity, or Subtask) belonging to a Project.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "parentId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "wbsCode": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "orderIndex": {
+          "type": "number"
+        },
+        "level": {
+          "type": "string",
+          "enum": ["phase", "activity", "subactivity", "subtask"]
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 3000
+        },
+        "startDate": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "endDate": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "baselineStartDate": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "baselineEndDate": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "durationDays": {
+          "type": "number"
+        },
+        "assigneeName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "status": {
+          "type": "string",
+          "enum": ["not_started", "in_progress", "blocked", "in_review", "completed", "archived"]
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["low", "medium", "high", "critical"]
+        },
+        "progress": {
+          "type": "number"
+        },
+        "isMilestone": {
+          "type": "boolean"
+        },
+        "dependencies": {
+          "type": "array",
+          "description": "Bounded list of up to 25 predecessor links {predecessorId, type, lagDays}"
+        },
+        "estimatedHours": {
+          "type": "number"
+        },
+        "actualHours": {
+          "type": "number"
+        },
+        "checklist": {
+          "type": "array",
+          "description": "Bounded list of up to 50 checklist items"
+        },
+        "comments": {
+          "type": "array",
+          "description": "Bounded list of up to 100 comments"
+        },
+        "attachments": {
+          "type": "array",
+          "description": "Bounded list of up to 20 attachment descriptors"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "projectId",
+        "ownerId",
+        "parentId",
+        "wbsCode",
+        "orderIndex",
+        "level",
+        "name",
+        "description",
+        "startDate",
+        "endDate",
+        "baselineStartDate",
+        "baselineEndDate",
+        "durationDays",
+        "assigneeName",
+        "status",
+        "priority",
+        "progress",
+        "isMilestone",
+        "dependencies",
+        "estimatedHours",
+        "actualHours",
+        "checklist",
+        "comments",
+        "attachments",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TimeEntry": {
+      "title": "TimeEntry",
+      "description": "A tracked or manually entered working time session linked to a task.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "taskId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectName": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "taskName": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "startTimeIso": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "endTimeIso": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "durationSeconds": {
+          "type": "number"
+        },
+        "isRunning": {
+          "type": "boolean"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "entryType": {
+          "type": "string",
+          "enum": ["timer", "manual"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "projectId",
+        "taskId",
+        "projectName",
+        "taskName",
+        "startTimeIso",
+        "endTimeIso",
+        "durationSeconds",
+        "isRunning",
+        "note",
+        "entryType",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Audit and inbox notification entry recording project and schedule updates.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "projectId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "taskId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "actorName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "actionType": {
+          "type": "string",
+          "enum": ["project", "task", "dependency", "schedule", "timer", "import", "milestone", "baseline", "assistant"]
+        },
+        "summary": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "isRead": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "projectId",
+        "taskId",
+        "actorName",
+        "actionType",
+        "summary",
+        "isRead",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profile and workspace preferences strictly isolated to the authenticated owner."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/Project" },
+      "description": "Top-level projects owned by the authenticated user."
+    },
+    "/projects/{projectId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/Task" },
+      "description": "Hierarchical WBS tasks belonging to a parent project."
+    },
+    "/timeEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/TimeEntry" },
+      "description": "Time tracking sessions and manual time entries owned by the authenticated user."
+    },
+    "/activityLogs/{logId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Project activity stream and inbox notifications owned by the authenticated user."
+    }
+  }
+}

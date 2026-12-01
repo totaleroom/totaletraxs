@@ -1,0 +1,1088 @@
+# PROJECT TRACKER V2 — NATIVE MICROSOFT PROJECT COMPATIBILITY & ADVANCED GANTT ENGINE
+
+## MASTER IMPLEMENTATION DIRECTIVE
+
+This is an extension and refinement of the previous Project Tracker application specification.
+
+Do not discard the original product vision, visual identity, mobile-first philosophy, Meta Astryx-inspired design system, or anti-AI-slop requirements.
+
+Upgrade the application from a conventional project tracker into a professional project planning, scheduling, execution, and tracking platform with genuine Microsoft Project file compatibility.
+
+The application must be able to CREATE, OPEN, EDIT, SAVE, and EXPORT genuine Microsoft Project `.mpp` files.
+
+This is a fundamental product requirement, not an optional export feature.
+
+---
+
+# 1. STUDY THE PROVIDED SOURCE FILES FIRST
+
+Before implementation, carefully inspect these two uploaded files:
+
+### Reference A
+`gantt-app-v4.html`
+
+This is an existing Gantt prototype created with Claude.
+
+Study its:
+- Gantt rendering.
+- Task hierarchy.
+- Dependency structure.
+- Scheduling logic.
+- Critical path logic.
+- Drag-and-drop behavior.
+- Calendar.
+- Undo functionality.
+- Import and export implementation.
+- Local project persistence.
+- UI structure.
+
+Identify existing functionality that can be reused or improved.
+
+Do not blindly rewrite everything. Preserve valuable working logic, but refactor fragile, experimental, or incomplete implementations into a maintainable application architecture.
+
+### Reference B
+`314. P.NONA - GT x Osave Timeline V2 071026.mpp`
+
+This is a genuine Microsoft Project example.
+
+Treat this file as an important compatibility and regression-testing fixture.
+
+Analyze its actual project structure, including:
+
+- Project properties.
+- Task records.
+- Summary tasks.
+- Activity hierarchy.
+- WBS structure.
+- Task identifiers.
+- Start and finish dates.
+- Durations.
+- Dependencies.
+- Project calendars.
+- Resources.
+- Resource assignments.
+- Notes and additional properties.
+- Custom fields and other available metadata.
+
+Do not assume a field is empty simply because the existing HTML prototype cannot read it.
+
+Do not invent missing dates, dependencies, or task relationships.
+
+Produce a technical import assessment showing which fields are successfully recognized, which are unsupported, and which require special handling.
+
+Keep the original sample file unchanged.
+
+---
+
+# 2. NATIVE MICROSOFT PROJECT FILE ENGINE
+
+## Non-negotiable requirement
+
+The application must support native Microsoft Project `.mpp` files.
+
+The application must be able to generate new `.mpp` files from projects created inside this application, not just open existing files.
+
+An XML file renamed to `.mpp` is NOT acceptable.
+
+A file with the `.mpp` extension that cannot be opened by Microsoft Project is NOT acceptable.
+
+The exported file must be a genuine, structurally valid Microsoft Project project file.
+
+### A. File Format Engine
+
+Create a dedicated Microsoft Project document-processing engine.
+
+Evaluate reliable and actively maintained libraries.
+
+Prioritize a genuine MPP read/write implementation.
+
+Recommended technology to evaluate:
+
+- Aspose.Tasks for .NET as a native MPP-capable document engine.
+- MPXJ as an alternative or supplementary MPP reader and interoperability tool.
+- Microsoft Project XML / MSPDI as an intermediate exchange format.
+
+Important:
+
+MPXJ's MPP implementation is read-only. Do not use it as the sole solution for native `.mpp` creation or saving.
+
+Aspose.Tasks must be evaluated for:
+- MPP read capability.
+- MPP write capability.
+- Current version compatibility.
+- MPP license requirements.
+- Deployment rights.
+- Commercial licensing.
+- Server-side deployment.
+- Data preservation and round-trip accuracy.
+
+Do not silently introduce expensive commercial dependencies.
+
+Document licensing requirements and provide a clear technology decision before production deployment.
+
+If native MPP writing cannot be implemented due to licensing or technical restrictions, explicitly report the limitation. Do not falsely mark the feature as completed.
+
+### B. Architecture
+
+Separate the application into three major layers:
+
+1. Application interface.
+2. Canonical project data model and scheduling engine.
+3. Native document-processing engine.
+
+The document-processing engine should operate as a dedicated backend service.
+
+The Android, iOS, and desktop applications should communicate with the same project-processing service through secure interfaces.
+
+Do not implement a proprietary binary MPP parser or serializer using improvised browser JavaScript.
+
+Avoid requiring Microsoft Project desktop or Windows COM automation as a dependency for normal mobile usage.
+
+Keep the engine replaceable so that future changes in document-processing technology do not require rebuilding the entire application.
+
+### C. File Compatibility
+
+Prioritize:
+- Microsoft Project MPP14 family, including the provided sample.
+- Modern Microsoft Project MPP files.
+- Microsoft Project XML / MSPDI.
+- Microsoft Project templates (MPT), where supported.
+
+Provide a compatibility assessment for older file versions.
+
+Include a compatibility selector for supported export versions where available.
+
+Do not promise unsupported format versions.
+
+---
+
+# 3. PROFESSIONAL FILE MANAGEMENT EXPERIENCE
+
+Create a real File Management system inspired by professional desktop applications.
+
+The application must provide:
+
+## File > New
+
+Allow users to:
+
+- Create a completely blank project.
+- Create a project from a template.
+- Create a project by importing an existing schedule.
+- Duplicate an existing project.
+- Create a new project based on an existing MPP file.
+
+When creating a new project, allow configuration of:
+- Project name.
+- Project start date.
+- Project calendar.
+- Working days.
+- Working hours.
+- Default duration units.
+- Status date.
+- Project description.
+
+A new project must immediately become a fully editable project.
+
+It must be possible to create tasks, dependencies, milestones, and a Gantt chart from scratch, then save the result as an actual `.mpp` file.
+
+## File > Open
+
+Support:
+
+- Open `.mpp`.
+- Open `.mpt`.
+- Open Microsoft Project XML.
+- Open Excel project data.
+- Open CSV.
+- Open native application project files.
+
+Provide native file selection on Android and iOS.
+
+On desktop, support file selection, drag and drop, and recent files.
+
+Show an import preview and compatibility report before opening files that may lose information.
+
+## File > Save
+
+Save the current project.
+
+When editing an existing MPP file, preserve its supported project information and save it back into native MPP format.
+
+Show clear save states:
+
+- Saving.
+- Saved.
+- Unsaved changes.
+- Offline changes.
+- Synchronization pending.
+- Save failed.
+
+Never silently discard unsaved changes.
+
+## File > Save As
+
+Allow the user to save a copy in:
+
+- Microsoft Project `.mpp`.
+- Microsoft Project XML `.xml`.
+- Native application project format.
+- JSON.
+- Excel `.xlsx`, where supported.
+- CSV.
+- PDF.
+- SVG.
+
+The MPP option must generate a genuine MPP file.
+
+Do not make XML or CSV appear as equivalent to a complete MPP backup.
+
+## Additional File Commands
+
+Implement:
+
+- Open Recent.
+- Save a Copy.
+- Revert to Saved.
+- Close Project.
+- Import.
+- Export.
+- Project Properties.
+- Print / Export Report.
+- Duplicate Project.
+- Rename Project.
+- Archive Project.
+
+## Autosave and Recovery
+
+Implement reliable autosave.
+
+Provide:
+- Unsaved change indicators.
+- Automatic recovery after an unexpected application shutdown.
+- Previous saved versions.
+- Version history.
+- Manual save checkpoints.
+- Undo and redo.
+- Recovery of unsaved project changes.
+
+A project must never silently revert to an outdated state.
+
+## Keyboard Shortcuts
+
+Support familiar shortcuts on desktop:
+
+- Ctrl/Cmd + N: New.
+- Ctrl/Cmd + O: Open.
+- Ctrl/Cmd + S: Save.
+- Ctrl/Cmd + Shift + S: Save As.
+- Ctrl/Cmd + Z: Undo.
+- Ctrl/Cmd + Shift + Z: Redo.
+- Delete: Remove selected activity, with confirmation when necessary.
+- Escape: Cancel or close the current interaction.
+
+Make the same file operations available on mobile through intuitive menus and toolbars.
+
+---
+
+# 4. ADVANCED PROJECT DATA MODEL
+
+Build a professional project data model.
+
+Do not represent the entire project as a flat list of activity names and dates.
+
+Every task must have a stable, unique identifier.
+
+Display IDs and WBS numbers separately from internal IDs.
+
+Changing task order must not accidentally break predecessor references.
+
+Support these project entities:
+
+### Project
+
+- Project ID.
+- Project name.
+- Project title.
+- Description.
+- Author.
+- Project start date.
+- Project finish date.
+- Status date.
+- Project calendar.
+- Working time.
+- Project properties.
+- Project baseline.
+- Project notes.
+- Project-level custom fields.
+
+### Task
+
+- UID.
+- ID.
+- Name.
+- Outline level.
+- WBS.
+- Parent task.
+- Summary task.
+- Start.
+- Finish.
+- Duration.
+- Work.
+- Actual work.
+- Remaining work.
+- Percent complete.
+- Physical percent complete where applicable.
+- Actual start.
+- Actual finish.
+- Deadline.
+- Priority.
+- Constraint type.
+- Constraint date.
+- Task type.
+- Effort-driven status.
+- Manual or automatic scheduling.
+- Milestone status.
+- Critical path status.
+- Total slack.
+- Free slack.
+- Task calendar.
+- Notes.
+- Custom fields.
+
+### Dependencies
+
+- Predecessor UID.
+- Successor UID.
+- Relationship type.
+- Lag.
+- Lead.
+- Working-time or elapsed-time interpretation where supported.
+
+### Resources
+
+- Resource ID.
+- Resource name.
+- Resource type.
+- Resource calendar.
+- Availability.
+- Maximum units.
+- Standard rate.
+- Overtime rate.
+- Resource notes.
+
+### Resource Assignments
+
+- Task UID.
+- Resource UID.
+- Assignment units.
+- Work.
+- Actual work.
+- Remaining work.
+- Cost.
+- Actual cost.
+- Assignment start.
+- Assignment finish.
+
+### Calendars
+
+- Working days.
+- Working hours.
+- Multiple working shifts.
+- Weekend configuration.
+- Holidays.
+- Custom exceptions.
+- Calendar-specific non-working periods.
+- Resource-specific calendars.
+
+Preserve the distinction between missing values, zero values, and calculated values.
+
+Do not silently replace missing source fields with artificial data.
+
+---
+
+# 5. ADVANCED GANTT CHART — PROFESSIONAL SCHEDULING ENGINE
+
+Build the Gantt chart as a real scheduling interface.
+
+It should be inspired by the professional capabilities of Microsoft Project while preserving the simplicity and visual elegance of the original product.
+
+## A. Task Hierarchy
+
+Support unlimited practical nesting subject to performance limits.
+
+Project → Phase → Work Package → Activity → Subactivity → Task.
+
+Users should be able to:
+
+- Insert tasks.
+- Delete tasks.
+- Duplicate tasks.
+- Indent.
+- Outdent.
+- Reorder.
+- Move tasks.
+- Promote and demote tasks.
+- Convert a task into a milestone.
+- Convert a summary task into a normal task when valid.
+- Expand and collapse branches.
+- Collapse all.
+- Expand all.
+- Move entire task groups.
+
+Automatically maintain WBS numbering and parent-child relationships.
+
+## B. Scheduling Modes
+
+Support:
+
+- Automatic scheduling.
+- Manual scheduling.
+- Project-level scheduling.
+- Task-level scheduling behavior.
+
+When automatic scheduling is enabled, changes must follow the scheduling engine.
+
+When manual scheduling is enabled, clearly distinguish manually entered dates from automatically calculated dates.
+
+Never silently override a user's manually scheduled dates.
+
+## C. Predecessor and Successor
+
+Fully support:
+
+- Finish to Start (FS).
+- Start to Start (SS).
+- Finish to Finish (FF).
+- Start to Finish (SF).
+
+Support:
+
+- Multiple predecessors.
+- Multiple successors.
+- Positive lag.
+- Negative lag / lead.
+- Working-day lag.
+- Working-hour lag.
+- Elapsed-time lag where supported.
+- Cross-project relationships where supported.
+
+Allow users to create dependencies by:
+
+- Editing the predecessor field.
+- Selecting tasks and linking them.
+- Dragging dependency connectors on the Gantt chart.
+- Using a task relationship editor.
+
+Show relationship labels and dependency direction clearly.
+
+Prevent circular dependency chains.
+
+Detect invalid or impossible scheduling relationships and explain them in normal language.
+
+## D. Calendar-Aware Scheduling
+
+This is critical.
+
+Do not hardcode Monday to Friday as the only working schedule.
+
+The scheduling engine must use the actual project calendar.
+
+Support:
+- Monday-Friday schedules.
+- Alternative working days.
+- Weekend working.
+- Public holidays.
+- Custom company holidays.
+- Multiple shifts.
+- Different working hours.
+- Resource calendars.
+- Task-specific calendars.
+- Calendar exceptions.
+
+Changing a predecessor must recalculate successors based on the actual applicable calendar.
+
+Distinguish working duration from elapsed duration.
+
+Ensure date calculations are accurate across time zones and daylight-saving changes.
+
+## E. Advanced Gantt Interactions
+
+Implement:
+
+- Drag task bars to reschedule.
+- Drag bar edges to adjust duration.
+- Drag dependency connectors.
+- Resize columns.
+- Reorder columns.
+- Freeze task columns.
+- Horizontal and vertical scrolling.
+- Zoom from days to weeks, months, quarters, and years.
+- Fit entire project to screen.
+- Jump to today.
+- Search for an activity.
+- Select multiple activities.
+- Bulk edit task properties.
+- Copy and paste activities.
+- Copy task groups.
+- Change dates using keyboard controls.
+
+When a date changes, display a schedule-impact preview before applying consequential changes.
+
+Provide a clear undo option.
+
+## F. Critical Path Method (CPM)
+
+Implement genuine Critical Path Method calculations.
+
+Show:
+
+- Critical tasks.
+- Critical paths.
+- Total slack.
+- Free slack.
+- Project finish impact.
+- Delayed critical activities.
+- Near-critical activities.
+
+Recalculate automatically when dependencies, durations, calendars, or task dates change.
+
+Support multiple critical paths where applicable.
+
+The critical path must be calculated from actual scheduling relationships, not merely by coloring every task with a predecessor red.
+
+## G. Constraints and Deadlines
+
+Support standard scheduling constraints where available:
+
+- As Soon As Possible.
+- As Late As Possible.
+- Must Start On.
+- Must Finish On.
+- Start No Earlier Than.
+- Start No Later Than.
+- Finish No Earlier Than.
+- Finish No Later Than.
+
+Support task deadlines independently from task finish dates.
+
+Visually identify tasks that violate constraints or deadlines.
+
+Explain why a task cannot be moved when its scheduling constraints prevent the change.
+
+## H. Baseline and Actual Tracking
+
+Create a complete project tracking system.
+
+Allow users to save baselines.
+
+Compare:
+
+- Original planned start.
+- Original planned finish.
+- Current planned start.
+- Current planned finish.
+- Actual start.
+- Actual finish.
+- Planned duration.
+- Actual duration.
+- Planned progress.
+- Actual progress.
+- Schedule variance.
+- Forecast completion.
+
+Support multiple baseline snapshots where possible.
+
+Show baseline bars behind current schedule bars.
+
+Clearly identify early, on-time, delayed, and completed activities.
+
+Do not allow updating actual progress to destroy the original baseline.
+
+## I. Resource Management
+
+Provide resource assignment and utilization views.
+
+Allow resources to be assigned to activities.
+
+Show:
+
+- Assigned person.
+- Workload.
+- Availability.
+- Resource utilization.
+- Over-allocation.
+- Work conflicts.
+- Resource cost where relevant.
+
+Detect resource conflicts.
+
+Provide resource leveling suggestions.
+
+Do not automatically modify resource assignments without user approval.
+
+## J. Advanced Views
+
+Provide multiple synchronized project views:
+
+1. Gantt Chart.
+2. Tracking Gantt.
+3. Task Sheet.
+4. Resource Sheet.
+5. Resource Usage.
+6. Network Diagram / PERT.
+7. Calendar.
+8. Timeline.
+9. Kanban.
+10. Project Overview.
+
+All views must use the same source of project data.
+
+Changing a task in one view must immediately update the other views.
+
+---
+
+# 6. INTELLIGENT PROJECT ASSISTANT
+
+Build intelligent project analysis capabilities.
+
+The assistant should understand project schedules, not just generate summaries.
+
+Possible capabilities:
+
+### Schedule Analysis
+
+- Identify delayed activities.
+- Identify missing predecessors.
+- Find blocked activities.
+- Detect circular dependencies.
+- Find activities with unrealistic durations.
+- Detect missing owners.
+- Identify overloaded resources.
+- Find tasks with approaching deadlines.
+- Identify critical path bottlenecks.
+
+### What-If Planning
+
+Allow users to simulate:
+
+- What if an activity starts three days later?
+- What if a supplier delivery is delayed?
+- What if production trial moves to another week?
+- What if a task takes twice as long?
+- What if two activities are executed in parallel?
+
+Show the consequences before applying the changes.
+
+### Smart Rescheduling
+
+Suggest practical ways to recover a delayed project.
+
+Possible suggestions:
+
+- Change activity sequence.
+- Move non-critical activities.
+- Parallelize activities when logically possible.
+- Reassign resources.
+- Reduce waiting time.
+- Identify dependencies that can be safely adjusted.
+
+Never change project schedules based only on an AI guess.
+
+Every recommendation must be based on actual project data and the scheduling engine.
+
+Require user approval before applying consequential schedule modifications.
+
+### Natural Language Commands
+
+Allow users to describe changes naturally.
+
+Examples:
+
+"Move the production trial to December 10."
+
+"Show me every task that blocks launch."
+
+"Which activities are delaying the project?"
+
+"Move all incomplete activities after the current supplier delivery date."
+
+"Create a new phase for packaging validation."
+
+Translate natural language into a proposed project modification.
+
+Show a preview of what will change before committing.
+
+---
+
+# 7. GANTT IMPORT AND EXPORT VALIDATION
+
+Build a professional import and export workflow.
+
+### Import Preview
+
+Before importing, display:
+
+- Project name.
+- Total recognized tasks.
+- Summary tasks.
+- Milestones.
+- Dependencies.
+- Resources.
+- Assignments.
+- Calendars.
+- Baselines.
+- Unsupported fields.
+- Potential data conflicts.
+
+Do not silently discard unsupported data.
+
+Provide a detailed import report.
+
+### Export Validation
+
+Before producing an MPP file:
+
+- Validate task identifiers.
+- Validate hierarchy.
+- Validate predecessor references.
+- Validate schedules.
+- Validate working calendars.
+- Validate resource assignments.
+- Validate project properties.
+- Check unsupported fields.
+
+Generate a meaningful export report.
+
+If some project information cannot be preserved, clearly disclose it.
+
+### Round-Trip Validation
+
+A critical requirement.
+
+Test this process:
+
+1. Open an existing `.mpp` file.
+2. Extract its complete supported project model.
+3. Render it in the application.
+4. Modify selected task information.
+5. Save as a new genuine `.mpp` file.
+6. Open the generated file again.
+7. Compare the data with the intended project model.
+8. Open the generated file in Microsoft Project desktop.
+9. Verify the resulting project structure.
+
+The application must maintain data integrity across this process.
+
+Validate actual output, not just successful download.
+
+Keep an original-file backup before modifying imported projects.
+
+Do not overwrite an original MPP file by default.
+
+---
+
+# 8. REFERENCE-BASED ACCEPTANCE TESTING
+
+Use the uploaded `314. P.NONA - GT x Osave Timeline V2 071026.mpp` as an actual test case.
+
+The testing process must include:
+
+### Test 1 — Open Existing Project
+
+Open the provided file.
+
+Verify that:
+- The project title is recognized.
+- Task names are correct.
+- Hierarchies are preserved.
+- Repeated task names remain separate tasks.
+- Dates and durations are correct.
+- Dependencies are preserved.
+- Calendars are recognized.
+- Resources and assignments are preserved where present.
+- Project properties are mapped correctly.
+
+### Test 2 — Edit Existing Schedule
+
+Select an activity such as:
+
+- AW development.
+- BPOM Registration.
+- Tray Development.
+- Production trial.
+- Shelf life test.
+- Transportation test.
+- Gate 3.
+- Launch.
+- First production.
+
+Change its schedule.
+
+Recalculate dependent tasks.
+
+Verify that the resulting project dates and relationships are correct.
+
+### Test 3 — Save Back to Native MPP
+
+Save the modified project under a different name.
+
+For example:
+
+`P.NONA-GT-OSAVE-UPDATED.mpp`
+
+Verify that it is a genuine MPP document and can be reopened.
+
+### Test 4 — Reopen and Compare
+
+Reopen the exported file in the application.
+
+Compare:
+- Task hierarchy.
+- WBS.
+- Dependencies.
+- Dates.
+- Duration.
+- Progress.
+- Calendar.
+- Resource information.
+- Other supported project properties.
+
+Create a machine-readable comparison report.
+
+### Test 5 — Create a New Project
+
+Start with a blank project.
+
+Create:
+- Multiple phases.
+- Activities.
+- Subactivities.
+- Milestones.
+- Multiple dependency types.
+- A project calendar.
+- Resource assignments.
+- A baseline.
+
+Save as native `.mpp`.
+
+Reopen the new file and verify that its information is preserved.
+
+### Test 6 — Failure and Recovery
+
+Test:
+- Invalid MPP files.
+- Unsupported versions.
+- Corrupted documents.
+- Empty projects.
+- Missing dependencies.
+- Circular dependencies.
+- Interrupted file uploads.
+- Interrupted saves.
+- Offline changes.
+
+Always produce understandable error messages.
+
+Do not claim Microsoft Project desktop compatibility has been verified unless an actual desktop opening test has been performed. Clearly distinguish automated engine validation from external interoperability validation.
+
+---
+
+# 9. MOBILE AND DESKTOP EXPERIENCE
+
+Preserve the previous design principles.
+
+The application must remain:
+
+- Meta Astryx inspired.
+- White theme.
+- Monochromatic.
+- Maximum four primary colors.
+- Muted.
+- High contrast.
+- Calm.
+- Premium.
+- Halftone-inspired.
+- Consistent typography.
+- Excellent whitespace.
+- ASCII-inspired reveal and skeleton animations.
+
+The Gantt chart must adapt to mobile without becoming an unreadable desktop grid.
+
+Mobile users should be able to:
+
+- Create activities.
+- Edit dates.
+- Change progress.
+- Manage predecessors.
+- Inspect the dependency chain.
+- Track timers.
+- Open and save projects.
+- Export MPP files.
+- Review project health.
+
+Keep advanced scheduling tools accessible without overcrowding the screen.
+
+Use contextual menus and progressive disclosure.
+
+Implement native Android and iOS file selection and document saving.
+
+Keep the same project data synchronized across mobile and desktop.
+
+---
+
+# 10. PERFORMANCE AND RELIABILITY
+
+The scheduling engine must work efficiently with large project plans.
+
+Do not assume projects contain only ten or twenty tasks.
+
+Test with:
+- Hundreds of tasks.
+- Thousands of tasks.
+- Deep task hierarchies.
+- Multiple predecessor relationships.
+- Multiple resources.
+- Large project calendars.
+
+Optimize:
+- Gantt rendering.
+- Timeline scrolling.
+- Dependency calculations.
+- Critical path calculations.
+- Data synchronization.
+- File import and export.
+- Large file processing.
+
+Use efficient recalculation and rendering strategies.
+
+Avoid recalculating the entire project for every insignificant UI interaction.
+
+Maintain schedule accuracy even when optimizing performance.
+
+---
+
+# 11. DEVELOPMENT PRIORITIES
+
+Do not spend all development effort polishing the dashboard while native MPP compatibility remains incomplete.
+
+Prioritize implementation in this order:
+
+### Priority 1 — File Engine
+
+- Study the uploaded source code.
+- Build the canonical project data model.
+- Implement genuine MPP read/write.
+- Implement XML interchange.
+- Implement Open, New, Save, and Save As.
+- Test the supplied MPP file.
+
+### Priority 2 — Scheduling Engine
+
+- Task hierarchy.
+- Project calendars.
+- Predecessors.
+- Automatic scheduling.
+- Critical path.
+- Constraints.
+- Baseline and actual tracking.
+- Resource assignments.
+
+### Priority 3 — Gantt Experience
+
+- Advanced Gantt.
+- Drag-and-drop.
+- Timeline zoom.
+- Dependency connectors.
+- Task table.
+- Multiple views.
+
+### Priority 4 — Product Experience
+
+- Overview dashboard.
+- Calendar.
+- Kanban.
+- Notifications.
+- Time tracking.
+- AI project assistant.
+
+### Priority 5 — Mobile and Release
+
+- Android.
+- iOS.
+- Desktop.
+- Performance.
+- Data recovery.
+- Migration.
+- Production deployment.
+
+---
+
+# 12. FINAL DEFINITION OF DONE
+
+The application is not complete simply because it can display a Gantt chart.
+
+The following must work:
+
+[ ] Create a new blank project.
+
+[ ] Create activities and subtasks.
+
+[ ] Create all four predecessor types.
+
+[ ] Use actual working calendars.
+
+[ ] Automatically calculate dependent schedules.
+
+[ ] Calculate critical paths correctly.
+
+[ ] Save a baseline.
+
+[ ] Compare planned and actual schedules.
+
+[ ] Open the supplied Microsoft Project file.
+
+[ ] Preserve its supported task hierarchy and project information.
+
+[ ] Edit an imported MPP project.
+
+[ ] Save a genuine native `.mpp` file.
+
+[ ] Reopen the generated `.mpp` file.
+
+[ ] Verify interoperability with Microsoft Project desktop.
+
+[ ] Support Save, Save As, Open, New, Undo, and Redo.
+
+[ ] Recover unsaved changes.
+
+[ ] Work comfortably on Android and iOS.
+
+[ ] Retain the original Meta Astryx-inspired visual identity.
+
+[ ] Provide complete documentation and migration procedures.
+
+Do not use mock data to simulate completed functionality.
+
+Do not display buttons that have no working action.
+
+Do not declare an import or export feature complete without testing it.
+
+For every feature, clearly identify:
+- Implemented.
+- Tested.
+- Partially supported.
+- Not yet supported.
+
+## FINAL PRODUCT DIRECTION
+
+Build this as a real alternative project planning environment for people who currently depend on Microsoft Project, but want something more modern, portable, intuitive, and mobile-friendly.
+
+It should have the flexibility of Microsoft Project, the clarity of Asana, the convenience of Notion Calendar, and its own distinctive visual identity.
+
+The `.mpp` format must be a first-class document format throughout the application.
+
+Think of the Gantt chart as the actual project engine, not merely a visualization of a task database.
+
+Prioritize interoperability, scheduling accuracy, data integrity, performance, and user experience.
+
+Build a product that professionals can trust with their real project schedules.

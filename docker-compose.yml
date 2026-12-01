@@ -1,0 +1,48 @@
+# ==============================================================================
+# Totale Traxs — Production Docker Compose Stack
+# Calibrated for Debian 13 VPS (2 vCPU · 8 GB RAM) · Compatible with Dokploy
+# ==============================================================================
+
+services:
+  totale-traxs:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: totale-traxs
+    restart: unless-stopped
+    ports:
+      - "${HOST_PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      MPP_SIDECAR_URL: ${MPP_SIDECAR_URL:-}
+      NODE_OPTIONS: "--max-old-space-size=1536"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.50"
+          memory: 2G
+        reservations:
+          cpus: "0.25"
+          memory: 512M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    security_opt:
+      - no-new-privileges:true
