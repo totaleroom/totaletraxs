@@ -310,12 +310,17 @@ html.dark {
 - **Metadata & Sublabels**: `11px–12px`, `var(--text-secondary)` or `var(--text-tertiary)`.
 - **Numeric Telemetry**: Every percentage, day count, date, timer, and WBS code **must** carry `font-mono tabular-nums` so vertical columns never jitter during live updates.
 
-### Local Commercial Font Hydration Architecture
-Because commercial studio typefaces (such as `Timeless Sans`, `Bobby Jones Soft`, or `CC Evil Doings`) cannot be redistributed on public CDNs, Inkpress UI defines a **zero-backend local font hydration pattern**:
+### Self-Hosted Repository Fonts & Local Commercial Font Hydration
+All 7 core open-licensed typefaces (`Bangers`, `DM Sans`, `Fraunces`, `Fredoka`, `JetBrains Mono`, `Plus Jakarta Sans`, and `Space Grotesk` — both `latin` and `latin-ext` subsets) are **physically bundled in `public/fonts/*.woff2`** and declared directly via `@font-face` in `src/index.css`. Production deployments (`dist/fonts/`) and the Workbox PWA service worker serve every font locally with **zero runtime requests to external Google Fonts CDNs**.
+
+In addition, because commercial studio typefaces (such as `Timeless Sans`, `Bobby Jones Soft`, or `CC Evil Doings`) cannot be redistributed publicly, Inkpress UI retains a **zero-backend local font hydration pattern**:
 1. Accept `.woff2`, `.woff`, `.ttf`, or `.otf` files into two explicit slots: `display` and `body`.
 2. Read the file as an `ArrayBuffer` and load via `new FontFace(familyName, buffer).load()`, registering it with `document.fonts.add(loaded)`.
 3. Persist the raw binary `ArrayBuffer` locally in IndexedDB (`fonts` object store keyed by `slot`), keeping metadata in `localStorage`.
 4. Prepend `"${customFamilyName}"` ahead of the active fallback stack in `--font-display` / `--font-ui` on boot.
+
+### Centralized Theme Control Rule
+Light, Dark, and System theme selection is centralized inside **Settings → Appearance** (and retained on the entry **Welcome Portal**). Primary workspace navigation chrome (desktop sidebar and mobile top bar) stays uncluttered without redundant theme toggles.
 
 ---
 
@@ -480,6 +485,19 @@ For black-on-white calligraphic or stipple ink illustrations placed onto archiva
   opacity: 0.82;
 }
 ```
+
+### D. Stipple-Bleed Liquid Ink Engine (`CoverIdentityStudio`)
+
+Project covers replace static templates with an interactive **Cover Identity Studio** offering direct image upload (drag-and-drop or file picker) alongside a real-time **Stipple-Bleed Liquid Ink Draw** canvas (`800 × 420` native 1:1 buffer) whose background automatically adapts to Light (`#F7F5F0`) and Dark (`#161514`) themes:
+
+1. **Continuous Scalar Ink Potential Field `F(x, y)`**:
+   - Each continuous stroke ribbon combines overlapping points via local `max` (`passPeak`), ensuring a single stroke peaks cleanly at `F = 1.0` (solid saturated core with fine capillary stipple rim).
+   - Whenever **2+ strokes touch/cross** (or a single stroke loops back across itself beyond `SELF_CROSS_GAP`), their potentials **sum** (`F > 1.07`).
+2. **Organic Bleed & Non-Solid Stipple Erosion**:
+   - `0.13 < F < 0.62`: Outer capillary stipple halo & liquid webbing between nearby strokes.
+   - `0.62 <= F <= 1.07`: Crisp solid single-stroke body and widened outer bleed meniscus.
+   - `F > 1.07`: Overlap interior dissolves organically into **non-solid airy stipple dots** (`coverage: 0.96 -> 0.14`) using deterministic Interleaved Gradient Noise + integer spatial hash, revealing the paper canvas underneath with zero frame-to-frame flicker.
+3. **Precision Reticle Cursor (`⊙`)**: Hovering the canvas with a mouse/stylus replaces the OS pointer (`cursor-none`) with a scaled ring-and-dot reticle tinted to the active ink color.
 
 ---
 
@@ -806,6 +824,15 @@ Inputs, selects, and textareas feel recessed into the paper surface rather than 
 - **`StateIcon` + `StatusText`**: `16 × 16` geometric rings (hollow = not started, quarter-pie = active/in progress, three-quarter pie = in review, crossed circle = blocked/at risk, dashed circle = on hold, filled checkmark = completed).
 - **`PriorityText`**: 4-bar ascending signal meter (`14 × 12` SVG) paired with explicit text (`Low`, `Medium`, `High`, `Urgent`).
 - **Tactile Range Slider (`input[type="range"].tactile-range`)**: `6px` recessed `--ink-3` track with inset shadow and `16 × 16px` raised `--bg-surface` circular thumb scaling to `1.1` on hover and `0.95` on press.
+
+### 11. Real-Date Aurora Red Signal & Project Header Ticker
+- **Purpose**: Surface work items that intersect **today's real calendar date** (active today) or have passed their finish date (**overdue**) without noisy badge clutter.
+- **Row & Card Highlight (`.aurora-red-row` / `.aurora-red-card`)**: Subtle animated crimson gradient wash + breathing inset/outer border glow calibrated separately for Light and Dark modes, fully paused under `prefers-reduced-motion: reduce`.
+- **Header Running Text Ticker (`.header-ticker-viewport` / `.header-ticker-track`)**: Continuous horizontal marquee inside the project header listing live active/overdue tasks with edge alpha-fade masks, pausing on hover/focus and clicking straight into the corresponding task detail drawer.
+
+### 12. Contextual Productivity Menus & Synced Highlights (`ProductivityContextMenu`)
+- Right-clicking rows, bars, cards, calendar items, or sidebar/overview projects opens a viewport-clamped `.tactile-menu` with domain-specific actions (highlight color swatches, indent/outdent, duplicate, timer start/stop, milestone toggle, dependency links, and delete).
+- Highlight colors (`amber`, `rose`, `emerald`, `sky`, `violet`, `slate`) synchronize seamlessly across Work Items rows, Gantt Chart rows, and Kanban Board cards in both Light and Dark themes.
 
 ---
 

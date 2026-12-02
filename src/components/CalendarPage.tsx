@@ -2,10 +2,16 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bell,
   Calendar as CalendarIcon,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
+  Copy,
   Diamond,
+  Edit3,
+  ExternalLink,
+  Pause,
+  Play,
   Plus,
   Trash2,
   X,
@@ -20,10 +26,16 @@ import {
   parseIsoDate,
   todayIsoDate,
 } from '../lib/scheduler';
+import { getTaskPillHighlightClass } from '../lib/taskHighlights';
 import { translate } from '../lib/i18n';
 import { StatusText } from './ui/EditorialPrimitives';
 import { TACTILE_WELL_COMPACT, TACTILE_WELL_INPUT, TactileSegmented } from './ui/TactileUI';
 import { Tooltip } from './ui/Tooltip';
+import {
+  ContextMenuItem,
+  ProductivityContextMenu,
+  shouldIgnoreContextMenu,
+} from './ui/ProductivityContextMenu';
 
 type CalendarViewMode = 'month' | 'week' | 'day' | 'agenda';
 
@@ -132,6 +144,7 @@ interface MonthDragState {
 }
 
 interface QuickCreateDraft {
+  editingEventId?: string;
   itemKind: 'event' | 'reminder' | 'task';
   title: string;
   date: string;
@@ -141,7 +154,21 @@ interface QuickCreateDraft {
   allDay: boolean;
   projectId: string;
   notes: string;
+  openedViaTouch?: boolean;
 }
+
+type CalendarContextTarget =
+  | { kind: 'task'; taskId: string; x: number; y: number }
+  | { kind: 'event'; eventId: string; x: number; y: number }
+  | { kind: 'slot'; date: string; time?: string; endTime?: string; x: number; y: number };
+
+type SelectedTouchSlot =
+  | { kind: 'time'; date: string; startMin: number; endMin: number }
+  | { kind: 'date'; date: string };
+
+const isTouchOrCompactViewport = (): boolean =>
+  typeof window !== 'undefined' &&
+  (window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 768);
 
 interface CalendarPageProps {
   scopedProject?: Project;
@@ -152,7 +179,18 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
   scopedProject,
   onSelectTask,
 }) => {
-  const { projects, tasks, preferences, createTask, updateTask, pushToast } = useWorkspace();
+  const {
+    projects,
+    tasks,
+    activeTimers,
+    preferences,
+    createTask,
+    updateTask,
+    deleteTask,
+    startTimer,
+    pauseTimer,
+    pushToast,
+  } = useWorkspace();
   const today = todayIsoDate();
   const lang = preferences.language || 'en';
   const t = (key: string) => translate(lang, key);
@@ -177,8 +215,14 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
   const [monthDrag, setMonthDrag] = useState<MonthDragState | null>(null);
   const monthDragRef = useRef<MonthDragState | null>(null);
 
-  // Quick-Create Event / Reminder / Task Modal
+  // Touch-safe 2-tap slot selection (1st tap highlights slot; 2nd tap or + button opens form)
+  const [selectedTouchSlot, setSelectedTouchSlot] = useState<SelectedTouchSlot | null>(null);
+
+  // Quick-Create / Edit Event / Reminder / Task Modal
   const [quickCreate, setQuickCreate] = useState<QuickCreateDraft | null>(null);
+
+  // Right-click contextual productivity menu
+  const [calContext, setCalContext] = useState<CalendarContextTarget | null>(null);
 
   const visibleProjects = useMemo(
     () => (scopedProject ? [scopedProject] : projects.filter((p) => p.status !== 'archived')),
@@ -217,6 +261,7 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
 
   const openQuickCreate = (partial: Partial<QuickCreateDraft>) => {
     setQuickCreate({
+      editingEventId: partial.editingEventId,
       itemKind: partial.itemKind || 'event',
       title: partial.title || '',
       date: partial.date || cursorDate,
@@ -226,7 +271,34 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
       allDay: partial.allDay ?? false,
       projectId: partial.projectId || scopedProject?.id || visibleProjects[0]?.id || '',
       notes: partial.notes || '',
+      openedViaTouch: partial.openedViaTouch ?? isTouchOrCompactViewport(),
     });
+  };
+
+  const openQuickCreateFromSelectedSlot = () => {
+    if (!selectedTouchSlot) return;
+    if (selectedTouchSlot.kind === 'time') {
+      openQuickCreate({
+        itemKind: 'event',
+        date: selectedTouchSlot.date,
+        endDate: selectedTouchSlot.date,
+        time: minutesToTimeStr(selectedTouchSlot.startMin),
+        endTime: minutesToTimeStr(selectedTouchSlot.endMin),
+        allDay: false,
+        openedViaTouch: true,
+      });
+    } else {
+      openQuickCreate({
+        itemKind: 'event',
+        date: selectedTouchSlot.date,
+        endDate: selectedTouchSlot.date,
+        time: '09:00',
+        endTime: '10:00',
+        allDay: false,
+        openedViaTouch: true,
+      });
+    }
+    setSelectedTouchSlot(null);
   };
 
   const handleSaveQuickCreate = async (e: React.FormEvent) => {
@@ -282,6 +354,27 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
       return;
     }
 
+    if (quickCreate.editingEventId) {
+      const updatedItem: CalendarEvent = {
+        id: quickCreate.editingEventId,
+        date: startIso,
+        endDate: endIso,
+        time: quickCreate.time || '09:00',
+        endTime: quickCreate.endTime || '10:00',
+        allDay: quickCreate.allDay || endIso > startIso,
+        kind: quickCreate.itemKind,
+        title,
+        projectId: quickCreate.projectId || undefined,
+        notes: quickCreate.notes || undefined,
+      };
+      const next = events.map((ev) => (ev.id === quickCreate.editingEventId ? updatedItem : ev));
+      setEvents(next);
+      persistCalendarEvents(next);
+      setQuickCreate(null);
+      pushToast(lang === 'id' ? 'Jadwal diperbarui' : 'Event updated', title, 'accent');
+      return;
+    }
+
     const item: CalendarEvent = {
       id: `evt_${Date.now()}`,
       date: startIso,
@@ -311,6 +404,49 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
     const next = events.filter((ev) => ev.id !== id);
     setEvents(next);
     persistCalendarEvents(next);
+  };
+
+  const handleDuplicateEvent = (ev: CalendarEvent) => {
+    const base = `${ev.id}_copy`;
+    let suffix = 1;
+    while (events.some((item) => item.id === `${base}_${suffix}`)) {
+      suffix += 1;
+    }
+    const copy: CalendarEvent = {
+      ...ev,
+      id: `${base}_${suffix}`,
+      title: `${ev.title} (Copy)`,
+    };
+    const next = [...events, copy];
+    setEvents(next);
+    persistCalendarEvents(next);
+    pushToast(lang === 'id' ? 'Event diduplikat' : 'Event duplicated', copy.title);
+  };
+
+  const openTaskContext = (e: React.MouseEvent, task: Task) => {
+    if (shouldIgnoreContextMenu(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setCalContext({ kind: 'task', taskId: task.id, x: e.clientX, y: e.clientY });
+  };
+
+  const openEventContext = (e: React.MouseEvent, ev: CalendarEvent) => {
+    if (shouldIgnoreContextMenu(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setCalContext({ kind: 'event', eventId: ev.id, x: e.clientX, y: e.clientY });
+  };
+
+  const openSlotContext = (
+    e: React.MouseEvent,
+    date: string,
+    time?: string,
+    endTime?: string
+  ) => {
+    if (shouldIgnoreContextMenu(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setCalContext({ kind: 'slot', date, time, endTime, x: e.clientX, y: e.clientY });
   };
 
   const handleDropTaskOnDate = async (targetIso: string) => {
@@ -344,9 +480,70 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
 
   const handleTimeSlotPointerDown = (e: React.PointerEvent<HTMLDivElement>, dateIso: string) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
-    // Ignore clicks on existing event cards
-    if ((e.target as HTMLElement).closest('[data-cal-event-card]')) return;
+    // Ignore clicks on existing event cards or slot action buttons
+    if ((e.target as HTMLElement).closest('[data-cal-event-card], [data-touch-slot-action]')) return;
     const container = e.currentTarget;
+
+    // Touch-safe 2-tap interaction: swipe ALWAYS scrolls natively; 1st clean tap highlights slot, 2nd tap opens form
+    if (e.pointerType === 'touch') {
+      const startX = e.clientX;
+      const startY = e.clientY;
+      let moved = false;
+
+      const cleanup = () => {
+        window.removeEventListener('pointermove', onTouchMove);
+        window.removeEventListener('pointerup', onTouchUp);
+        window.removeEventListener('pointercancel', cleanup);
+      };
+
+      const onTouchMove = (ev: PointerEvent) => {
+        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > 8) {
+          moved = true;
+          cleanup();
+        }
+      };
+
+      const onTouchUp = (ev: PointerEvent) => {
+        cleanup();
+        if (moved) return;
+        const tappedMin = getSnappedMinutesFromY(ev.clientY, container);
+        const slotEnd = Math.min(END_HOUR * 60, tappedMin + Math.max(60, snapMinutes));
+        const isSecondTapOnSameSlot =
+          selectedTouchSlot?.kind === 'time' &&
+          selectedTouchSlot.date === dateIso &&
+          tappedMin >= selectedTouchSlot.startMin &&
+          tappedMin < selectedTouchSlot.endMin;
+
+        if (isSecondTapOnSameSlot && selectedTouchSlot.kind === 'time') {
+          const { date, startMin, endMin } = selectedTouchSlot;
+          setSelectedTouchSlot(null);
+          openQuickCreate({
+            itemKind: 'event',
+            date,
+            endDate: date,
+            time: minutesToTimeStr(startMin),
+            endTime: minutesToTimeStr(endMin),
+            allDay: false,
+            openedViaTouch: true,
+          });
+        } else {
+          setSelectedTouchSlot({
+            kind: 'time',
+            date: dateIso,
+            startMin: tappedMin,
+            endMin: slotEnd,
+          });
+        }
+      };
+
+      window.addEventListener('pointermove', onTouchMove, { passive: true });
+      window.addEventListener('pointerup', onTouchUp);
+      window.addEventListener('pointercancel', cleanup);
+      return;
+    }
+
+    // Mouse / stylus vertical drag-to-create
+    setSelectedTouchSlot(null);
     const startMin = getSnappedMinutesFromY(e.clientY, container);
     const initial: TimeDragState = {
       date: dateIso,
@@ -355,6 +552,12 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
     };
     timeDragRef.current = initial;
     setTimeDrag(initial);
+
+    const cleanup = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+    };
 
     const onMove = (ev: PointerEvent) => {
       const nextMin = getSnappedMinutesFromY(ev.clientY, container);
@@ -367,10 +570,14 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
       setTimeDrag(updated);
     };
 
+    const onCancel = () => {
+      cleanup();
+      timeDragRef.current = null;
+      setTimeDrag(null);
+    };
+
     const onUp = () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
+      cleanup();
       const finalDrag = timeDragRef.current;
       timeDragRef.current = null;
       setTimeDrag(null);
@@ -387,21 +594,77 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
         time: minutesToTimeStr(minA),
         endTime: minutesToTimeStr(minB),
         allDay: false,
+        openedViaTouch: false,
       });
     };
 
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onUp);
+    window.addEventListener('pointercancel', onCancel);
   };
 
-  // === Month View Multi-Day Span Drag ===
+  // === Month View Multi-Day Span Drag (Mouse) & Two-Tap Select (Touch) ===
   const handleMonthCellPointerDown = (e: React.PointerEvent, cellIso: string) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
-    if ((e.target as HTMLElement).closest('button, [data-cal-event-card]')) return;
+    if ((e.target as HTMLElement).closest('button, [data-cal-event-card], [data-touch-slot-action]')) {
+      return;
+    }
+
+    if (e.pointerType === 'touch') {
+      const startX = e.clientX;
+      const startY = e.clientY;
+      let moved = false;
+
+      const cleanup = () => {
+        window.removeEventListener('pointermove', onTouchMove);
+        window.removeEventListener('pointerup', onTouchUp);
+        window.removeEventListener('pointercancel', cleanup);
+      };
+
+      const onTouchMove = (ev: PointerEvent) => {
+        if (Math.hypot(ev.clientX - startX, ev.clientY - startY) > 8) {
+          moved = true;
+          cleanup();
+        }
+      };
+
+      const onTouchUp = () => {
+        cleanup();
+        if (moved) return;
+        const isSecondTap =
+          selectedTouchSlot?.kind === 'date' && selectedTouchSlot.date === cellIso;
+        if (isSecondTap) {
+          setSelectedTouchSlot(null);
+          openQuickCreate({
+            itemKind: 'event',
+            date: cellIso,
+            endDate: cellIso,
+            allDay: false,
+            time: '09:00',
+            endTime: '10:00',
+            openedViaTouch: true,
+          });
+        } else {
+          setSelectedTouchSlot({ kind: 'date', date: cellIso });
+        }
+      };
+
+      window.addEventListener('pointermove', onTouchMove, { passive: true });
+      window.addEventListener('pointerup', onTouchUp);
+      window.addEventListener('pointercancel', cleanup);
+      return;
+    }
+
+    setSelectedTouchSlot(null);
     const initial: MonthDragState = { anchorDate: cellIso, currentDate: cellIso };
     monthDragRef.current = initial;
     setMonthDrag(initial);
+
+    const cleanup = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+    };
 
     const onMove = (ev: PointerEvent) => {
       const el = document.elementFromPoint(ev.clientX, ev.clientY) as HTMLElement | null;
@@ -414,10 +677,14 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
       }
     };
 
+    const onCancel = () => {
+      cleanup();
+      monthDragRef.current = null;
+      setMonthDrag(null);
+    };
+
     const onUp = () => {
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerup', onUp);
-      window.removeEventListener('pointercancel', onUp);
+      cleanup();
       const finalSpan = monthDragRef.current;
       monthDragRef.current = null;
       setMonthDrag(null);
@@ -431,18 +698,19 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
           ? finalSpan.currentDate
           : finalSpan.anchorDate;
       openQuickCreate({
-        itemKind: endIso > startIso ? 'event' : 'event',
+        itemKind: 'event',
         date: startIso,
         endDate: endIso,
         allDay: endIso > startIso,
         time: '09:00',
         endTime: '10:00',
+        openedViaTouch: false,
       });
     };
 
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
-    window.addEventListener('pointercancel', onUp);
+    window.addEventListener('pointercancel', onCancel);
   };
 
   const navigateCursor = (dir: -1 | 1) => {
@@ -659,7 +927,10 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
           <TactileSegmented<CalendarViewMode>
             layoutId="calendar-view-mode"
             value={viewMode}
-            onChange={(m) => setViewMode(m)}
+            onChange={(m) => {
+              setViewMode(m);
+              setSelectedTouchSlot(null);
+            }}
             options={[
               { value: 'day', label: 'Day' },
               { value: 'week', label: 'Week' },
@@ -670,10 +941,51 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
         </div>
       </div>
 
-      <div className={`grid gap-6 ${scopedProject ? 'grid-cols-1' : 'grid-cols-1 xl:grid-cols-12'}`}>
-        {/* Project Overlay Filter Rail */}
+      {/* Touch-Safe Slot Selection Confirmation Bar (appears on 1st touch tap) */}
+      {selectedTouchSlot && (
+        <div
+          data-touch-slot-action="true"
+          className="px-3 py-2 rounded-[8px] border border-[var(--accent-6)] bg-[var(--accent-tint)] flex items-center justify-between gap-2 text-xs"
+        >
+          <div className="min-w-0">
+            <span className="font-mono font-semibold text-[var(--accent-primary)] tabular-nums block truncate">
+              {selectedTouchSlot.kind === 'time'
+                ? `${formatShortDate(selectedTouchSlot.date)} · ${minutesToTimeStr(
+                    selectedTouchSlot.startMin
+                  )}–${minutesToTimeStr(selectedTouchSlot.endMin)}`
+                : formatShortDate(selectedTouchSlot.date)}
+            </span>
+            <span className="text-[11px] text-[var(--text-secondary)]">
+              {lang === 'id'
+                ? 'Ketuk lagi slot ini atau tombol + untuk menjadwalkan'
+                : 'Tap slot again or press + to schedule'}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={openQuickCreateFromSelectedSlot}
+              className="tactile-btn-primary inline-flex items-center gap-1 min-h-[36px] px-3 text-xs whitespace-nowrap"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>{lang === 'id' ? 'Jadwalkan' : 'Schedule'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSelectedTouchSlot(null)}
+              aria-label="Clear selected slot"
+              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-[6px] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className={`grid gap-5 xl:gap-6 ${scopedProject ? 'grid-cols-1' : 'grid-cols-1 xl:grid-cols-12'}`}>
+        {/* Project Overlay Filter Rail (appears below Calendar on mobile/tablet so calendar is immediately visible) */}
         {!scopedProject && (
-          <aside className="xl:col-span-3 space-y-5">
+          <aside className="order-2 xl:order-1 xl:col-span-3 space-y-5">
             <div className="tactile-card p-4">
               <h3 className="text-xs font-semibold text-[var(--text-primary)] pb-2.5 border-b border-[var(--border-subtle)]">
                 Project Overlays
@@ -752,8 +1064,8 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
         )}
 
         {/* Main Calendar Canvas */}
-        <div className={scopedProject ? 'col-span-1' : 'xl:col-span-9'}>
-          {/* MONTH VIEW (with Multi-Day Drag-to-Create) */}
+        <div className={scopedProject ? 'col-span-1' : 'order-1 xl:order-2 xl:col-span-9'}>
+          {/* MONTH VIEW (with Multi-Day Drag-to-Create on Mouse & 2-Tap on Touch) */}
           {viewMode === 'month' && (
             <div className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] overflow-x-auto select-none">
               <div className="min-w-[680px]">
@@ -775,20 +1087,23 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                     const isToday = cell.iso === today;
                     const isHover = dropHoverDate === cell.iso;
                     const isInSpan = isDateInMonthDrag(cell.iso);
+                    const isTouchSelected =
+                      selectedTouchSlot?.kind === 'date' && selectedTouchSlot.date === cell.iso;
 
                     return (
                       <div
                         key={cell.iso}
                         data-month-cell-iso={cell.iso}
                         onPointerDown={(e) => handleMonthCellPointerDown(e, cell.iso)}
+                        onContextMenu={(e) => openSlotContext(e, cell.iso, '09:00', '10:00')}
                         onDragOver={(e) => {
                           e.preventDefault();
                           setDropHoverDate(cell.iso);
                         }}
                         onDragLeave={() => setDropHoverDate(null)}
                         onDrop={() => handleDropTaskOnDate(cell.iso)}
-                        className={`min-h-[118px] p-2 border-r border-b border-[var(--border-subtle)] transition-colors cursor-crosshair ${
-                          isInSpan
+                        className={`min-h-[104px] sm:min-h-[118px] p-2 border-r border-b border-[var(--border-subtle)] transition-colors cursor-crosshair ${
+                          isInSpan || isTouchSelected
                             ? 'bg-[var(--accent-tint)] ring-1 ring-inset ring-[var(--accent-primary)]'
                             : isHover
                             ? 'bg-[var(--accent-tint)]'
@@ -826,6 +1141,7 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                             <div
                               key={ev.id}
                               data-cal-event-card="true"
+                              onContextMenu={(e) => openEventContext(e, ev)}
                               className="px-1.5 py-0.5 text-[10px] bg-[var(--accent-tint)] border border-[var(--accent-primary)]/40 text-[var(--accent-primary)] flex items-center justify-between gap-1 truncate"
                             >
                               <span className="truncate font-medium">
@@ -838,6 +1154,7 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                           {dayTasks.slice(0, 3).map((tk) => {
                             const pIdx = projectIndexMap.get(tk.projectId) ?? 0;
                             const toneBar = PROJECT_TONE_BARS[pIdx % PROJECT_TONE_BARS.length];
+                            const pillTint = getTaskPillHighlightClass(tk.highlightColor);
                             return (
                               <button
                                 key={tk.id}
@@ -849,7 +1166,12 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                                   setDropHoverDate(null);
                                 }}
                                 onClick={() => onSelectTask(tk)}
-                                className="w-full text-left px-1.5 py-1 text-[11px] bg-[var(--bg-surface-subtle)] hover:bg-[#F2F1EC] border border-[var(--border-subtle)] flex items-center gap-1.5 transition-colors cursor-grab active:cursor-grabbing"
+                                onContextMenu={(e) => openTaskContext(e, tk)}
+                                className={`w-full text-left px-1.5 py-1 text-[11px] border flex items-center gap-1.5 transition-colors cursor-grab active:cursor-grabbing ${
+                                  pillTint
+                                    ? pillTint
+                                    : 'bg-[var(--bg-surface-subtle)] hover:bg-[var(--bg-surface-hover)] border-[var(--border-subtle)]'
+                                }`}
                               >
                                 {tk.isMilestone ? (
                                   <Diamond className="w-2.5 h-2.5 text-[var(--accent-primary)] shrink-0 fill-[var(--accent-primary)]" />
@@ -950,25 +1272,34 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                         {allDayEvents.map((ev) => (
                           <div
                             key={ev.id}
+                            onContextMenu={(e) => openEventContext(e, ev)}
                             className="px-1.5 py-0.5 text-[10px] bg-[var(--accent-primary)] text-white truncate"
                           >
                             {ev.title}
                           </div>
                         ))}
-                        {dayTasks.map((tk) => (
-                          <button
-                            key={tk.id}
-                            type="button"
-                            draggable
-                            onDragStart={() => setDragTask(tk)}
-                            onDragEnd={() => setDragTask(null)}
-                            onClick={() => onSelectTask(tk)}
-                            className="w-full text-left px-1.5 py-1 text-[10px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[var(--accent-primary)] truncate block cursor-grab"
-                          >
-                            {tk.isMilestone ? '◆ ' : ''}
-                            {tk.name}
-                          </button>
-                        ))}
+                        {dayTasks.map((tk) => {
+                          const pillTint = getTaskPillHighlightClass(tk.highlightColor);
+                          return (
+                            <button
+                              key={tk.id}
+                              type="button"
+                              draggable
+                              onDragStart={() => setDragTask(tk)}
+                              onDragEnd={() => setDragTask(null)}
+                              onClick={() => onSelectTask(tk)}
+                              onContextMenu={(e) => openTaskContext(e, tk)}
+                              className={`w-full text-left px-1.5 py-1 text-[10px] border hover:border-[var(--accent-primary)] truncate block cursor-grab ${
+                                pillTint
+                                  ? pillTint
+                                  : 'bg-[var(--bg-surface)] border-[var(--border-subtle)]'
+                              }`}
+                            >
+                              {tk.isMilestone ? '◆ ' : ''}
+                              {tk.name}
+                            </button>
+                          );
+                        })}
                       </div>
                     );
                   })}
@@ -1010,8 +1341,18 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                         <div
                           key={`grid_${day.iso}`}
                           onPointerDown={(e) => handleTimeSlotPointerDown(e, day.iso)}
+                          onContextMenu={(e) => {
+                            const startMin = getSnappedMinutesFromY(e.clientY, e.currentTarget);
+                            const endMin = Math.min(END_HOUR * 60, startMin + Math.max(60, snapMinutes));
+                            openSlotContext(
+                              e,
+                              day.iso,
+                              minutesToTimeStr(startMin),
+                              minutesToTimeStr(endMin)
+                            );
+                          }}
                           style={{ height: TOTAL_HOURS * HOUR_HEIGHT }}
-                          className="relative border-r border-[var(--border-subtle)] last:border-r-0 touch-none cursor-crosshair"
+                          className="relative border-r border-[var(--border-subtle)] last:border-r-0 md:touch-none cursor-crosshair"
                         >
                           {/* Hour slot background hairlines */}
                           {HOURS_LIST.map((hr) => (
@@ -1040,6 +1381,7 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                               <div
                                 key={ev.id}
                                 data-cal-event-card="true"
+                                onContextMenu={(e) => openEventContext(e, ev)}
                                 style={{ top: topPx, height: heightPx }}
                                 className="absolute left-1 right-1 z-10 p-1.5 border border-[var(--accent-primary)] bg-[var(--accent-tint)] text-[var(--text-primary)] overflow-hidden group"
                               >
@@ -1063,7 +1405,30 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                             );
                           })}
 
-                          {/* Live Time-Drag Selection Preview */}
+                          {/* Touch 1st-Tap Slot Highlight */}
+                          {selectedTouchSlot?.kind === 'time' && selectedTouchSlot.date === day.iso && (
+                            <div
+                              style={{
+                                top: ((selectedTouchSlot.startMin - START_HOUR * 60) / 60) * HOUR_HEIGHT,
+                                height: Math.max(
+                                  36,
+                                  ((selectedTouchSlot.endMin - selectedTouchSlot.startMin) / 60) *
+                                    HOUR_HEIGHT
+                                ),
+                              }}
+                              className="absolute left-1 right-1 z-30 bg-[var(--accent-primary)]/18 border-2 border-[var(--accent-primary)] p-1 flex flex-col justify-between pointer-events-none"
+                            >
+                              <span className="font-mono text-[10px] font-semibold text-[var(--accent-primary)] leading-tight">
+                                {minutesToTimeStr(selectedTouchSlot.startMin)}–
+                                {minutesToTimeStr(selectedTouchSlot.endMin)}
+                              </span>
+                              <span className="text-[9px] font-medium text-[var(--accent-primary)] truncate">
+                                {lang === 'id' ? 'Ketuk lagi +' : 'Tap again +'}
+                              </span>
+                            </div>
+                          )}
+
+                          {/* Live Time-Drag Selection Preview (Mouse) */}
                           {isDraggingCol && (
                             <div
                               style={{ top: dragTopPx, height: dragHeightPx }}
@@ -1111,12 +1476,18 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     {getTasksForDate(cursorDate).map((tk) => {
                       const proj = projectById.get(tk.projectId);
+                      const pillTint = getTaskPillHighlightClass(tk.highlightColor);
                       return (
                         <button
                           key={tk.id}
                           type="button"
                           onClick={() => onSelectTask(tk)}
-                          className="px-3 py-2 text-left bg-[var(--bg-surface)] border border-[var(--border-subtle)] hover:border-[var(--accent-primary)] flex items-center justify-between gap-2"
+                          onContextMenu={(e) => openTaskContext(e, tk)}
+                          className={`px-3 py-2 text-left border hover:border-[var(--accent-primary)] flex items-center justify-between gap-2 ${
+                            pillTint
+                              ? pillTint
+                              : 'bg-[var(--bg-surface)] border-[var(--border-subtle)]'
+                          }`}
                         >
                           <div className="min-w-0">
                             <p className="text-xs font-semibold text-[var(--text-primary)] truncate flex items-center gap-1.5">
@@ -1154,8 +1525,18 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
 
                   <div
                     onPointerDown={(e) => handleTimeSlotPointerDown(e, cursorDate)}
+                    onContextMenu={(e) => {
+                      const startMin = getSnappedMinutesFromY(e.clientY, e.currentTarget);
+                      const endMin = Math.min(END_HOUR * 60, startMin + Math.max(60, snapMinutes));
+                      openSlotContext(
+                        e,
+                        cursorDate,
+                        minutesToTimeStr(startMin),
+                        minutesToTimeStr(endMin)
+                      );
+                    }}
                     style={{ height: TOTAL_HOURS * HOUR_HEIGHT }}
-                    className="relative touch-none cursor-crosshair"
+                    className="relative md:touch-none cursor-crosshair"
                   >
                     {HOURS_LIST.map((hr) => (
                       <div
@@ -1186,6 +1567,7 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                           <div
                             key={ev.id}
                             data-cal-event-card="true"
+                            onContextMenu={(e) => openEventContext(e, ev)}
                             style={{ top: topPx, height: heightPx }}
                             className="absolute left-2 right-2 z-10 p-2 border border-[var(--accent-primary)] bg-[var(--accent-tint)] flex items-start justify-between gap-2"
                           >
@@ -1209,6 +1591,29 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                           </div>
                         );
                       })}
+
+                    {/* Touch 1st-Tap Highlight in Day View */}
+                    {selectedTouchSlot?.kind === 'time' && selectedTouchSlot.date === cursorDate && (
+                      <div
+                        style={{
+                          top: ((selectedTouchSlot.startMin - START_HOUR * 60) / 60) * HOUR_HEIGHT,
+                          height: Math.max(
+                            44,
+                            ((selectedTouchSlot.endMin - selectedTouchSlot.startMin) / 60) *
+                              HOUR_HEIGHT
+                          ),
+                        }}
+                        className="absolute left-2 right-2 z-30 bg-[var(--accent-primary)]/18 border-2 border-[var(--accent-primary)] px-2.5 py-1.5 flex items-center justify-between gap-2 pointer-events-none"
+                      >
+                        <span className="font-mono text-xs font-semibold text-[var(--accent-primary)]">
+                          {minutesToTimeStr(selectedTouchSlot.startMin)} –{' '}
+                          {minutesToTimeStr(selectedTouchSlot.endMin)}
+                        </span>
+                        <span className="text-[11px] font-medium text-[var(--accent-primary)]">
+                          {lang === 'id' ? 'Ketuk lagi untuk buka form' : 'Tap again to open form'}
+                        </span>
+                      </div>
+                    )}
 
                     {timeDrag?.date === cursorDate && (
                       <div
@@ -1273,6 +1678,7 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                         {group.events.map((ev) => (
                           <div
                             key={ev.id}
+                            onContextMenu={(e) => openEventContext(e, ev)}
                             className="px-5 py-3 flex items-center justify-between gap-3"
                           >
                             <div className="flex items-center gap-2.5 text-sm text-[var(--accent-primary)]">
@@ -1292,12 +1698,16 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                         ))}
                         {group.tasks.map((tk) => {
                           const proj = projectById.get(tk.projectId);
+                          const pillTint = getTaskPillHighlightClass(tk.highlightColor);
                           return (
                             <button
                               key={tk.id}
                               type="button"
                               onClick={() => onSelectTask(tk)}
-                              className="w-full px-5 py-3.5 text-left hover:bg-[var(--bg-surface-hover)] flex items-center justify-between gap-4"
+                              onContextMenu={(e) => openTaskContext(e, tk)}
+                              className={`w-full px-5 py-3.5 text-left flex items-center justify-between gap-4 transition-colors ${
+                                pillTint ? pillTint : 'hover:bg-[var(--bg-surface-hover)]'
+                              }`}
                             >
                               <div className="min-w-0">
                                 <p className="text-sm font-medium text-[var(--text-primary)] flex items-center gap-1.5">
@@ -1368,7 +1778,7 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
               <div>
                 <label className="block font-medium text-[var(--text-secondary)] mb-1">Title</label>
                 <input
-                  autoFocus
+                  autoFocus={!quickCreate.openedViaTouch && !isTouchOrCompactViewport()}
                   required
                   type="text"
                   value={quickCreate.title}
@@ -1506,6 +1916,210 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
           </form>
         </div>
       )}
+
+      {/* Calendar Right-Click Productivity Context Menu */}
+      {calContext && (() => {
+        if (calContext.kind === 'task') {
+          const ctxTask = tasks.find((tk) => tk.id === calContext.taskId);
+          if (!ctxTask) return null;
+          const proj = projectById.get(ctxTask.projectId);
+          const runningTimer = activeTimers.find((entry) => entry.taskId === ctxTask.id);
+          const isDone = ctxTask.status === 'completed';
+          const items: ContextMenuItem[] = [
+            {
+              id: 'open',
+              label: lang === 'id' ? 'Buka Detail Item' : 'Open Details',
+              icon: <ExternalLink className="w-3.5 h-3.5" />,
+              onSelect: () => onSelectTask(ctxTask),
+            },
+            {
+              id: 'timer',
+              label: runningTimer
+                ? lang === 'id'
+                  ? 'Jeda Timer'
+                  : 'Pause Timer'
+                : lang === 'id'
+                ? 'Mulai Timer'
+                : 'Start Timer',
+              icon: runningTimer ? (
+                <Pause className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+              ) : (
+                <Play className="w-3.5 h-3.5" />
+              ),
+              active: Boolean(runningTimer),
+              onSelect: () => {
+                if (runningTimer) void pauseTimer(runningTimer.id);
+                else void startTimer(ctxTask.projectId, ctxTask.id);
+              },
+            },
+            {
+              id: 'toggle-done',
+              label: isDone
+                ? lang === 'id'
+                  ? 'Tandai Sedang Berjalan'
+                  : 'Mark In Progress'
+                : lang === 'id'
+                ? 'Tandai Selesai'
+                : 'Mark Completed',
+              icon: <CheckCircle2 className="w-3.5 h-3.5" />,
+              dividerBefore: true,
+              onSelect: () =>
+                void updateTask(
+                  ctxTask.projectId,
+                  ctxTask.id,
+                  isDone
+                    ? { status: 'in_progress', progress: Math.min(ctxTask.progress, 50) }
+                    : { status: 'completed', progress: 100 },
+                  { cascadeDependencies: false }
+                ),
+            },
+            {
+              id: 'delete',
+              label: lang === 'id' ? 'Hapus Item' : 'Delete Work Item',
+              icon: <Trash2 className="w-3.5 h-3.5" />,
+              danger: true,
+              dividerBefore: true,
+              onSelect: () => void deleteTask(ctxTask.projectId, ctxTask.id),
+            },
+          ];
+          return (
+            <ProductivityContextMenu
+              x={calContext.x}
+              y={calContext.y}
+              title={ctxTask.name}
+              subtitle={`${proj?.name || 'Project'} · WBS ${ctxTask.wbsCode}`}
+              highlightColor={ctxTask.highlightColor}
+              highlightLabel={lang === 'id' ? 'Warna Highlight' : 'Highlight'}
+              onSelectHighlight={(color) =>
+                void updateTask(
+                  ctxTask.projectId,
+                  ctxTask.id,
+                  { highlightColor: color },
+                  { cascadeDependencies: false }
+                )
+              }
+              items={items}
+              onClose={() => setCalContext(null)}
+            />
+          );
+        }
+
+        if (calContext.kind === 'event') {
+          const ctxEv = events.find((ev) => ev.id === calContext.eventId);
+          if (!ctxEv) return null;
+          const items: ContextMenuItem[] = [
+            {
+              id: 'edit',
+              label: lang === 'id' ? 'Edit Jadwal' : 'Edit Event',
+              icon: <Edit3 className="w-3.5 h-3.5" />,
+              onSelect: () =>
+                openQuickCreate({
+                  editingEventId: ctxEv.id,
+                  itemKind: ctxEv.kind || 'event',
+                  title: ctxEv.title,
+                  date: ctxEv.date,
+                  endDate: ctxEv.endDate || ctxEv.date,
+                  time: ctxEv.time || '09:00',
+                  endTime: ctxEv.endTime || '10:00',
+                  allDay: ctxEv.allDay,
+                  projectId: ctxEv.projectId || '',
+                  notes: ctxEv.notes || '',
+                  openedViaTouch: false,
+                }),
+            },
+            {
+              id: 'duplicate',
+              label: lang === 'id' ? 'Duplikat Jadwal' : 'Duplicate Event',
+              icon: <Copy className="w-3.5 h-3.5" />,
+              onSelect: () => handleDuplicateEvent(ctxEv),
+            },
+            {
+              id: 'delete',
+              label: lang === 'id' ? 'Hapus Jadwal' : 'Delete Event',
+              icon: <Trash2 className="w-3.5 h-3.5" />,
+              danger: true,
+              dividerBefore: true,
+              onSelect: () => handleDeleteEvent(ctxEv.id),
+            },
+          ];
+          return (
+            <ProductivityContextMenu
+              x={calContext.x}
+              y={calContext.y}
+              title={ctxEv.title}
+              subtitle={`${formatShortDate(ctxEv.date)}${
+                ctxEv.allDay ? ' · All day' : ` · ${ctxEv.time}–${ctxEv.endTime || ''}`
+              }`}
+              items={items}
+              onClose={() => setCalContext(null)}
+            />
+          );
+        }
+
+        const slotItems: ContextMenuItem[] = [
+          {
+            id: 'new-event',
+            label: lang === 'id' ? 'Buat Event di Sini' : 'New Event Here',
+            icon: <CalendarIcon className="w-3.5 h-3.5" />,
+            onSelect: () =>
+              openQuickCreate({
+                itemKind: 'event',
+                date: calContext.date,
+                endDate: calContext.date,
+                time: calContext.time || '09:00',
+                endTime: calContext.endTime || '10:00',
+                allDay: false,
+                openedViaTouch: false,
+              }),
+          },
+          {
+            id: 'new-reminder',
+            label: lang === 'id' ? 'Buat Pengingat di Sini' : 'New Reminder Here',
+            icon: <Bell className="w-3.5 h-3.5" />,
+            onSelect: () =>
+              openQuickCreate({
+                itemKind: 'reminder',
+                date: calContext.date,
+                endDate: calContext.date,
+                time: calContext.time || '09:00',
+                endTime: calContext.endTime || '10:00',
+                allDay: false,
+                openedViaTouch: false,
+              }),
+          },
+          {
+            id: 'new-task',
+            label: lang === 'id' ? 'Jadwalkan Task Proyek' : 'Schedule Project Task',
+            icon: <Plus className="w-3.5 h-3.5" />,
+            dividerBefore: true,
+            onSelect: () =>
+              openQuickCreate({
+                itemKind: 'task',
+                date: calContext.date,
+                endDate: calContext.date,
+                allDay: true,
+                openedViaTouch: false,
+              }),
+          },
+        ];
+
+        return (
+          <ProductivityContextMenu
+            x={calContext.x}
+            y={calContext.y}
+            title={formatShortDate(calContext.date)}
+            subtitle={
+              calContext.time
+                ? `${calContext.time}–${calContext.endTime || ''}`
+                : lang === 'id'
+                ? 'Slot Kalender'
+                : 'Calendar Slot'
+            }
+            items={slotItems}
+            onClose={() => setCalContext(null)}
+          />
+        );
+      })()}
     </div>
   );
 };

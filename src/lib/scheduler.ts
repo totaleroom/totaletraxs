@@ -1039,14 +1039,25 @@ export function generateLevelingSuggestions(
   return suggestions;
 }
 
-// === Inline Predecessor Formula Parser & Formatter ===
+// === Inline Predecessor Formula Parser & Formatter (Row # First-Class) ===
+
+export function buildTaskRowNumberMap(allTasks: Task[]): Map<string, number> {
+  const ordered = buildOrderedTaskTree(allTasks, new Set(), false);
+  const map = new Map<string, number>();
+  ordered.forEach(({ task }, idx) => {
+    map.set(task.id, idx + 1);
+  });
+  return map;
+}
 
 export function formatPredecessorFormula(task: Task, allTasks: Task[]): string {
   if (!task.dependencies || task.dependencies.length === 0) return '';
+  const rowNumById = buildTaskRowNumberMap(allTasks);
   const wbsById = new Map(allTasks.map((t) => [t.id, t.wbsCode]));
   return task.dependencies
     .map((d) => {
-      const ref = wbsById.get(d.predecessorId) || d.predecessorId;
+      const rowNum = rowNumById.get(d.predecessorId);
+      const ref = rowNum ? String(rowNum) : wbsById.get(d.predecessorId) || d.predecessorId;
       const lag =
         d.lagDays > 0
           ? `+${d.lagDays}${d.lagUnit === 'elapsed_days' ? 'ed' : 'd'}`
@@ -1066,29 +1077,49 @@ export function parsePredecessorFormula(
   const trimmed = formula.trim();
   if (!trimmed) return { links: [] };
 
-  const byWbsOrRow = new Map<string, string>();
-  allTasks.forEach((t, idx) => {
-    byWbsOrRow.set(t.wbsCode, t.id);
-    byWbsOrRow.set(String(idx + 1), t.id);
-    if (t.uid) byWbsOrRow.set(String(t.uid), t.id);
+  const ordered = buildOrderedTaskTree(allTasks, new Set(), false);
+  const byRowNumber = new Map<string, string>();
+  const byWbs = new Map<string, string>();
+  const byUid = new Map<string, string>();
+
+  ordered.forEach(({ task }, idx) => {
+    byRowNumber.set(String(idx + 1), task.id);
+    byWbs.set(task.wbsCode, task.id);
+    if (task.uid) byUid.set(String(task.uid), task.id);
   });
 
-  const parts = trimmed.split(/[;,]+/).map((p) => p.trim()).filter(Boolean);
+  const parts = trimmed
+    .split(/[;,]+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
   const links: DependencyLink[] = [];
+  const seenPredIds = new Set<string>();
 
   for (const part of parts) {
-    const m = part.match(/^([a-zA-Z0-9._-]+)\s*(FS|SS|FF|SF)?\s*([+-]\s*\d+)?\s*(ed|d)?$/i);
+    const m = part.match(/^#?([a-zA-Z0-9._-]+)\s*(FS|SS|FF|SF)?\s*([+-]\s*\d+)?\s*(ed|d)?$/i);
     if (!m) {
-      return { links: [], error: `Could not parse "${part}". Use format like "1.2FS+2d" or "3SS".` };
+      return {
+        links: [],
+        error: `Could not parse "${part}". Use row numbers like "1", "1, 2", or "1FS+2d".`,
+      };
     }
-    const predId = byWbsOrRow.get(m[1]);
+    const token = m[1];
+    const predId = token.includes('.')
+      ? byWbs.get(token) || byRowNumber.get(token)
+      : byRowNumber.get(token) || byWbs.get(token) || byUid.get(token);
+
     if (!predId) {
-      return { links: [], error: `Predecessor "${m[1]}" was not found by WBS code or row number.` };
+      return {
+        links: [],
+        error: `Task #${token} was not found. Use row numbers shown in the # column (e.g. 1, 2).`,
+      };
     }
+    if (seenPredIds.has(predId)) continue;
     const check = validateNewDependency(allTasks, targetTaskId, predId);
     if (!check.valid) {
       return { links: [], error: check.reason };
     }
+    seenPredIds.add(predId);
     const type = ((m[2] || 'FS').toUpperCase() as DependencyType);
     const lagDays = m[3] ? parseInt(m[3].replace(/\s+/g, ''), 10) : 0;
     const lagUnit = m[4]?.toLowerCase() === 'ed' ? 'elapsed_days' : 'working_days';
@@ -1232,6 +1263,85 @@ export function moveTaskInOrder(
     return t;
   });
   return recalculateWbsAndOrder(next);
+}
+
+export type TaskDropPlacement = 'before' | 'inside' | 'after';
+
+/**
+ * Atomically moves a task (and its entire descendant subtree) before, inside (as sub-task),
+ * or after a target row, preventing circular nesting and recalculating WBS + orderIndex.
+ */
+export function reorderOrNestTaskInList(
+  projectTasks: Task[],
+  sourceTaskId: string,
+  targetTaskId: string,
+  placement: TaskDropPlacement
+): Task[] | null {
+  if (!sourceTaskId || !targetTaskId || sourceTaskId === targetTaskId) return null;
+  const active = projectTasks.filter((t) => t.status !== 'archived');
+  const archived = projectTasks.filter((t) => t.status === 'archived');
+  const tree = buildOrderedTaskTree(active, new Set(), false);
+  const byId = new Map(active.map((t) => [t.id, t]));
+  const source = byId.get(sourceTaskId);
+  const target = byId.get(targetTaskId);
+  if (!source || !target) return null;
+
+  // Guard: prevent moving a task into itself or any of its descendants
+  let cursor: Task | undefined = target;
+  const seen = new Set<string>();
+  while (cursor && cursor.parentId && !seen.has(cursor.id)) {
+    seen.add(cursor.id);
+    if (cursor.parentId === sourceTaskId) return null;
+    cursor = byId.get(cursor.parentId);
+  }
+
+  // Gather source + all descendants preserving current visual order
+  const subtreeIds = new Set<string>([sourceTaskId]);
+  let expanded = true;
+  while (expanded) {
+    expanded = false;
+    for (const t of active) {
+      if (!subtreeIds.has(t.id) && t.parentId && subtreeIds.has(t.parentId)) {
+        subtreeIds.add(t.id);
+        expanded = true;
+      }
+    }
+  }
+
+  const orderedActive = tree.map((r) => r.task);
+  const subtreeNodes = orderedActive.filter((t) => subtreeIds.has(t.id));
+  const remaining = orderedActive.filter((t) => !subtreeIds.has(t.id));
+
+  const newParentId = placement === 'inside' ? target.id : target.parentId || '';
+  const updatedSubtree = subtreeNodes.map((t) =>
+    t.id === sourceTaskId ? { ...t, parentId: newParentId } : t
+  );
+
+  const targetIdx = remaining.findIndex((t) => t.id === targetTaskId);
+  if (targetIdx === -1) return null;
+
+  let insertIdx = targetIdx;
+  if (placement === 'inside' || placement === 'after') {
+    let lastDescIdx = targetIdx;
+    const targetSubIds = new Set<string>([targetTaskId]);
+    for (let i = targetIdx + 1; i < remaining.length; i++) {
+      if (remaining[i].parentId && targetSubIds.has(remaining[i].parentId)) {
+        targetSubIds.add(remaining[i].id);
+        lastDescIdx = i;
+      } else {
+        break;
+      }
+    }
+    insertIdx = lastDescIdx + 1;
+  }
+
+  const reassembled = [
+    ...remaining.slice(0, insertIdx),
+    ...updatedSubtree,
+    ...remaining.slice(insertIdx),
+  ].map((t, idx) => ({ ...t, orderIndex: idx }));
+
+  return recalculateWbsAndOrder([...reassembled, ...archived]);
 }
 
 // === Deterministic Schedule Diagnostics, What-If Simulator & Smart Recovery ===

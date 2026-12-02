@@ -1,10 +1,18 @@
 import React, { useMemo, useState } from 'react';
 import {
+  Archive,
   ArrowRight,
+  CheckCircle2,
+  Copy,
   Diamond,
+  GanttChartSquare,
+  Kanban,
   Pause,
+  PauseCircle,
   Play,
   Plus,
+  Table2,
+  Trash2,
   Upload,
   X,
 } from 'lucide-react';
@@ -27,6 +35,11 @@ import { HoverProjectPreview, KineticNumber, StippleEmptyState } from './ui/Kine
 import { OrbitMap } from './ui/OrbitMap';
 import { MarqueeText } from './ui/MarqueeText';
 import { useVisualStudio } from '../context/VisualStudioContext';
+import {
+  ContextMenuItem,
+  ProductivityContextMenu,
+  shouldIgnoreContextMenu,
+} from './ui/ProductivityContextMenu';
 
 type DrilldownKind =
   | null
@@ -60,14 +73,29 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
     activeTimers,
     startTimer,
     pauseTimer,
+    duplicateProject,
+    updateProject,
+    deleteProject,
     preferences,
   } = useWorkspace();
   const { settings: visualSettings } = useVisualStudio();
 
   const [drilldown, setDrilldown] = useState<DrilldownKind>(null);
   const [failedImages, setFailedImages] = useState<Set<string>>(new Set());
+  const [projectContext, setProjectContext] = useState<{
+    projectId: string;
+    x: number;
+    y: number;
+  } | null>(null);
   const today = todayIsoDate();
   const nextWeek = addDays(today, 7);
+
+  const openProjectContextMenu = (e: React.MouseEvent, projectId: string) => {
+    if (shouldIgnoreContextMenu(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setProjectContext({ projectId, x: e.clientX, y: e.clientY });
+  };
 
   const activeProjects = useMemo(
     () => projects.filter((p) => p.status !== 'archived'),
@@ -464,7 +492,11 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
                   {drilldownProjects.map((p) => {
                     const h = projectHealthMap.get(p.id);
                     return (
-                      <div key={p.id} className="py-3 flex items-center justify-between gap-4">
+                      <div
+                        key={p.id}
+                        onContextMenu={(e) => openProjectContextMenu(e, p.id)}
+                        className="py-3 flex items-center justify-between gap-4"
+                      >
                         <div className="min-w-0">
                           <button
                             type="button"
@@ -789,7 +821,10 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
 
               return (
                 <HoverProjectPreview key={project.id} project={project} health={health}>
-                  <article className="tactile-card transition-shadow hover:shadow-md flex flex-col overflow-hidden h-full">
+                  <article
+                    onContextMenu={(e) => openProjectContextMenu(e, project.id)}
+                    className="tactile-card transition-shadow hover:shadow-md flex flex-col overflow-hidden h-full"
+                  >
                     {/* Editorial Dither Print Cover Strip */}
                     <div
                       onClick={() => onOpenProject(project.id, 'gantt')}
@@ -803,7 +838,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
                           onError={() =>
                             setFailedImages((prev) => new Set(prev).add(project.id))
                           }
-                          className="w-full h-full object-cover grayscale contrast-[1.06] transition-transform duration-500 group-hover:scale-[1.03]"
+                          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
                         />
                       ) : (
                         <DitherSurface
@@ -902,6 +937,86 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
           </div>
         )}
       </section>
+
+      {/* Project Right-Click Productivity Context Menu */}
+      {projectContext && (() => {
+        const ctxProj = projects.find((p) => p.id === projectContext.projectId);
+        if (!ctxProj) return null;
+        const items: ContextMenuItem[] = [
+          {
+            id: 'open-list',
+            label: lang === 'id' ? 'Buka Work Items' : 'Open Work Items',
+            icon: <Table2 className="w-3.5 h-3.5" />,
+            onSelect: () => onOpenProject(ctxProj.id, 'list'),
+          },
+          {
+            id: 'open-gantt',
+            label: lang === 'id' ? 'Buka Gantt Chart' : 'Open Gantt Chart',
+            icon: <GanttChartSquare className="w-3.5 h-3.5" />,
+            onSelect: () => onOpenProject(ctxProj.id, 'gantt'),
+          },
+          {
+            id: 'open-board',
+            label: lang === 'id' ? 'Buka Kanban Board' : 'Open Kanban Board',
+            icon: <Kanban className="w-3.5 h-3.5" />,
+            onSelect: () => onOpenProject(ctxProj.id, 'board'),
+          },
+          {
+            id: 'duplicate',
+            label: lang === 'id' ? 'Duplikat Proyek' : 'Duplicate Project',
+            icon: <Copy className="w-3.5 h-3.5" />,
+            dividerBefore: true,
+            onSelect: () => void duplicateProject(ctxProj.id),
+          },
+          {
+            id: 'status-hold',
+            label:
+              ctxProj.status === 'on_hold'
+                ? lang === 'id'
+                  ? 'Aktifkan Kembali'
+                  : 'Resume Active'
+                : lang === 'id'
+                ? 'Tandai Ditunda (On Hold)'
+                : 'Mark On Hold',
+            icon: <PauseCircle className="w-3.5 h-3.5" />,
+            onSelect: () =>
+              void updateProject(ctxProj.id, {
+                status: ctxProj.status === 'on_hold' ? 'active' : 'on_hold',
+              }),
+          },
+          {
+            id: 'status-complete',
+            label: lang === 'id' ? 'Tandai Selesai' : 'Mark Completed',
+            icon: <CheckCircle2 className="w-3.5 h-3.5" />,
+            active: ctxProj.status === 'completed',
+            onSelect: () => void updateProject(ctxProj.id, { status: 'completed' }),
+          },
+          {
+            id: 'archive',
+            label: lang === 'id' ? 'Arsipkan Proyek' : 'Archive Project',
+            icon: <Archive className="w-3.5 h-3.5" />,
+            dividerBefore: true,
+            onSelect: () => void updateProject(ctxProj.id, { status: 'archived' }),
+          },
+          {
+            id: 'delete',
+            label: lang === 'id' ? 'Hapus Proyek' : 'Delete Project',
+            icon: <Trash2 className="w-3.5 h-3.5" />,
+            danger: true,
+            onSelect: () => void deleteProject(ctxProj.id),
+          },
+        ];
+        return (
+          <ProductivityContextMenu
+            x={projectContext.x}
+            y={projectContext.y}
+            title={ctxProj.name}
+            subtitle={`${ctxProj.workspaceName} / ${ctxProj.category}`}
+            items={items}
+            onClose={() => setProjectContext(null)}
+          />
+        );
+      })()}
     </div>
   );
 };

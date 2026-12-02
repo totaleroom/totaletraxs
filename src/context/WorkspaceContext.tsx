@@ -7,32 +7,6 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth';
-import {
-  collection,
-  deleteDoc,
-  doc,
-  getDoc,
-  getDocs,
-  onSnapshot,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-  writeBatch,
-} from 'firebase/firestore';
-import {
-  auth,
-  clampNumber,
-  clampString,
-  db,
-  googleProvider,
-  handleFirestoreError,
-  normalizeDateString,
-  OperationType,
-  sanitizeId,
-} from '../lib/firebase';
 import {
   ActivityActionType,
   ActivityLog,
@@ -57,7 +31,8 @@ import {
   outdentTaskInList,
   propagateScheduleChanges,
   recalculateWbsAndOrder,
-  todayIsoDate,
+  reorderOrNestTaskInList,
+  TaskDropPlacement,
   validateNewDependency,
 } from '../lib/scheduler';
 import { PortableWorkspaceBackup } from '../lib/importers';
@@ -66,21 +41,37 @@ import {
   DEFAULT_PROJECT_TAB_ORDER,
   normalizeProjectTabOrder,
 } from '../lib/i18n';
-import { DEFAULT_DISPLAY_OPTIONS, normalizeDisplayOptions } from '../components/ui/DisplayOptionsPopover';
+import {
+  DEFAULT_DISPLAY_OPTIONS,
+  normalizeDisplayOptions,
+} from '../components/ui/DisplayOptionsPopover';
+import { clampString, sanitizeId } from '../lib/sanitize';
+import {
+  estimatePayloadBytes,
+  getOrCreateOpfsVaultDirectory,
+  getVaultEnvironmentInfo,
+  LEGACY_CHECKPOINTS_KEY,
+  LEGACY_LOCAL_STORAGE_KEY,
+  LEGACY_RECENT_KEY,
+  loadPersistedDirectoryHandle,
+  loadVaultMeta,
+  loadWorkspaceFromIdb,
+  LocalOperatorProfile,
+  pickNativeVaultFolder,
+  readLegacyLocalStoragePayload,
+  readVaultFromDirectory,
+  savePersistedDirectoryHandle,
+  saveVaultMeta,
+  saveWorkspaceToIdb,
+  VaultEnvironmentInfo,
+  VaultMetaRecord,
+  VaultSyncState,
+  VaultWorkspacePayload,
+  verifyDirectoryPermission,
+  writeSnapshotBackupToDirectory,
+  writeVaultToDirectory,
+} from '../lib/localVault';
 import { TimerClockProvider } from './TimerClockContext';
-
-const LOCAL_STORAGE_KEY = 'totale_traxs_local_v2';
-const CHECKPOINTS_STORAGE_KEY = 'totale_traxs_checkpoints_v2';
-const RECENT_PROJECTS_KEY = 'totale_traxs_recent_v2';
-
-interface LocalSnapshot {
-  projects: Project[];
-  tasks: Task[];
-  timeEntries: TimeEntry[];
-  activityLogs: ActivityLog[];
-  preferences: UserPreferences;
-  savedAtIso?: string;
-}
 
 interface HistoryEntry {
   label: string;
@@ -88,7 +79,12 @@ interface HistoryEntry {
   tasks: Task[];
 }
 
-const DEFAULT_PREFS = (uid: string, name: string, email: string, photoURL: string): UserPreferences => ({
+const DEFAULT_PREFS = (
+  uid: string,
+  name: string,
+  email: string,
+  photoURL: string
+): UserPreferences => ({
   uid,
   displayName: name || 'Workspace Owner',
   email: email || 'local@totaletraxs.app',
@@ -123,7 +119,7 @@ const DEFAULT_PREFS = (uid: string, name: string, email: string, photoURL: strin
 function mergeWithDefaultPrefs(raw: Partial<UserPreferences> | undefined): UserPreferences {
   const base = DEFAULT_PREFS(
     raw?.uid || 'local_owner',
-    raw?.displayName || 'Alex Rivera',
+    raw?.displayName || 'Workspace Owner',
     raw?.email || 'local@totaletraxs.app',
     raw?.photoURL || ''
   );
@@ -137,8 +133,7 @@ function mergeWithDefaultPrefs(raw: Partial<UserPreferences> | undefined): UserP
     language: raw?.language === 'id' ? 'id' : 'en',
     themeMode:
       raw?.themeMode === 'dark' || raw?.themeMode === 'system' ? raw.themeMode : 'light',
-    peekMode:
-      raw?.peekMode === 'modal' || raw?.peekMode === 'full' ? raw.peekMode : 'side',
+    peekMode: raw?.peekMode === 'modal' || raw?.peekMode === 'full' ? raw.peekMode : 'side',
     displayOptions: normalizeDisplayOptions(raw?.displayOptions),
     pinnedProjectTabs:
       Array.isArray(raw?.pinnedProjectTabs) && raw.pinnedProjectTabs.length > 0
@@ -166,62 +161,76 @@ function mergeWithDefaultPrefs(raw: Partial<UserPreferences> | undefined): UserP
   };
 }
 
-function loadLocalSnapshot(): LocalSnapshot {
-  try {
-    const raw = localStorage.getItem(LOCAL_STORAGE_KEY) || localStorage.getItem('totale_traxs_local_v1');
-    if (raw) {
-      const parsed = JSON.parse(raw) as LocalSnapshot;
-      if (parsed && Array.isArray(parsed.projects) && parsed.projects.length > 0) {
-        return {
-          ...parsed,
-          preferences: mergeWithDefaultPrefs(parsed.preferences),
-        };
-      }
-    }
-  } catch {
-    // ignore corrupted local storage
-  }
-  const seeded = createSampleWorkspaceData('local_owner', 'Alex Rivera');
-  return {
-    ...seeded,
-    preferences: DEFAULT_PREFS('local_owner', 'Alex Rivera', 'local@totaletraxs.app', ''),
-    savedAtIso: new Date().toISOString(),
-  };
-}
+const WORKSPACE_CLEARED_KEY = 'totale_traxs_cleared_empty_v1';
+const CALENDAR_EVENTS_KEY = 'totale_traxs_calendar_events_v2';
+const LEGACY_CALENDAR_REMINDERS_KEY = 'totale_traxs_reminders_v1';
 
-function saveLocalSnapshot(data: LocalSnapshot): boolean {
+function isWorkspaceExplicitlyCleared(): boolean {
   try {
-    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify({ ...data, savedAtIso: new Date().toISOString() }));
-    return true;
+    return localStorage.getItem(WORKSPACE_CLEARED_KEY) === '1';
   } catch {
     return false;
   }
 }
 
-function loadCheckpoints(): VersionCheckpoint[] {
-  try {
-    const raw = localStorage.getItem(CHECKPOINTS_STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
-    }
-  } catch {
-    // ignore
+function createInitialSeedSnapshot(): VaultWorkspacePayload {
+  const legacy = readLegacyLocalStoragePayload();
+  if (legacy && Array.isArray(legacy.projects) && legacy.projects.length > 0) {
+    return {
+      projects: legacy.projects,
+      tasks: Array.isArray(legacy.tasks) ? legacy.tasks : [],
+      timeEntries: Array.isArray(legacy.timeEntries) ? legacy.timeEntries : [],
+      activityLogs: Array.isArray(legacy.activityLogs) ? legacy.activityLogs : [],
+      preferences: mergeWithDefaultPrefs(legacy.preferences),
+      checkpoints: Array.isArray(legacy.checkpoints) ? legacy.checkpoints : [],
+      recentProjectIds: Array.isArray(legacy.recentProjectIds) ? legacy.recentProjectIds : [],
+      savedAtIso: legacy.savedAtIso || new Date().toISOString(),
+    };
   }
-  return [];
+  if (isWorkspaceExplicitlyCleared()) {
+    return {
+      projects: [],
+      tasks: [],
+      timeEntries: [],
+      activityLogs: [],
+      preferences: mergeWithDefaultPrefs(legacy?.preferences),
+      checkpoints: [],
+      recentProjectIds: [],
+      savedAtIso: legacy?.savedAtIso || new Date().toISOString(),
+    };
+  }
+  const seeded = createSampleWorkspaceData('local_owner', 'Alex Rivera');
+  return {
+    projects: seeded.projects,
+    tasks: seeded.tasks,
+    timeEntries: seeded.timeEntries,
+    activityLogs: seeded.activityLogs,
+    preferences: DEFAULT_PREFS('local_owner', 'Alex Rivera', 'local@totaletraxs.app', ''),
+    checkpoints: [],
+    recentProjectIds: [],
+    savedAtIso: new Date().toISOString(),
+  };
 }
 
-function loadRecentIds(): string[] {
+function mirrorLightLocalStorage(payload: VaultWorkspacePayload): void {
   try {
-    const raw = localStorage.getItem(RECENT_PROJECTS_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) return parsed;
+    const serialized = JSON.stringify({
+      projects: payload.projects,
+      tasks: payload.tasks,
+      timeEntries: payload.timeEntries,
+      activityLogs: payload.activityLogs,
+      preferences: payload.preferences,
+      savedAtIso: payload.savedAtIso,
+    });
+    // Avoid QuotaExceeded errors for large .mpp schedules — IndexedDB + Local Folder hold the full store
+    if (serialized.length < 3_200_000) {
+      localStorage.setItem(LEGACY_LOCAL_STORAGE_KEY, serialized);
     }
+    localStorage.setItem(LEGACY_CHECKPOINTS_KEY, JSON.stringify(payload.checkpoints.slice(0, 30)));
+    localStorage.setItem(LEGACY_RECENT_KEY, JSON.stringify(payload.recentProjectIds.slice(0, 10)));
   } catch {
-    // ignore
+    // IndexedDB + Local Vault folder remain authoritative
   }
-  return [];
 }
 
 export interface ToastNotice {
@@ -234,12 +243,19 @@ export interface ToastNotice {
 }
 
 interface WorkspaceContextValue {
-  user: User | null;
+  user: LocalOperatorProfile | null;
   authReady: boolean;
   isLoading: boolean;
-  isCloudSynced: boolean;
   saveStatus: SaveStatus;
   lastSavedIso: string;
+  // Local Device Folder Vault state
+  vaultMeta: VaultMetaRecord | null;
+  vaultSyncState: VaultSyncState;
+  vaultEnv: VaultEnvironmentInfo;
+  vaultStorageBytes: number;
+  lastDiskSyncIso: string;
+  vaultPermissionState: 'granted' | 'prompt' | 'denied' | 'browser_vault';
+  // Workspace data
   projects: Project[];
   tasks: Task[];
   timeEntries: TimeEntry[];
@@ -255,6 +271,42 @@ interface WorkspaceContextValue {
   redoLabel: string;
   checkpoints: VersionCheckpoint[];
   recentProjectIds: string[];
+  // Local Vault & Profile actions
+  updateLocalProfile: (profile: {
+    displayName: string;
+    workspaceLabel: string;
+    email?: string;
+  }) => Promise<LocalOperatorProfile>;
+  connectNativeVaultFolder: (profileOverride?: {
+    displayName: string;
+    workspaceLabel: string;
+    email?: string;
+  }) => Promise<{
+    ok: boolean;
+    cancelled?: boolean;
+    iframeBlocked?: boolean;
+    folderName?: string;
+    loadedExisting?: boolean;
+    error?: string;
+  }>;
+  connectBrowserVault: (
+    folderName: string,
+    profileOverride?: {
+      displayName: string;
+      workspaceLabel: string;
+      email?: string;
+    }
+  ) => Promise<{ ok: boolean; folderName: string; error?: string }>;
+  unlockPersistedVaultFolder: () => Promise<{
+    ok: boolean;
+    needsRepick?: boolean;
+    error?: string;
+  }>;
+  syncVaultFolderNow: () => Promise<boolean>;
+  createDiskBackupSnapshot: (
+    label?: string
+  ) => Promise<{ ok: boolean; fileName?: string; error?: string }>;
+  // Existing workspace actions
   markProjectOpened: (projectId: string) => void;
   undo: () => Promise<void>;
   redo: () => Promise<void>;
@@ -269,15 +321,19 @@ interface WorkspaceContextValue {
     tone?: ToastNotice['tone'],
     action?: { label: string; onAction: () => void }
   ) => void;
-  signInWithGoogle: () => Promise<void>;
-  signOutUser: () => Promise<void>;
   updatePreferences: (patch: Partial<UserPreferences>) => Promise<void>;
-  createProject: (project: Omit<Project, 'id' | 'ownerId'>, initialTasks?: Task[]) => Promise<Project>;
+  createProject: (
+    project: Omit<Project, 'id' | 'ownerId'>,
+    initialTasks?: Task[]
+  ) => Promise<Project>;
   duplicateProject: (projectId: string, newName?: string) => Promise<Project | null>;
   updateProject: (projectId: string, patch: Partial<Project>) => Promise<void>;
   deleteProject: (projectId: string) => Promise<void>;
   saveBaselineSnapshot: (projectId: string, baselineName: string) => Promise<void>;
-  createTask: (projectId: string, task: Omit<Task, 'id' | 'projectId' | 'ownerId'>) => Promise<Task>;
+  createTask: (
+    projectId: string,
+    task: Omit<Task, 'id' | 'projectId' | 'ownerId'>
+  ) => Promise<Task>;
   updateTask: (
     projectId: string,
     taskId: string,
@@ -287,17 +343,36 @@ interface WorkspaceContextValue {
   bulkUpdateTasks: (projectId: string, taskIds: string[], patch: Partial<Task>) => Promise<void>;
   indentTask: (projectId: string, taskId: string) => Promise<boolean>;
   outdentTask: (projectId: string, taskId: string) => Promise<boolean>;
-  moveTaskOrder: (projectId: string, taskId: string, direction: 'up' | 'down') => Promise<boolean>;
-  applyProjectTasksBatch: (projectId: string, nextProjectTasks: Task[], label: string) => Promise<void>;
+  moveTaskOrder: (
+    projectId: string,
+    taskId: string,
+    direction: 'up' | 'down'
+  ) => Promise<boolean>;
+  reorderTask: (
+    projectId: string,
+    sourceTaskId: string,
+    targetTaskId: string,
+    placement: TaskDropPlacement
+  ) => Promise<boolean>;
+  applyProjectTasksBatch: (
+    projectId: string,
+    nextProjectTasks: Task[],
+    label: string
+  ) => Promise<void>;
   duplicateTask: (projectId: string, taskId: string) => Promise<Task | null>;
   deleteTask: (projectId: string, taskId: string) => Promise<void>;
+  bulkDeleteTasks: (projectId: string, taskIds: string[]) => Promise<number>;
   addDependency: (
     projectId: string,
     successorId: string,
     link: DependencyLink,
     autoSchedule?: boolean
   ) => Promise<{ ok: boolean; error?: string; affectedCount?: number }>;
-  removeDependency: (projectId: string, successorId: string, predecessorId: string) => Promise<void>;
+  removeDependency: (
+    projectId: string,
+    successorId: string,
+    predecessorId: string
+  ) => Promise<void>;
   startTimer: (projectId: string, taskId: string) => Promise<void>;
   pauseTimer: (entryId: string) => Promise<void>;
   resumeTimer: (entryId: string) => Promise<void>;
@@ -312,52 +387,75 @@ interface WorkspaceContextValue {
   markAllActivitiesRead: () => Promise<void>;
   restoreFromBackup: (backup: PortableWorkspaceBackup) => Promise<void>;
   resetDemoWorkspace: () => Promise<void>;
+  clearAllWorkspaceData: () => Promise<void>;
 }
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
 export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const initialLocal = useMemo(() => loadLocalSnapshot(), []);
+  const initialSeed = useMemo(() => createInitialSeedSnapshot(), []);
+  const vaultEnv = useMemo(() => getVaultEnvironmentInfo(), []);
 
-  const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('saved');
-  const [lastSavedIso, setLastSavedIso] = useState<string>(
-    () => initialLocal.savedAtIso || new Date().toISOString()
-  );
+  const [lastSavedIso, setLastSavedIso] = useState<string>(initialSeed.savedAtIso);
 
-  const [projects, setProjects] = useState<Project[]>(initialLocal.projects);
-  const [tasks, setTasks] = useState<Task[]>(initialLocal.tasks);
-  const [timeEntries, setTimeEntries] = useState<TimeEntry[]>(initialLocal.timeEntries);
-  const [activityLogs, setActivityLogs] = useState<ActivityLog[]>(initialLocal.activityLogs);
-  const [preferences, setPreferences] = useState<UserPreferences>(initialLocal.preferences);
+  // Local Vault & Operator Profile State
+  const [vaultMeta, setVaultMeta] = useState<VaultMetaRecord | null>(null);
+  const [vaultSyncState, setVaultSyncState] = useState<VaultSyncState>('idle');
+  const [lastDiskSyncIso, setLastDiskSyncIso] = useState<string>('');
+  const [vaultPermissionState, setVaultPermissionState] = useState<
+    'granted' | 'prompt' | 'denied' | 'browser_vault'
+  >('prompt');
+
+  const [projects, setProjects] = useState<Project[]>(initialSeed.projects);
+  const [tasks, setTasks] = useState<Task[]>(initialSeed.tasks);
+  const [timeEntries, setTimeEntries] = useState<TimeEntry[]>(initialSeed.timeEntries);
+  const [activityLogs, setActivityLogs] = useState<ActivityLog[]>(initialSeed.activityLogs);
+  const [preferences, setPreferences] = useState<UserPreferences>(initialSeed.preferences);
+  const [checkpoints, setCheckpoints] = useState<VersionCheckpoint[]>(initialSeed.checkpoints);
+  const [recentProjectIds, setRecentProjectIds] = useState<string[]>(initialSeed.recentProjectIds);
   const [toasts, setToasts] = useState<ToastNotice[]>([]);
 
   const [undoStack, setUndoStack] = useState<HistoryEntry[]>([]);
   const [redoStack, setRedoStack] = useState<HistoryEntry[]>([]);
-  const [checkpoints, setCheckpoints] = useState<VersionCheckpoint[]>(() => loadCheckpoints());
-  const [recentProjectIds, setRecentProjectIds] = useState<string[]>(() => loadRecentIds());
 
-  const seededRef = useRef(false);
-  const taskUnsubsRef = useRef<Map<string, () => void>>(new Map());
-  const tasksByProjectRef = useRef<Map<string, Task[]>>(new Map());
+  const dirHandleRef = useRef<FileSystemDirectoryHandle | null>(null);
+  const hydratedRef = useRef(false);
   const lastCommittedRef = useRef<{ projects: Project[]; tasks: Task[] }>({
-    projects: initialLocal.projects,
-    tasks: initialLocal.tasks,
+    projects: initialSeed.projects,
+    tasks: initialSeed.tasks,
   });
 
-  // Track browser online/offline state for honest SaveStatus
-  useEffect(() => {
-    const onOffline = () => setSaveStatus('offline');
-    const onOnline = () => setSaveStatus('saved');
-    window.addEventListener('offline', onOffline);
-    window.addEventListener('online', onOnline);
-    return () => {
-      window.removeEventListener('offline', onOffline);
-      window.removeEventListener('online', onOnline);
-    };
-  }, []);
+  const user = vaultMeta?.profile ?? null;
+
+  const currentPayload = useCallback(
+    (overrides?: Partial<VaultWorkspacePayload>): VaultWorkspacePayload => ({
+      projects: overrides?.projects ?? projects,
+      tasks: overrides?.tasks ?? tasks,
+      timeEntries: overrides?.timeEntries ?? timeEntries,
+      activityLogs: overrides?.activityLogs ?? activityLogs,
+      preferences: overrides?.preferences ?? preferences,
+      checkpoints: overrides?.checkpoints ?? checkpoints,
+      recentProjectIds: overrides?.recentProjectIds ?? recentProjectIds,
+      savedAtIso: overrides?.savedAtIso ?? new Date().toISOString(),
+    }),
+    [projects, tasks, timeEntries, activityLogs, preferences, checkpoints, recentProjectIds]
+  );
+
+  const vaultStorageBytes = useMemo(
+    () =>
+      estimatePayloadBytes({
+        projects,
+        tasks,
+        timeEntries,
+        activityLogs,
+        preferences,
+        checkpoints,
+      }),
+    [projects, tasks, timeEntries, activityLogs, preferences, checkpoints]
+  );
 
   const pushToast = useCallback(
     (
@@ -382,43 +480,129 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  const pushUndoSnapshot = useCallback(
-    (label: string) => {
-      setUndoStack((prev) => [...prev.slice(-24), { label, projects, tasks }]);
-      setRedoStack([]);
-    },
-    [projects, tasks]
-  );
-
-  const markProjectOpened = useCallback((projectId: string) => {
-    setRecentProjectIds((prev) => {
-      const next = [projectId, ...prev.filter((id) => id !== projectId)].slice(0, 10);
+  // Hydrate Local Vault metadata, persisted FileSystemDirectoryHandle, and IndexedDB workspace on boot
+  useEffect(() => {
+    let cancelled = false;
+    async function hydrateVault() {
       try {
-        localStorage.setItem(RECENT_PROJECTS_KEY, JSON.stringify(next));
+        const [storedMeta, storedWorkspace, storedHandle] = await Promise.all([
+          loadVaultMeta(),
+          loadWorkspaceFromIdb(),
+          loadPersistedDirectoryHandle(),
+        ]);
+
+        if (cancelled) return;
+
+        if (storedWorkspace && Array.isArray(storedWorkspace.projects)) {
+          const mergedPrefs = mergeWithDefaultPrefs(storedWorkspace.preferences);
+          setProjects(storedWorkspace.projects);
+          setTasks(Array.isArray(storedWorkspace.tasks) ? storedWorkspace.tasks : []);
+          setTimeEntries(
+            Array.isArray(storedWorkspace.timeEntries) ? storedWorkspace.timeEntries : []
+          );
+          setActivityLogs(
+            Array.isArray(storedWorkspace.activityLogs) ? storedWorkspace.activityLogs : []
+          );
+          setPreferences(mergedPrefs);
+          setCheckpoints(
+            Array.isArray(storedWorkspace.checkpoints) ? storedWorkspace.checkpoints : []
+          );
+          setRecentProjectIds(
+            Array.isArray(storedWorkspace.recentProjectIds)
+              ? storedWorkspace.recentProjectIds
+              : []
+          );
+          setLastSavedIso(storedWorkspace.savedAtIso || new Date().toISOString());
+          lastCommittedRef.current = {
+            projects: storedWorkspace.projects,
+            tasks: Array.isArray(storedWorkspace.tasks) ? storedWorkspace.tasks : [],
+          };
+        }
+
+        if (storedMeta) {
+          setVaultMeta(storedMeta);
+          setLastDiskSyncIso(storedMeta.lastDiskSyncIso || '');
+          if (storedMeta.mode === 'browser_vault') {
+            setVaultPermissionState('browser_vault');
+            const opfsDir = await getOrCreateOpfsVaultDirectory(
+              storedMeta.folderName || 'TotaleTraxs-Vault'
+            );
+            if (!cancelled && opfsDir) {
+              dirHandleRef.current = opfsDir;
+              setVaultSyncState('synced');
+            }
+          } else if (storedMeta.mode === 'filesystem' && storedHandle) {
+            dirHandleRef.current = storedHandle;
+            const perm = await verifyDirectoryPermission(storedHandle, false);
+            if (!cancelled) {
+              setVaultPermissionState(perm);
+              setVaultSyncState(perm === 'granted' ? 'synced' : 'needs_permission');
+              // If already granted (e.g. same-session reload), hydrate latest disk changes if present
+              if (perm === 'granted') {
+                const diskData = await readVaultFromDirectory(storedHandle);
+                if (!cancelled && diskData?.workspace?.projects?.length) {
+                  const diskTs = diskData.workspace.savedAtIso || '';
+                  const idbTs = storedWorkspace?.savedAtIso || '';
+                  if (!storedWorkspace || diskTs > idbTs) {
+                    setProjects(diskData.workspace.projects);
+                    if (diskData.workspace.tasks) setTasks(diskData.workspace.tasks);
+                    if (diskData.workspace.timeEntries) {
+                      setTimeEntries(diskData.workspace.timeEntries);
+                    }
+                    if (diskData.workspace.activityLogs) {
+                      setActivityLogs(diskData.workspace.activityLogs);
+                    }
+                    if (diskData.workspace.preferences) {
+                      setPreferences(mergeWithDefaultPrefs(diskData.workspace.preferences));
+                    }
+                    if (diskData.workspace.checkpoints) {
+                      setCheckpoints(diskData.workspace.checkpoints);
+                    }
+                    if (diskData.workspace.recentProjectIds) {
+                      setRecentProjectIds(diskData.workspace.recentProjectIds);
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
       } catch {
-        // ignore
+        // Fallback smoothly to initialSeed already in state
+      } finally {
+        if (!cancelled) {
+          hydratedRef.current = true;
+          setAuthReady(true);
+          setIsLoading(false);
+        }
       }
-      return next;
-    });
+    }
+
+    void hydrateVault();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  // Persist checkpoints
+  // Track browser online/offline state for honest SaveStatus
   useEffect(() => {
-    try {
-      localStorage.setItem(CHECKPOINTS_STORAGE_KEY, JSON.stringify(checkpoints.slice(0, 30)));
-    } catch {
-      // ignore
-    }
-  }, [checkpoints]);
+    const onOffline = () => setSaveStatus('offline');
+    const onOnline = () => setSaveStatus('saved');
+    window.addEventListener('offline', onOffline);
+    window.addEventListener('online', onOnline);
+    return () => {
+      window.removeEventListener('offline', onOffline);
+      window.removeEventListener('online', onOnline);
+    };
+  }, []);
 
-  // Live active timers slice (ticking isolated in TimerClockProvider)
-  const activeTimers = useMemo(() => timeEntries.filter((e) => e.isRunning), [timeEntries]);
-
-  // Plane Light / Dark / System Theme Engine
+  // Light / Dark / System Theme Engine
   useEffect(() => {
     const mode = preferences.themeMode || 'light';
     const root = document.documentElement;
-    const mediaQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+    const mediaQuery = window.matchMedia
+      ? window.matchMedia('(prefers-color-scheme: dark)')
+      : null;
 
     const applyTheme = () => {
       const shouldBeDark = mode === 'dark' || (mode === 'system' && Boolean(mediaQuery?.matches));
@@ -442,97 +626,476 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return undefined;
   }, [preferences.themeMode]);
 
-  // Autosave local snapshot (debounced crash recovery + local mode persistence)
+  // Dual-Layer Autosave: Sub-ms IndexedDB persistence + debounced Local Vault Folder disk flush
   useEffect(() => {
-    if (!authReady || user) return undefined;
-    const timer = window.setTimeout(() => {
-      const ok = saveLocalSnapshot({ projects, tasks, timeEntries, activityLogs, preferences });
+    if (!authReady || !hydratedRef.current) return undefined;
+
+    const idbTimer = window.setTimeout(async () => {
+      const payload = currentPayload();
+      const ok = await saveWorkspaceToIdb(payload);
+      mirrorLightLocalStorage(payload);
       setSaveStatus(ok ? (navigator.onLine ? 'saved' : 'offline') : 'failed');
-      if (ok) setLastSavedIso(new Date().toISOString());
-    }, 150);
-    return () => window.clearTimeout(timer);
-  }, [authReady, user, projects, tasks, timeEntries, activityLogs, preferences]);
+      if (ok) setLastSavedIso(payload.savedAtIso);
+    }, 180);
 
-  // Blueprint payload builders (strictly matches V2 firestore.rules)
-  const buildProjectDoc = (p: Project, ownerId: string, isCreate: boolean) => ({
-    id: sanitizeId(p.id, 'proj'),
-    ownerId: sanitizeId(ownerId, 'user'),
-    workspaceName: clampString(p.workspaceName || 'Main Workspace', 80),
-    category: clampString(p.category || 'General', 60),
-    name: clampString(p.name || 'Untitled Project', 160),
-    description: clampString(p.description, 2000),
-    coverUrl: clampString(p.coverUrl, 500),
-    ownerName: clampString(p.ownerName || 'Owner', 120),
-    teamMembers: (p.teamMembers || []).slice(0, 30).map((m) => clampString(m, 80)),
-    status: p.status,
-    priority: p.priority,
-    startDate: normalizeDateString(p.startDate, todayIsoDate()),
-    targetEndDate: normalizeDateString(p.targetEndDate, todayIsoDate()),
-    baselineEndDate: normalizeDateString(p.baselineEndDate || p.targetEndDate, todayIsoDate()),
-    statusDate: p.statusDate ? normalizeDateString(p.statusDate, todayIsoDate()) : todayIsoDate(),
-    defaultDurationUnit: p.defaultDurationUnit || 'days',
-    progressRollupMode: p.progressRollupMode || 'weighted',
-    manualProgress: clampNumber(p.manualProgress ?? 0, 0, 100),
-    notes: clampString(p.notes, 5000),
-    attachments: (p.attachments || []).slice(0, 20),
-    calendar: p.calendar || {
-      id: 'cal_standard',
-      name: 'Standard (Mon–Fri, 8h/day)',
-      workingDays: [1, 2, 3, 4, 5],
-      hoursPerDay: 8,
-      holidays: [],
+    let diskTimer: number | undefined;
+    if (
+      vaultMeta?.configured &&
+      dirHandleRef.current &&
+      (vaultPermissionState === 'granted' || vaultPermissionState === 'browser_vault')
+    ) {
+      diskTimer = window.setTimeout(async () => {
+        const handle = dirHandleRef.current;
+        if (!handle || !vaultMeta) return;
+        setVaultSyncState('syncing');
+        const payload = currentPayload();
+        const res = await writeVaultToDirectory(handle, payload, vaultMeta);
+        if (res.ok) {
+          setVaultSyncState('synced');
+          setLastDiskSyncIso(res.syncedAtIso);
+          const nextMeta: VaultMetaRecord = { ...vaultMeta, lastDiskSyncIso: res.syncedAtIso };
+          await saveVaultMeta(nextMeta);
+        } else {
+          setVaultSyncState('error');
+        }
+      }, 480);
+    }
+
+    return () => {
+      window.clearTimeout(idbTimer);
+      if (diskTimer) window.clearTimeout(diskTimer);
+    };
+  }, [
+    authReady,
+    projects,
+    tasks,
+    timeEntries,
+    activityLogs,
+    preferences,
+    checkpoints,
+    recentProjectIds,
+    vaultMeta,
+    vaultPermissionState,
+    currentPayload,
+  ]);
+
+  // === Local Profile & Vault Folder Management ===
+
+  const buildProfileRecord = useCallback(
+    (input: { displayName: string; workspaceLabel: string; email?: string }): LocalOperatorProfile => {
+      const nowIso = new Date().toISOString();
+      const existing = vaultMeta?.profile;
+      return {
+        uid: existing?.uid || sanitizeId(`op_${Date.now()}`),
+        displayName: clampString(input.displayName, 80) || 'Workspace Owner',
+        workspaceLabel: clampString(input.workspaceLabel, 80) || 'Primary Studio',
+        email: clampString(input.email || existing?.email || '', 160),
+        createdAtIso: existing?.createdAtIso || nowIso,
+        lastEnteredIso: nowIso,
+      };
     },
-    resources: (p.resources || []).slice(0, 60),
-    assignments: (p.assignments || []).slice(0, 200),
-    baselines: (p.baselines || []).slice(0, 10),
-    activeBaselineId: clampString(p.activeBaselineId || '', 128),
-    hiddenResourceColumns: (p.hiddenResourceColumns || []).slice(0, 20).map((c) => clampString(c, 40)),
-    customResourceColumns: (p.customResourceColumns || []).slice(0, 20),
-    customResourceTypes: (p.customResourceTypes || []).slice(0, 30).map((t) => clampString(t, 40)),
-    ...(isCreate ? { createdAt: serverTimestamp() } : {}),
-    updatedAt: serverTimestamp(),
-  });
+    [vaultMeta]
+  );
 
-  const buildTaskDoc = (t: Task, projectId: string, ownerId: string, isCreate: boolean) => ({
-    id: sanitizeId(t.id, 'task'),
-    uid: clampNumber(t.uid ?? 0, 0, 1000000),
-    projectId: sanitizeId(projectId, 'proj'),
-    ownerId: sanitizeId(ownerId, 'user'),
-    parentId: clampString(t.parentId, 128),
-    wbsCode: clampString(t.wbsCode || '1', 32),
-    outlineLevel: clampNumber(t.outlineLevel ?? 1, 1, 20),
-    orderIndex: clampNumber(t.orderIndex ?? 0, 0, 100000),
-    level: t.level || 'activity',
-    name: clampString(t.name || 'Untitled Activity', 200),
-    description: clampString(t.description, 3000),
-    schedulingMode: t.schedulingMode || 'auto',
-    startDate: normalizeDateString(t.startDate, todayIsoDate()),
-    endDate: normalizeDateString(t.endDate, todayIsoDate()),
-    actualStartDate: t.actualStartDate ? normalizeDateString(t.actualStartDate, '') : '',
-    actualFinishDate: t.actualFinishDate ? normalizeDateString(t.actualFinishDate, '') : '',
-    baselineStartDate: normalizeDateString(t.baselineStartDate || t.startDate, todayIsoDate()),
-    baselineEndDate: normalizeDateString(t.baselineEndDate || t.endDate, todayIsoDate()),
-    durationDays: clampNumber(t.durationDays ?? 1, 0, 3650),
-    durationUnit: t.durationUnit || 'days',
-    constraintType: t.constraintType || 'ASAP',
-    constraintDate: t.constraintDate ? normalizeDateString(t.constraintDate, '') : '',
-    deadline: t.deadline ? normalizeDateString(t.deadline, '') : '',
-    assigneeName: clampString(t.assigneeName || 'Unassigned', 120),
-    resourceIds: (t.resourceIds || []).slice(0, 20),
-    status: t.status || 'not_started',
-    priority: t.priority || 'medium',
-    progress: clampNumber(Math.round(t.progress ?? 0), 0, 100),
-    isMilestone: Boolean(t.isMilestone),
-    dependencies: (t.dependencies || []).slice(0, 25),
-    estimatedHours: clampNumber(t.estimatedHours ?? 0, 0, 100000),
-    actualHours: clampNumber(t.actualHours ?? 0, 0, 100000),
-    remainingHours: clampNumber(t.remainingHours ?? Math.max(0, (t.estimatedHours ?? 0) - (t.actualHours ?? 0)), 0, 100000),
-    checklist: (t.checklist || []).slice(0, 50),
-    comments: (t.comments || []).slice(0, 100),
-    attachments: (t.attachments || []).slice(0, 20),
-    ...(isCreate ? { createdAt: serverTimestamp() } : {}),
-    updatedAt: serverTimestamp(),
-  });
+  const updateLocalProfile = useCallback(
+    async (input: {
+      displayName: string;
+      workspaceLabel: string;
+      email?: string;
+    }): Promise<LocalOperatorProfile> => {
+      const profile = buildProfileRecord(input);
+      const nowIso = new Date().toISOString();
+      const nextMeta: VaultMetaRecord = vaultMeta
+        ? { ...vaultMeta, profile }
+        : {
+            configured: false,
+            mode: 'unconfigured',
+            folderName: '',
+            profile,
+            lastDiskSyncIso: '',
+            createdAtIso: nowIso,
+          };
+
+      setVaultMeta(nextMeta);
+      setPreferences((prev) => ({
+        ...prev,
+        uid: profile.uid,
+        displayName: profile.displayName,
+        email: profile.email || prev.email,
+      }));
+      await saveVaultMeta(nextMeta);
+      return profile;
+    },
+    [vaultMeta, buildProfileRecord]
+  );
+
+  const connectNativeVaultFolder = useCallback(
+    async (profileOverride?: {
+      displayName: string;
+      workspaceLabel: string;
+      email?: string;
+    }) => {
+      const picked = await pickNativeVaultFolder();
+      if (!picked.ok || !picked.handle) {
+        return {
+          ok: false,
+          cancelled: picked.cancelled,
+          iframeBlocked: picked.iframeBlocked,
+          error: picked.error,
+        };
+      }
+
+      const nowIso = new Date().toISOString();
+      const resolvedProfile = profileOverride
+        ? buildProfileRecord(profileOverride)
+        : picked.existingVault?.manifest.profile ||
+          vaultMeta?.profile ||
+          buildProfileRecord({
+            displayName: preferences.displayName || 'Workspace Owner',
+            workspaceLabel: 'Primary Studio',
+            email: preferences.email,
+          });
+
+      const folderName = picked.folderName || picked.handle.name || 'TotaleTraxs-Vault';
+      const nextMeta: VaultMetaRecord = {
+        configured: true,
+        mode: 'filesystem',
+        folderName,
+        profile: resolvedProfile,
+        lastDiskSyncIso: nowIso,
+        createdAtIso: vaultMeta?.createdAtIso || nowIso,
+      };
+
+      dirHandleRef.current = picked.handle;
+      setVaultPermissionState('granted');
+      await savePersistedDirectoryHandle(picked.handle);
+
+      let loadedExisting = false;
+      let payloadToSave = currentPayload({
+        preferences: {
+          ...preferences,
+          uid: resolvedProfile.uid,
+          displayName: resolvedProfile.displayName,
+          email: resolvedProfile.email || preferences.email,
+        },
+      });
+
+      if (picked.existingVault?.workspace?.projects?.length) {
+        loadedExisting = true;
+        const w = picked.existingVault.workspace;
+        const nextProjects = w.projects || projects;
+        const nextTasks = w.tasks || tasks;
+        const nextTime = w.timeEntries || timeEntries;
+        const nextAct = w.activityLogs || activityLogs;
+        const nextPrefs = mergeWithDefaultPrefs({
+          ...w.preferences,
+          uid: resolvedProfile.uid,
+          displayName: resolvedProfile.displayName,
+          email: resolvedProfile.email || w.preferences?.email || preferences.email,
+        });
+        const nextCp = w.checkpoints || checkpoints;
+        const nextRec = w.recentProjectIds || recentProjectIds;
+
+        setProjects(nextProjects);
+        setTasks(nextTasks);
+        setTimeEntries(nextTime);
+        setActivityLogs(nextAct);
+        setPreferences(nextPrefs);
+        setCheckpoints(nextCp);
+        setRecentProjectIds(nextRec);
+        lastCommittedRef.current = { projects: nextProjects, tasks: nextTasks };
+
+        payloadToSave = {
+          projects: nextProjects,
+          tasks: nextTasks,
+          timeEntries: nextTime,
+          activityLogs: nextAct,
+          preferences: nextPrefs,
+          checkpoints: nextCp,
+          recentProjectIds: nextRec,
+          savedAtIso: nowIso,
+        };
+      } else {
+        setPreferences(payloadToSave.preferences);
+      }
+
+      setVaultSyncState('syncing');
+      const writeRes = await writeVaultToDirectory(picked.handle, payloadToSave, nextMeta);
+      const finalizedMeta: VaultMetaRecord = {
+        ...nextMeta,
+        lastDiskSyncIso: writeRes.syncedAtIso,
+      };
+
+      setVaultMeta(finalizedMeta);
+      setLastDiskSyncIso(writeRes.syncedAtIso);
+      setVaultSyncState(writeRes.ok ? 'synced' : 'error');
+      await Promise.all([saveVaultMeta(finalizedMeta), saveWorkspaceToIdb(payloadToSave)]);
+
+      pushToast(
+        loadedExisting ? 'Local Vault Loaded' : 'Local Vault Folder Linked',
+        `Folder "${folderName}" aktif menyimpan proyek Anda di perangkat ini.`,
+        'accent'
+      );
+
+      return {
+        ok: true,
+        folderName,
+        loadedExisting,
+      };
+    },
+    [
+      buildProfileRecord,
+      vaultMeta,
+      preferences,
+      currentPayload,
+      projects,
+      tasks,
+      timeEntries,
+      activityLogs,
+      checkpoints,
+      recentProjectIds,
+      pushToast,
+    ]
+  );
+
+  const connectBrowserVault = useCallback(
+    async (
+      folderNameInput: string,
+      profileOverride?: {
+        displayName: string;
+        workspaceLabel: string;
+        email?: string;
+      }
+    ) => {
+      const folderName =
+        folderNameInput.trim().replace(/[^a-zA-Z0-9._ -]/g, '') || 'TotaleTraxs-Vault';
+      const nowIso = new Date().toISOString();
+      const resolvedProfile = profileOverride
+        ? buildProfileRecord(profileOverride)
+        : vaultMeta?.profile ||
+          buildProfileRecord({
+            displayName: preferences.displayName || 'Workspace Owner',
+            workspaceLabel: 'Primary Studio',
+            email: preferences.email,
+          });
+
+      const nextMeta: VaultMetaRecord = {
+        configured: true,
+        mode: 'browser_vault',
+        folderName,
+        profile: resolvedProfile,
+        lastDiskSyncIso: nowIso,
+        createdAtIso: vaultMeta?.createdAtIso || nowIso,
+      };
+
+      const nextPrefs: UserPreferences = {
+        ...preferences,
+        uid: resolvedProfile.uid,
+        displayName: resolvedProfile.displayName,
+        email: resolvedProfile.email || preferences.email,
+      };
+      setPreferences(nextPrefs);
+
+      const payloadToSave = currentPayload({ preferences: nextPrefs, savedAtIso: nowIso });
+      const opfsDir = await getOrCreateOpfsVaultDirectory(folderName);
+      dirHandleRef.current = opfsDir;
+      await savePersistedDirectoryHandle(null);
+      setVaultPermissionState('browser_vault');
+
+      if (opfsDir) {
+        setVaultSyncState('syncing');
+        const res = await writeVaultToDirectory(opfsDir, payloadToSave, nextMeta);
+        nextMeta.lastDiskSyncIso = res.syncedAtIso;
+        setLastDiskSyncIso(res.syncedAtIso);
+        setVaultSyncState(res.ok ? 'synced' : 'error');
+      } else {
+        setLastDiskSyncIso(nowIso);
+        setVaultSyncState('synced');
+      }
+
+      setVaultMeta(nextMeta);
+      await Promise.all([saveVaultMeta(nextMeta), saveWorkspaceToIdb(payloadToSave)]);
+
+      pushToast(
+        'Browser Device Vault Ready',
+        `Vault "${folderName}" aktif tersimpan di penyimpanan perangkat browser Anda.`,
+        'accent'
+      );
+      return { ok: true, folderName };
+    },
+    [buildProfileRecord, vaultMeta, preferences, currentPayload, pushToast]
+  );
+
+  const unlockPersistedVaultFolder = useCallback(async () => {
+    if (!vaultMeta?.configured) {
+      return { ok: false, needsRepick: true, error: 'Local Vault belum dikonfigurasi.' };
+    }
+
+    if (vaultMeta.mode === 'browser_vault') {
+      const opfsDir = await getOrCreateOpfsVaultDirectory(
+        vaultMeta.folderName || 'TotaleTraxs-Vault'
+      );
+      dirHandleRef.current = opfsDir;
+      setVaultPermissionState('browser_vault');
+      setVaultSyncState('synced');
+      const nowIso = new Date().toISOString();
+      if (vaultMeta.profile) {
+        const nextMeta: VaultMetaRecord = {
+          ...vaultMeta,
+          profile: { ...vaultMeta.profile, lastEnteredIso: nowIso },
+        };
+        setVaultMeta(nextMeta);
+        await saveVaultMeta(nextMeta);
+      }
+      return { ok: true };
+    }
+
+    const handle = dirHandleRef.current || (await loadPersistedDirectoryHandle());
+    if (!handle) {
+      return {
+        ok: false,
+        needsRepick: true,
+        error: 'Referensi folder lokal tidak ditemukan. Silakan pilih ulang folder Anda.',
+      };
+    }
+
+    const perm = await verifyDirectoryPermission(handle, true);
+    setVaultPermissionState(perm);
+    if (perm !== 'granted') {
+      setVaultSyncState('needs_permission');
+      return {
+        ok: false,
+        needsRepick: false,
+        error: 'Izin baca-tulis folder diperlukan untuk membuka Local Vault Anda.',
+      };
+    }
+
+    dirHandleRef.current = handle;
+    // Check if disk folder has newer data than IndexedDB
+    const diskData = await readVaultFromDirectory(handle);
+    if (diskData?.workspace?.projects?.length) {
+      const diskTs = diskData.workspace.savedAtIso || '';
+      if (diskTs > lastSavedIso) {
+        setProjects(diskData.workspace.projects);
+        if (diskData.workspace.tasks) setTasks(diskData.workspace.tasks);
+        if (diskData.workspace.timeEntries) setTimeEntries(diskData.workspace.timeEntries);
+        if (diskData.workspace.activityLogs) setActivityLogs(diskData.workspace.activityLogs);
+        if (diskData.workspace.preferences) {
+          setPreferences(mergeWithDefaultPrefs(diskData.workspace.preferences));
+        }
+        if (diskData.workspace.checkpoints) setCheckpoints(diskData.workspace.checkpoints);
+        if (diskData.workspace.recentProjectIds) {
+          setRecentProjectIds(diskData.workspace.recentProjectIds);
+        }
+      }
+    }
+
+    const nowIso = new Date().toISOString();
+    const nextMeta: VaultMetaRecord = {
+      ...vaultMeta,
+      profile: vaultMeta.profile
+        ? { ...vaultMeta.profile, lastEnteredIso: nowIso }
+        : vaultMeta.profile,
+    };
+    setVaultMeta(nextMeta);
+    setVaultSyncState('synced');
+    await saveVaultMeta(nextMeta);
+    return { ok: true };
+  }, [vaultMeta, lastSavedIso]);
+
+  const syncVaultFolderNow = useCallback(async (): Promise<boolean> => {
+    const payload = currentPayload();
+    await saveWorkspaceToIdb(payload);
+    mirrorLightLocalStorage(payload);
+    setLastSavedIso(payload.savedAtIso);
+
+    if (!vaultMeta?.configured) return true;
+    const handle = dirHandleRef.current;
+    if (!handle) {
+      if (vaultMeta.mode === 'browser_vault') {
+        setVaultSyncState('synced');
+        return true;
+      }
+      setVaultSyncState('needs_permission');
+      return false;
+    }
+
+    if (vaultMeta.mode === 'filesystem') {
+      const perm = await verifyDirectoryPermission(handle, true);
+      setVaultPermissionState(perm);
+      if (perm !== 'granted') {
+        setVaultSyncState('needs_permission');
+        pushToast('Izin folder diperlukan', 'Klik Relink Folder untuk menulis ke disk.', 'warning');
+        return false;
+      }
+    }
+
+    setVaultSyncState('syncing');
+    const res = await writeVaultToDirectory(handle, payload, vaultMeta);
+    if (res.ok) {
+      setVaultSyncState('synced');
+      setLastDiskSyncIso(res.syncedAtIso);
+      const nextMeta: VaultMetaRecord = { ...vaultMeta, lastDiskSyncIso: res.syncedAtIso };
+      setVaultMeta(nextMeta);
+      await saveVaultMeta(nextMeta);
+      pushToast(
+        'Synced to Local Vault',
+        `Tersimpan ke folder "${vaultMeta.folderName}".`,
+        'accent'
+      );
+      return true;
+    }
+    setVaultSyncState('error');
+    pushToast('Disk sync error', res.error || 'Gagal menulis ke folder lokal.', 'warning');
+    return false;
+  }, [currentPayload, vaultMeta, pushToast]);
+
+  const createDiskBackupSnapshot = useCallback(
+    async (label?: string): Promise<{ ok: boolean; fileName?: string; error?: string }> => {
+      const handle = dirHandleRef.current;
+      const payload = currentPayload();
+      if (!handle) {
+        return {
+          ok: false,
+          error: 'Folder lokal belum terhubung aktif. Gunakan tombol Download Full Backup (.json).',
+        };
+      }
+      if (vaultMeta?.mode === 'filesystem') {
+        const perm = await verifyDirectoryPermission(handle, true);
+        if (perm !== 'granted') {
+          return { ok: false, error: 'Izin tulis folder ditolak.' };
+        }
+      }
+      const res = await writeSnapshotBackupToDirectory(handle, payload, label);
+      if (res.ok) {
+        pushToast(
+          'Snapshot written to disk',
+          `Tersimpan di ${vaultMeta?.folderName || 'Vault'}/backups/${res.fileName}`,
+          'accent'
+        );
+      } else {
+        pushToast('Backup snapshot failed', res.error, 'warning');
+      }
+      return res;
+    },
+    [currentPayload, vaultMeta, pushToast]
+  );
+
+  // === Workspace Helpers ===
+
+  const pushUndoSnapshot = useCallback(
+    (label: string) => {
+      setUndoStack((prev) => [...prev.slice(-24), { label, projects, tasks }]);
+      setRedoStack([]);
+    },
+    [projects, tasks]
+  );
+
+  const markProjectOpened = useCallback((projectId: string) => {
+    setRecentProjectIds((prev) => [projectId, ...prev.filter((id) => id !== projectId)].slice(0, 10));
+  }, []);
+
+  const activeTimers = useMemo(() => timeEntries.filter((e) => e.isRunning), [timeEntries]);
 
   const logActivity = useCallback(
     async (actionType: ActivityActionType, summary: string, projectId = '', taskId = '') => {
@@ -550,411 +1113,22 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         isRead: false,
         createdAtIso: new Date().toISOString(),
       };
-
-      if (!user) {
-        setActivityLogs((prev) => [entry, ...prev].slice(0, 150));
-        return;
-      }
-
-      try {
-        await setDoc(doc(db, 'activityLogs', id), {
-          id,
-          ownerId: uid,
-          projectId: clampString(projectId, 128),
-          taskId: clampString(taskId, 128),
-          actorName: clampString(actorName, 120),
-          actionType,
-          summary: clampString(summary, 400),
-          isRead: false,
-          createdAt: serverTimestamp(),
-        });
-      } catch (err) {
-        handleFirestoreError(err, OperationType.CREATE, `activityLogs/${id}`);
-      }
+      setActivityLogs((prev) => [entry, ...prev].slice(0, 150));
     },
     [user, preferences.displayName]
   );
 
-  // Sync a full project's task array cleanly to state & Firestore
   const persistProjectTasksSnapshot = useCallback(
     async (projectId: string, nextProjectTasks: Task[]) => {
       setSaveStatus('saving');
-      if (!user) {
-        setTasks((prev) => [...prev.filter((t) => t.projectId !== projectId), ...nextProjectTasks]);
-        setSaveStatus(navigator.onLine ? 'saved' : 'offline');
-        setLastSavedIso(new Date().toISOString());
-        return;
-      }
-      try {
-        const existingIds = new Set(
-          tasks.filter((t) => t.projectId === projectId).map((t) => t.id)
-        );
-        const nextIds = new Set(nextProjectTasks.map((t) => t.id));
-        const batch = writeBatch(db);
-        for (const oldId of existingIds) {
-          if (!nextIds.has(oldId)) {
-            batch.delete(doc(db, 'projects', projectId, 'tasks', oldId));
-          }
-        }
-        for (const t of nextProjectTasks) {
-          if (existingIds.has(t.id)) {
-            const payload = buildTaskDoc(t, projectId, user.uid, false);
-            const { id: _id, projectId: _pid, ownerId: _oid, ...mutable } = payload;
-            batch.update(doc(db, 'projects', projectId, 'tasks', t.id), mutable);
-          } else {
-            batch.set(
-              doc(db, 'projects', projectId, 'tasks', t.id),
-              buildTaskDoc(t, projectId, user.uid, true)
-            );
-          }
-        }
-        await batch.commit();
-        setSaveStatus('saved');
-        setLastSavedIso(new Date().toISOString());
-      } catch (err) {
-        setSaveStatus('failed');
-        handleFirestoreError(err, OperationType.WRITE, `projects/${projectId}/tasks`);
-      }
+      setTasks((prev) => [...prev.filter((t) => t.projectId !== projectId), ...nextProjectTasks]);
+      setSaveStatus(navigator.onLine ? 'saved' : 'offline');
+      setLastSavedIso(new Date().toISOString());
     },
-    [user, tasks]
+    []
   );
 
-  // Seed initial sample workspace to Firestore on first authenticated login when empty
-  const seedCloudWorkspaceIfEmpty = useCallback(async (firebaseUser: User) => {
-    if (seededRef.current) return;
-    const uid = firebaseUser.uid;
-    const userDocRef = doc(db, 'users', uid);
-
-    try {
-      const userSnap = await getDoc(userDocRef);
-      if (!userSnap.exists()) {
-        const defaultPref = DEFAULT_PREFS(
-          uid,
-          firebaseUser.displayName || 'Workspace Owner',
-          firebaseUser.email || '',
-          firebaseUser.photoURL || ''
-        );
-        await setDoc(userDocRef, {
-          ...defaultPref,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-
-      const projQuery = query(collection(db, 'projects'), where('ownerId', '==', uid));
-      const existingProjs = await getDocs(projQuery);
-      if (existingProjs.empty) {
-        seededRef.current = true;
-        const sample = createSampleWorkspaceData(uid, firebaseUser.displayName || 'Workspace Owner');
-        const projBatch = writeBatch(db);
-        for (const p of sample.projects) {
-          projBatch.set(doc(db, 'projects', p.id), buildProjectDoc(p, uid, true));
-        }
-        await projBatch.commit();
-
-        const childBatch = writeBatch(db);
-        for (const t of sample.tasks) {
-          childBatch.set(
-            doc(db, 'projects', t.projectId, 'tasks', t.id),
-            buildTaskDoc(t, t.projectId, uid, true)
-          );
-        }
-        for (const te of sample.timeEntries) {
-          childBatch.set(doc(db, 'timeEntries', te.id), {
-            id: te.id,
-            ownerId: uid,
-            projectId: te.projectId,
-            taskId: te.taskId,
-            projectName: clampString(te.projectName, 160),
-            taskName: clampString(te.taskName, 200),
-            startTimeIso: te.startTimeIso,
-            endTimeIso: te.endTimeIso,
-            durationSeconds: te.durationSeconds,
-            isRunning: te.isRunning,
-            note: clampString(te.note, 500),
-            entryType: te.entryType,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-        }
-        for (const a of sample.activityLogs) {
-          childBatch.set(doc(db, 'activityLogs', a.id), {
-            id: a.id,
-            ownerId: uid,
-            projectId: a.projectId,
-            taskId: a.taskId,
-            actorName: clampString(a.actorName, 120),
-            actionType: a.actionType,
-            summary: clampString(a.summary, 400),
-            isRead: a.isRead,
-            createdAt: serverTimestamp(),
-          });
-        }
-        await childBatch.commit();
-      }
-    } catch (err) {
-      handleFirestoreError(err, OperationType.WRITE, 'projects');
-    }
-  }, []);
-
-  // Auth listener
-  useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (firebaseUser) => {
-      setUser(firebaseUser);
-      setAuthReady(true);
-      if (!firebaseUser) {
-        seededRef.current = false;
-        const local = loadLocalSnapshot();
-        setProjects(local.projects);
-        setTasks(local.tasks);
-        setTimeEntries(local.timeEntries);
-        setActivityLogs(local.activityLogs);
-        setPreferences(local.preferences);
-        lastCommittedRef.current = { projects: local.projects, tasks: local.tasks };
-        setIsLoading(false);
-      }
-    });
-    return () => unsub();
-  }, []);
-
-  // Real-time Firestore listeners
-  useEffect(() => {
-    if (!authReady || !user) return undefined;
-    const uid = user.uid;
-
-    let cancelled = false;
-    seedCloudWorkspaceIfEmpty(user).finally(() => {
-      if (!cancelled) setIsLoading(false);
-    });
-
-    const unsubUser = onSnapshot(
-      doc(db, 'users', uid),
-      (snap) => {
-        if (snap.exists()) {
-          const d = snap.data();
-          setPreferences(
-            mergeWithDefaultPrefs({
-              uid,
-              displayName: d.displayName || user.displayName || 'Workspace Owner',
-              email: d.email || user.email || '',
-              photoURL: d.photoURL || user.photoURL || '',
-              allowConcurrentTimers: Boolean(d.allowConcurrentTimers),
-              progressRollupMode: d.progressRollupMode || 'weighted',
-              workingDays: Array.isArray(d.workingDays) ? d.workingDays : [1, 2, 3, 4, 5],
-              notificationPrefs: {
-                deadlineReminders: d.notificationPrefs?.deadlineReminders ?? true,
-                overdueAlerts: d.notificationPrefs?.overdueAlerts ?? true,
-                milestoneAlerts: d.notificationPrefs?.milestoneAlerts ?? true,
-                dependencyBlockedAlerts: d.notificationPrefs?.dependencyBlockedAlerts ?? true,
-                timerCompletionAlerts: d.notificationPrefs?.timerCompletionAlerts ?? true,
-              },
-              language: d.language === 'id' ? 'id' : 'en',
-              themeMode: d.themeMode,
-              peekMode: d.peekMode,
-              displayOptions: d.displayOptions,
-              pinnedProjectTabs: d.pinnedProjectTabs,
-              sidebarCollapsed: Boolean(d.sidebarCollapsed),
-              projectTabOrder: d.projectTabOrder,
-              ganttThemeId: d.ganttThemeId,
-              ganttCustomColors: d.ganttCustomColors,
-              showTooltips: d.showTooltips,
-              touchMode: d.touchMode,
-              calendarDefaultView: d.calendarDefaultView,
-              calendarSnapMinutes: d.calendarSnapMinutes,
-              defaultHiddenResourceColumns: d.defaultHiddenResourceColumns,
-              defaultCustomResourceTypes: d.defaultCustomResourceTypes,
-              defaultCustomResourceColumns: d.defaultCustomResourceColumns,
-            })
-          );
-        }
-      },
-      (err) => handleFirestoreError(err, OperationType.GET, `users/${uid}`)
-    );
-
-    const projQuery = query(collection(db, 'projects'), where('ownerId', '==', uid));
-    const unsubProjects = onSnapshot(
-      projQuery,
-      (snap) => {
-        const list: Project[] = snap.docs.map((docSnap) => {
-          const d = docSnap.data();
-          return {
-            id: docSnap.id,
-            ownerId: d.ownerId,
-            workspaceName: d.workspaceName,
-            category: d.category,
-            name: d.name,
-            description: d.description,
-            coverUrl: d.coverUrl,
-            ownerName: d.ownerName,
-            teamMembers: d.teamMembers || [],
-            status: d.status,
-            priority: d.priority,
-            startDate: d.startDate,
-            targetEndDate: d.targetEndDate,
-            baselineEndDate: d.baselineEndDate,
-            statusDate: d.statusDate,
-            defaultDurationUnit: d.defaultDurationUnit || 'days',
-            progressRollupMode: d.progressRollupMode || 'weighted',
-            manualProgress: d.manualProgress ?? 0,
-            notes: d.notes || '',
-            attachments: d.attachments || [],
-            calendar: d.calendar,
-            resources: d.resources || [],
-            assignments: d.assignments || [],
-            baselines: d.baselines || [],
-            activeBaselineId: d.activeBaselineId || '',
-            hiddenResourceColumns: Array.isArray(d.hiddenResourceColumns) ? d.hiddenResourceColumns : [],
-            customResourceColumns: Array.isArray(d.customResourceColumns) ? d.customResourceColumns : [],
-            customResourceTypes: Array.isArray(d.customResourceTypes) ? d.customResourceTypes : [],
-          };
-        });
-        setProjects(list);
-        setIsLoading(false);
-
-        const currentIds = new Set(list.map((p) => p.id));
-        for (const [pId, unsubFn] of taskUnsubsRef.current.entries()) {
-          if (!currentIds.has(pId)) {
-            unsubFn();
-            taskUnsubsRef.current.delete(pId);
-            tasksByProjectRef.current.delete(pId);
-          }
-        }
-
-        for (const p of list) {
-          if (!taskUnsubsRef.current.has(p.id)) {
-            const tQuery = query(
-              collection(db, 'projects', p.id, 'tasks'),
-              where('ownerId', '==', uid)
-            );
-            const unsubTasks = onSnapshot(
-              tQuery,
-              (tSnap) => {
-                const projTasks: Task[] = tSnap.docs.map((td) => {
-                  const d = td.data();
-                  return {
-                    id: td.id,
-                    uid: d.uid,
-                    projectId: d.projectId,
-                    ownerId: d.ownerId,
-                    parentId: d.parentId || '',
-                    wbsCode: d.wbsCode || '1',
-                    outlineLevel: d.outlineLevel,
-                    orderIndex: d.orderIndex ?? 0,
-                    level: d.level || 'activity',
-                    name: d.name,
-                    description: d.description || '',
-                    schedulingMode: d.schedulingMode || 'auto',
-                    startDate: d.startDate,
-                    endDate: d.endDate,
-                    actualStartDate: d.actualStartDate || '',
-                    actualFinishDate: d.actualFinishDate || '',
-                    baselineStartDate: d.baselineStartDate || d.startDate,
-                    baselineEndDate: d.baselineEndDate || d.endDate,
-                    durationDays: d.durationDays ?? 1,
-                    durationUnit: d.durationUnit || 'days',
-                    constraintType: d.constraintType || 'ASAP',
-                    constraintDate: d.constraintDate || '',
-                    deadline: d.deadline || '',
-                    assigneeName: d.assigneeName || 'Unassigned',
-                    resourceIds: d.resourceIds || [],
-                    status: d.status || 'not_started',
-                    priority: d.priority || 'medium',
-                    progress: d.progress ?? 0,
-                    isMilestone: Boolean(d.isMilestone),
-                    dependencies: d.dependencies || [],
-                    estimatedHours: d.estimatedHours ?? 0,
-                    actualHours: d.actualHours ?? 0,
-                    remainingHours: d.remainingHours,
-                    checklist: d.checklist || [],
-                    comments: d.comments || [],
-                    attachments: d.attachments || [],
-                  };
-                });
-                tasksByProjectRef.current.set(p.id, projTasks);
-                const merged: Task[] = [];
-                for (const arr of tasksByProjectRef.current.values()) merged.push(...arr);
-                setTasks(merged);
-              },
-              (err) => handleFirestoreError(err, OperationType.LIST, `projects/${p.id}/tasks`)
-            );
-            taskUnsubsRef.current.set(p.id, unsubTasks);
-          }
-        }
-        if (list.length === 0) setTasks([]);
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'projects')
-    );
-
-    const timeQuery = query(collection(db, 'timeEntries'), where('ownerId', '==', uid));
-    const unsubTime = onSnapshot(
-      timeQuery,
-      (snap) => {
-        const list: TimeEntry[] = snap.docs
-          .map((dSnap) => {
-            const d = dSnap.data();
-            return {
-              id: dSnap.id,
-              ownerId: d.ownerId,
-              projectId: d.projectId,
-              taskId: d.taskId,
-              projectName: d.projectName,
-              taskName: d.taskName,
-              startTimeIso: d.startTimeIso,
-              endTimeIso: d.endTimeIso || '',
-              durationSeconds: d.durationSeconds ?? 0,
-              isRunning: Boolean(d.isRunning),
-              note: d.note || '',
-              entryType: d.entryType || 'timer',
-            };
-          })
-          .sort((a, b) => b.startTimeIso.localeCompare(a.startTimeIso));
-        setTimeEntries(list);
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'timeEntries')
-    );
-
-    const actQuery = query(collection(db, 'activityLogs'), where('ownerId', '==', uid));
-    const unsubAct = onSnapshot(
-      actQuery,
-      (snap) => {
-        const list: ActivityLog[] = snap.docs
-          .map((dSnap) => {
-            const d = dSnap.data();
-            const createdIso =
-              d.createdAt && typeof d.createdAt.toDate === 'function'
-                ? d.createdAt.toDate().toISOString()
-                : new Date().toISOString();
-            return {
-              id: dSnap.id,
-              ownerId: d.ownerId,
-              projectId: d.projectId || '',
-              taskId: d.taskId || '',
-              actorName: d.actorName || 'User',
-              actionType: d.actionType || 'task',
-              summary: d.summary || '',
-              isRead: Boolean(d.isRead),
-              createdAtIso: createdIso,
-            };
-          })
-          .sort((a, b) => b.createdAtIso.localeCompare(a.createdAtIso));
-        setActivityLogs(list);
-      },
-      (err) => handleFirestoreError(err, OperationType.LIST, 'activityLogs')
-    );
-
-    return () => {
-      cancelled = true;
-      unsubUser();
-      unsubProjects();
-      unsubTime();
-      unsubAct();
-      for (const fn of taskUnsubsRef.current.values()) fn();
-      taskUnsubsRef.current.clear();
-      tasksByProjectRef.current.clear();
-    };
-  }, [authReady, user, seedCloudWorkspaceIfEmpty]);
-
-  // Real-time Calendar-Aware CPM across every project
+  // Real-time Calendar-Aware CPM across every project (100% client CPU speed)
   const { projectHealthMap, taskAnalysisByProject } = useMemo(() => {
     const healthMap = new Map<string, ProjectHealthMetrics>();
     const analysisByProj = new Map<string, Map<string, ScheduledTaskAnalysis>>();
@@ -976,14 +1150,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setUndoStack((u) => u.slice(0, -1));
     setProjects(prevEntry.projects);
     setTasks(prevEntry.tasks);
-    if (user) {
-      for (const p of prevEntry.projects) {
-        const pTasks = prevEntry.tasks.filter((t) => t.projectId === p.id);
-        await persistProjectTasksSnapshot(p.id, pTasks);
-      }
-    }
     pushToast('Undone', `Reverted: ${prevEntry.label}`);
-  }, [undoStack, projects, tasks, user, persistProjectTasksSnapshot, pushToast]);
+  }, [undoStack, projects, tasks, pushToast]);
 
   const redo = useCallback(async () => {
     if (redoStack.length === 0) return;
@@ -992,27 +1160,15 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setRedoStack((r) => r.slice(0, -1));
     setProjects(nextEntry.projects);
     setTasks(nextEntry.tasks);
-    if (user) {
-      for (const p of nextEntry.projects) {
-        const pTasks = nextEntry.tasks.filter((t) => t.projectId === p.id);
-        await persistProjectTasksSnapshot(p.id, pTasks);
-      }
-    }
     pushToast('Redone', `Re-applied: ${nextEntry.label}`);
-  }, [redoStack, projects, tasks, user, persistProjectTasksSnapshot, pushToast]);
+  }, [redoStack, projects, tasks, pushToast]);
 
   const manualSaveNow = useCallback(async () => {
     setSaveStatus('saving');
-    const ok = saveLocalSnapshot({ projects, tasks, timeEntries, activityLogs, preferences });
     lastCommittedRef.current = { projects, tasks };
+    const ok = await syncVaultFolderNow();
     setSaveStatus(ok ? (navigator.onLine ? 'saved' : 'offline') : 'failed');
-    setLastSavedIso(new Date().toISOString());
-    pushToast(
-      'Workspace saved',
-      user ? 'Synced to Cloud Firestore & local recovery store.' : 'Saved to local workspace store.',
-      'accent'
-    );
-  }, [projects, tasks, timeEntries, activityLogs, preferences, user, pushToast]);
+  }, [projects, tasks, syncVaultFolderNow]);
 
   const revertToLastSaved = useCallback(
     async (projectId?: string) => {
@@ -1061,76 +1217,27 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const cp = checkpoints.find((c) => c.id === checkpointId);
       if (!cp) return;
       pushUndoSnapshot(`Restore checkpoint "${cp.label}"`);
-      setProjects((prev) =>
-        prev.map((p) => (p.id === cp.projectId ? cp.projectSnapshot : p))
-      );
+      setProjects((prev) => prev.map((p) => (p.id === cp.projectId ? cp.projectSnapshot : p)));
       await persistProjectTasksSnapshot(cp.projectId, cp.tasksSnapshot);
       pushToast('Version restored', `Restored "${cp.label}".`, 'accent');
     },
     [checkpoints, pushUndoSnapshot, persistProjectTasksSnapshot, pushToast]
   );
 
-  // === Auth & Preferences ===
-
-  const signInWithGoogle = useCallback(async () => {
-    try {
-      await signInWithPopup(auth, googleProvider);
-      pushToast('Signed in with Google', 'Your workspace is syncing to Cloud Firestore.', 'accent');
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unable to complete sign-in.';
-      pushToast('Sign-in cancelled or blocked', msg, 'warning');
-    }
-  }, [pushToast]);
-
-  const signOutUser = useCallback(async () => {
-    await signOut(auth);
-    pushToast('Signed out', 'Switched back to local browser workspace.');
-  }, [pushToast]);
+  // === Preferences ===
 
   const updatePreferences = useCallback(
     async (patch: Partial<UserPreferences>) => {
-      const next: UserPreferences = {
-        ...preferences,
+      setPreferences((prev) => ({
+        ...prev,
         ...patch,
         notificationPrefs: {
-          ...preferences.notificationPrefs,
+          ...prev.notificationPrefs,
           ...patch.notificationPrefs,
         },
-      };
-      setPreferences(next);
-      if (!user) return;
-      try {
-        await updateDoc(doc(db, 'users', user.uid), {
-          displayName: clampString(next.displayName, 120),
-          email: clampString(next.email, 200),
-          photoURL: clampString(next.photoURL, 500),
-          allowConcurrentTimers: next.allowConcurrentTimers,
-          progressRollupMode: next.progressRollupMode,
-          workingDays: next.workingDays.slice(0, 7),
-          notificationPrefs: next.notificationPrefs,
-          language: next.language || 'en',
-          themeMode: next.themeMode || 'light',
-          peekMode: next.peekMode || 'side',
-          displayOptions: normalizeDisplayOptions(next.displayOptions),
-          pinnedProjectTabs: (next.pinnedProjectTabs || DEFAULT_PRIMARY_PROJECT_TABS).slice(0, 10),
-          sidebarCollapsed: Boolean(next.sidebarCollapsed),
-          projectTabOrder: normalizeProjectTabOrder(next.projectTabOrder),
-          ganttThemeId: clampString(next.ganttThemeId || 'astryx_ink', 40),
-          ...(next.ganttCustomColors ? { ganttCustomColors: next.ganttCustomColors } : {}),
-          showTooltips: next.showTooltips !== false,
-          touchMode: next.touchMode || 'auto',
-          calendarDefaultView: next.calendarDefaultView || 'week',
-          calendarSnapMinutes: next.calendarSnapMinutes || 30,
-          defaultHiddenResourceColumns: (next.defaultHiddenResourceColumns || []).slice(0, 20),
-          defaultCustomResourceTypes: (next.defaultCustomResourceTypes || []).slice(0, 30),
-          defaultCustomResourceColumns: (next.defaultCustomResourceColumns || []).slice(0, 20),
-          updatedAt: serverTimestamp(),
-        });
-      } catch (err) {
-        handleFirestoreError(err, OperationType.UPDATE, `users/${user.uid}`);
-      }
+      }));
     },
-    [preferences, user]
+    []
   );
 
   // === Project CRUD ===
@@ -1175,7 +1282,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           .filter((d) => d.predecessorId !== t.id),
       }));
 
-      // Remap baseline taskIds if present
       if (project.baselines && project.baselines.length > 0) {
         project.baselines = project.baselines.map((b) => ({
           ...b,
@@ -1183,41 +1289,24 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }));
       }
 
-      if (!user) {
-        setProjects((prev) => [project, ...prev]);
-        if (finalTasks.length > 0) setTasks((prev) => [...prev, ...finalTasks]);
-        await logActivity(
-          finalTasks.length > 0 ? 'import' : 'project',
-          `Created project "${project.name}"${finalTasks.length > 0 ? ` with ${finalTasks.length} scheduled activities` : ''}.`,
-          project.id
-        );
-        return project;
-      }
-
-      try {
-        setSaveStatus('saving');
-        await setDoc(doc(db, 'projects', id), buildProjectDoc(project, uid, true));
-        for (let i = 0; i < finalTasks.length; i += 400) {
-          const batch = writeBatch(db);
-          for (const t of finalTasks.slice(i, i + 400)) {
-            batch.set(doc(db, 'projects', id, 'tasks', t.id), buildTaskDoc(t, id, uid, true));
-          }
-          await batch.commit();
-        }
-        setSaveStatus('saved');
-        setLastSavedIso(new Date().toISOString());
-        await logActivity(
-          finalTasks.length > 0 ? 'import' : 'project',
-          `Created project "${project.name}"${finalTasks.length > 0 ? ` with ${finalTasks.length} activities` : ''}.`,
-          id
-        );
-        return project;
-      } catch (err) {
-        setSaveStatus('failed');
-        handleFirestoreError(err, OperationType.CREATE, `projects/${id}`);
-      }
+      setProjects((prev) => [project, ...prev]);
+      if (finalTasks.length > 0) setTasks((prev) => [...prev, ...finalTasks]);
+      await logActivity(
+        finalTasks.length > 0 ? 'import' : 'project',
+        `Created project "${project.name}"${
+          finalTasks.length > 0 ? ` with ${finalTasks.length} scheduled activities` : ''
+        }.`,
+        project.id
+      );
+      return project;
     },
-    [user, logActivity]
+    [
+      user,
+      preferences.defaultHiddenResourceColumns,
+      preferences.defaultCustomResourceTypes,
+      preferences.defaultCustomResourceColumns,
+      logActivity,
+    ]
   );
 
   const duplicateProject = useCallback(
@@ -1241,65 +1330,20 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const updateProject = useCallback(
     async (projectId: string, patch: Partial<Project>) => {
-      const existing = projects.find((p) => p.id === projectId);
-      if (!existing) return;
-      const merged: Project = { ...existing, ...patch };
-
-      if (!user) {
-        setProjects((prev) => prev.map((p) => (p.id === projectId ? merged : p)));
-        return;
-      }
-
-      try {
-        setSaveStatus('saving');
-        if (existing.status === 'archived' && patch.status && patch.status !== 'archived') {
-          await updateDoc(doc(db, 'projects', projectId), {
-            status: patch.status,
-            updatedAt: serverTimestamp(),
-          });
-          setSaveStatus('saved');
-          return;
-        }
-        const docPayload = buildProjectDoc(merged, user.uid, false);
-        const { id: _id, ownerId: _ownerId, ...mutableFields } = docPayload;
-        await updateDoc(doc(db, 'projects', projectId), mutableFields);
-        setSaveStatus('saved');
-        setLastSavedIso(new Date().toISOString());
-      } catch (err) {
-        setSaveStatus('failed');
-        handleFirestoreError(err, OperationType.UPDATE, `projects/${projectId}`);
-      }
+      setProjects((prev) => prev.map((p) => (p.id === projectId ? { ...p, ...patch } : p)));
     },
-    [projects, user]
+    []
   );
 
   const deleteProject = useCallback(
     async (projectId: string) => {
       const target = projects.find((p) => p.id === projectId);
-      if (!user) {
-        setProjects((prev) => prev.filter((p) => p.id !== projectId));
-        setTasks((prev) => prev.filter((t) => t.projectId !== projectId));
-        setTimeEntries((prev) => prev.filter((e) => e.projectId !== projectId));
-        if (target) pushToast('Project deleted', `"${target.name}" was removed.`);
-        return;
-      }
-
-      try {
-        const projTasks = tasks.filter((t) => t.projectId === projectId);
-        for (let i = 0; i < projTasks.length; i += 400) {
-          const batch = writeBatch(db);
-          for (const t of projTasks.slice(i, i + 400)) {
-            batch.delete(doc(db, 'projects', projectId, 'tasks', t.id));
-          }
-          await batch.commit();
-        }
-        await deleteDoc(doc(db, 'projects', projectId));
-        if (target) pushToast('Project deleted', `"${target.name}" was permanently deleted.`);
-      } catch (err) {
-        handleFirestoreError(err, OperationType.DELETE, `projects/${projectId}`);
-      }
+      setProjects((prev) => prev.filter((p) => p.id !== projectId));
+      setTasks((prev) => prev.filter((t) => t.projectId !== projectId));
+      setTimeEntries((prev) => prev.filter((e) => e.projectId !== projectId));
+      if (target) pushToast('Project deleted', `"${target.name}" was removed.`);
     },
-    [projects, tasks, user, pushToast]
+    [projects, pushToast]
   );
 
   const saveBaselineSnapshot = useCallback(
@@ -1312,7 +1356,10 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         name: baselineName.trim() || `Baseline ${(proj.baselines?.length || 0) + 1}`,
         createdAtIso: new Date().toISOString(),
         projectStartDate: proj.startDate,
-        projectEndDate: projTasks.reduce((m, t) => (t.endDate > m ? t.endDate : m), proj.targetEndDate),
+        projectEndDate: projTasks.reduce(
+          (m, t) => (t.endDate > m ? t.endDate : m),
+          proj.targetEndDate
+        ),
         tasks: projTasks.map((t) => ({
           taskId: t.id,
           startDate: t.startDate,
@@ -1329,7 +1376,11 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         baselineEndDate: snapshot.projectEndDate,
       });
       await logActivity('baseline', `Saved baseline snapshot "${snapshot.name}".`, projectId);
-      pushToast('Baseline saved', `Captured "${snapshot.name}" across ${projTasks.length} activities.`, 'accent');
+      pushToast(
+        'Baseline saved',
+        `Captured "${snapshot.name}" across ${projTasks.length} activities.`,
+        'accent'
+      );
     },
     [projects, tasks, updateProject, logActivity, pushToast]
   );
@@ -1368,23 +1419,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         durationDays: dur,
       };
 
-      if (!user) {
-        setTasks((prev) => [...prev, task]);
-        await logActivity('task', `Added "${task.name}" (${task.wbsCode}).`, projectId, id);
-        return task;
-      }
-
-      try {
-        setSaveStatus('saving');
-        await setDoc(doc(db, 'projects', projectId, 'tasks', id), buildTaskDoc(task, projectId, uid, true));
-        setSaveStatus('saved');
-        setLastSavedIso(new Date().toISOString());
-        await logActivity('task', `Added "${task.name}" (${task.wbsCode}).`, projectId, id);
-        return task;
-      } catch (err) {
-        setSaveStatus('failed');
-        handleFirestoreError(err, OperationType.CREATE, `projects/${projectId}/tasks/${id}`);
-      }
+      setTasks((prev) => [...prev, task]);
+      await logActivity('task', `Added "${task.name}" (${task.wbsCode}).`, projectId, id);
+      return task;
     },
     [user, projects, tasks, pushUndoSnapshot, logActivity]
   );
@@ -1418,7 +1455,11 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
       if (patch.status === 'completed' && patch.progress === undefined) {
         nextProgress = 100;
-      } else if (patch.progress === 100 && patch.status === undefined && existing.status !== 'completed') {
+      } else if (
+        patch.progress === 100 &&
+        patch.status === undefined &&
+        existing.status !== 'completed'
+      ) {
         nextStatus = 'completed';
       } else if (
         patch.progress !== undefined &&
@@ -1459,70 +1500,33 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
       }
 
-      if (!user) {
-        const byId = new Map(tasksToPersist.map((t) => [t.id, t]));
-        setTasks((prev) => prev.map((t) => byId.get(t.id) || t));
-        if (affectedCount > 0) {
-          pushToast(
-            `Rescheduled ${affectedCount} dependent ${affectedCount === 1 ? 'activity' : 'activities'}`,
-            slippedDays > 0
-              ? `Project completion shifted by +${slippedDays}d.`
-              : 'Dependent dates stayed within target completion.',
-            slippedDays > 0 ? 'warning' : 'accent',
-            { label: 'Undo', onAction: () => { undo(); } }
-          );
-          await logActivity(
-            'schedule',
-            `Schedule shift on "${updatedPrimary.name}" cascaded to ${affectedCount} dependent activities.`,
-            projectId,
-            taskId
-          );
-        }
-        return { affectedCount, slippedDays };
+      const byId = new Map(tasksToPersist.map((t) => [t.id, t]));
+      setTasks((prev) => prev.map((t) => byId.get(t.id) || t));
+
+      if (affectedCount > 0) {
+        pushToast(
+          `Rescheduled ${affectedCount} dependent ${affectedCount === 1 ? 'activity' : 'activities'}`,
+          slippedDays > 0
+            ? `Project completion shifted by +${slippedDays}d.`
+            : 'Dependent dates stayed within target completion.',
+          slippedDays > 0 ? 'warning' : 'accent',
+          {
+            label: 'Undo',
+            onAction: () => {
+              void undo();
+            },
+          }
+        );
+        await logActivity(
+          'schedule',
+          `Schedule shift on "${updatedPrimary.name}" cascaded to ${affectedCount} dependent activities.`,
+          projectId,
+          taskId
+        );
       }
-
-      try {
-        setSaveStatus('saving');
-        if (existing.status === 'archived' && patch.status && patch.status !== 'archived') {
-          await updateDoc(doc(db, 'projects', projectId, 'tasks', taskId), {
-            status: patch.status,
-            updatedAt: serverTimestamp(),
-          });
-          setSaveStatus('saved');
-          return { affectedCount: 0, slippedDays: 0 };
-        }
-
-        const batch = writeBatch(db);
-        for (const t of tasksToPersist) {
-          const payload = buildTaskDoc(t, projectId, user.uid, false);
-          const { id: _id, projectId: _pid, ownerId: _oid, ...mutable } = payload;
-          batch.update(doc(db, 'projects', projectId, 'tasks', t.id), mutable);
-        }
-        await batch.commit();
-        setSaveStatus('saved');
-        setLastSavedIso(new Date().toISOString());
-
-        if (affectedCount > 0) {
-          pushToast(
-            `Rescheduled ${affectedCount} dependent ${affectedCount === 1 ? 'activity' : 'activities'}`,
-            slippedDays > 0 ? `Project completion shifted by +${slippedDays}d.` : 'Dependent schedule updated.',
-            slippedDays > 0 ? 'warning' : 'accent',
-            { label: 'Undo', onAction: () => { undo(); } }
-          );
-          await logActivity(
-            'schedule',
-            `Schedule shift on "${updatedPrimary.name}" cascaded to ${affectedCount} dependent activities.`,
-            projectId,
-            taskId
-          );
-        }
-        return { affectedCount, slippedDays };
-      } catch (err) {
-        setSaveStatus('failed');
-        handleFirestoreError(err, OperationType.UPDATE, `projects/${projectId}/tasks/${taskId}`);
-      }
+      return { affectedCount, slippedDays };
     },
-    [tasks, projects, user, pushUndoSnapshot, pushToast, logActivity, undo]
+    [tasks, projects, pushUndoSnapshot, pushToast, logActivity, undo]
   );
 
   const bulkUpdateTasks = useCallback(
@@ -1575,13 +1579,41 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [tasks, pushUndoSnapshot, persistProjectTasksSnapshot]
   );
 
+  const reorderTask = useCallback(
+    async (
+      projectId: string,
+      sourceTaskId: string,
+      targetTaskId: string,
+      placement: TaskDropPlacement
+    ): Promise<boolean> => {
+      const projTasks = tasks.filter((t) => t.projectId === projectId);
+      const next = reorderOrNestTaskInList(projTasks, sourceTaskId, targetTaskId, placement);
+      if (!next) return false;
+      const src = projTasks.find((t) => t.id === sourceTaskId);
+      const tgt = projTasks.find((t) => t.id === targetTaskId);
+      pushUndoSnapshot(
+        placement === 'inside'
+          ? `Nest "${src?.name || 'task'}" under "${tgt?.name || 'task'}"`
+          : `Reorder "${src?.name || 'task'}"`
+      );
+      await persistProjectTasksSnapshot(projectId, next);
+      return true;
+    },
+    [tasks, pushUndoSnapshot, persistProjectTasksSnapshot]
+  );
+
   const applyProjectTasksBatch = useCallback(
     async (projectId: string, nextProjectTasks: Task[], label: string) => {
       pushUndoSnapshot(label);
       const renumbered = recalculateWbsAndOrder(nextProjectTasks);
       await persistProjectTasksSnapshot(projectId, renumbered);
       await logActivity('assistant', label, projectId);
-      pushToast('Schedule updated', label, 'accent', { label: 'Undo', onAction: () => { undo(); } });
+      pushToast('Schedule updated', label, 'accent', {
+        label: 'Undo',
+        onAction: () => {
+          void undo();
+        },
+      });
     },
     [pushUndoSnapshot, persistProjectTasksSnapshot, logActivity, pushToast, undo]
   );
@@ -1618,6 +1650,44 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }));
       await persistProjectTasksSnapshot(projectId, recalculateWbsAndOrder(cleaned));
       if (target) pushToast('Activity deleted', `"${target.name}" removed.`);
+    },
+    [tasks, pushUndoSnapshot, persistProjectTasksSnapshot, pushToast]
+  );
+
+  const bulkDeleteTasks = useCallback(
+    async (projectId: string, taskIds: string[]): Promise<number> => {
+      if (taskIds.length === 0) return 0;
+      const projTasks = tasks.filter((t) => t.projectId === projectId);
+      const idSet = new Set(taskIds);
+      // Include descendant subtasks of selected summary items so no orphaned broken subtrees linger
+      let expanded = true;
+      while (expanded) {
+        expanded = false;
+        for (const t of projTasks) {
+          if (t.parentId && idSet.has(t.parentId) && !idSet.has(t.id)) {
+            idSet.add(t.id);
+            expanded = true;
+          }
+        }
+      }
+      const deletedCount = projTasks.filter((t) => idSet.has(t.id)).length;
+      if (deletedCount === 0) return 0;
+
+      pushUndoSnapshot(`Delete ${deletedCount} work item${deletedCount > 1 ? 's' : ''}`);
+      const remaining = projTasks
+        .filter((t) => !idSet.has(t.id))
+        .map((t) => ({
+          ...t,
+          parentId: idSet.has(t.parentId) ? '' : t.parentId,
+          dependencies: t.dependencies.filter((d) => !idSet.has(d.predecessorId)),
+        }));
+      await persistProjectTasksSnapshot(projectId, recalculateWbsAndOrder(remaining));
+      pushToast(
+        `${deletedCount} work item${deletedCount > 1 ? 's' : ''} deleted`,
+        'Use Undo (Ctrl+Z) to restore if needed.',
+        'warning'
+      );
+      return deletedCount;
     },
     [tasks, pushUndoSnapshot, persistProjectTasksSnapshot, pushToast]
   );
@@ -1691,7 +1761,12 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const succ = tasks.find((t) => t.id === successorId && t.projectId === projectId);
       if (!succ) return;
       const nextDeps = succ.dependencies.filter((d) => d.predecessorId !== predecessorId);
-      await updateTask(projectId, successorId, { dependencies: nextDeps }, { cascadeDependencies: false });
+      await updateTask(
+        projectId,
+        successorId,
+        { dependencies: nextDeps },
+        { cascadeDependencies: false }
+      );
       pushToast('Dependency removed', 'Predecessor link has been disconnected.');
     },
     [tasks, updateTask, pushToast]
@@ -1710,24 +1785,15 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (!entry || !entry.isRunning) return;
       const nowIso = new Date().toISOString();
       const totalSec = computeLiveSeconds(entry, Date.now());
-      if (!user) {
-        setTimeEntries((prev) =>
-          prev.map((e) => (e.id === entryId ? { ...e, isRunning: false, endTimeIso: nowIso, durationSeconds: totalSec } : e))
-        );
-        return;
-      }
-      try {
-        await updateDoc(doc(db, 'timeEntries', entryId), {
-          isRunning: false,
-          endTimeIso: nowIso,
-          durationSeconds: totalSec,
-          updatedAt: serverTimestamp(),
-        });
-      } catch (err) {
-        handleFirestoreError(err, OperationType.UPDATE, `timeEntries/${entryId}`);
-      }
+      setTimeEntries((prev) =>
+        prev.map((e) =>
+          e.id === entryId
+            ? { ...e, isRunning: false, endTimeIso: nowIso, durationSeconds: totalSec }
+            : e
+        )
+      );
     },
-    [timeEntries, user]
+    [timeEntries]
   );
 
   const startTimer = useCallback(
@@ -1760,24 +1826,8 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         entryType: 'timer',
       };
 
-      if (!user) {
-        setTimeEntries((prev) => [entry, ...prev]);
-        pushToast('Timer started', `${task.name}`);
-        return;
-      }
-
-      try {
-        await setDoc(doc(db, 'timeEntries', id), {
-          ...entry,
-          projectName: clampString(entry.projectName, 160),
-          taskName: clampString(entry.taskName, 200),
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-        pushToast('Timer started', `${task.name}`);
-      } catch (err) {
-        handleFirestoreError(err, OperationType.CREATE, `timeEntries/${id}`);
-      }
+      setTimeEntries((prev) => [entry, ...prev]);
+      pushToast('Timer started', `${task.name}`);
     },
     [tasks, projects, preferences.allowConcurrentTimers, activeTimers, pauseTimer, user, pushToast]
   );
@@ -1799,25 +1849,19 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const totalSec = computeLiveSeconds(entry, Date.now());
       const addedHours = Math.round((totalSec / 3600) * 100) / 100;
 
-      if (!user) {
-        setTimeEntries((prev) =>
-          prev.map((e) =>
-            e.id === entryId ? { ...e, isRunning: false, endTimeIso: nowIso, durationSeconds: totalSec, note: note || e.note } : e
-          )
-        );
-      } else {
-        try {
-          await updateDoc(doc(db, 'timeEntries', entryId), {
-            isRunning: false,
-            endTimeIso: nowIso,
-            durationSeconds: totalSec,
-            note: clampString(note || entry.note, 500),
-            updatedAt: serverTimestamp(),
-          });
-        } catch (err) {
-          handleFirestoreError(err, OperationType.UPDATE, `timeEntries/${entryId}`);
-        }
-      }
+      setTimeEntries((prev) =>
+        prev.map((e) =>
+          e.id === entryId
+            ? {
+                ...e,
+                isRunning: false,
+                endTimeIso: nowIso,
+                durationSeconds: totalSec,
+                note: note || e.note,
+              }
+            : e
+        )
+      );
 
       const task = tasks.find((t) => t.id === entry.taskId && t.projectId === entry.projectId);
       if (task && addedHours > 0) {
@@ -1828,10 +1872,15 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           { cascadeDependencies: false, skipHistory: true }
         );
       }
-      await logActivity('timer', `Logged ${addedHours.toFixed(2)}h on "${entry.taskName}".`, entry.projectId, entry.taskId);
+      await logActivity(
+        'timer',
+        `Logged ${addedHours.toFixed(2)}h on "${entry.taskName}".`,
+        entry.projectId,
+        entry.taskId
+      );
       pushToast('Time logged', `Added ${addedHours.toFixed(2)}h to "${entry.taskName}".`, 'accent');
     },
-    [timeEntries, tasks, user, updateTask, logActivity, pushToast]
+    [timeEntries, tasks, updateTask, logActivity, pushToast]
   );
 
   const addManualTimeEntry = useCallback(
@@ -1860,21 +1909,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         entryType: 'manual',
       };
 
-      if (!user) {
-        setTimeEntries((prev) => [entry, ...prev]);
-      } else {
-        try {
-          await setDoc(doc(db, 'timeEntries', id), {
-            ...entry,
-            projectName: clampString(entry.projectName, 160),
-            taskName: clampString(entry.taskName, 200),
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-        } catch (err) {
-          handleFirestoreError(err, OperationType.CREATE, `timeEntries/${id}`);
-        }
-      }
+      setTimeEntries((prev) => [entry, ...prev]);
 
       const addedHours = Math.round((minutes / 60) * 100) / 100;
       await updateTask(
@@ -1888,38 +1923,13 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [tasks, projects, user, updateTask, pushToast]
   );
 
-  const markActivityRead = useCallback(
-    async (logId: string) => {
-      if (!user) {
-        setActivityLogs((prev) => prev.map((a) => (a.id === logId ? { ...a, isRead: true } : a)));
-        return;
-      }
-      try {
-        await updateDoc(doc(db, 'activityLogs', logId), { isRead: true });
-      } catch (err) {
-        handleFirestoreError(err, OperationType.UPDATE, `activityLogs/${logId}`);
-      }
-    },
-    [user]
-  );
+  const markActivityRead = useCallback(async (logId: string) => {
+    setActivityLogs((prev) => prev.map((a) => (a.id === logId ? { ...a, isRead: true } : a)));
+  }, []);
 
   const markAllActivitiesRead = useCallback(async () => {
-    const unread = activityLogs.filter((a) => !a.isRead);
-    if (unread.length === 0) return;
-    if (!user) {
-      setActivityLogs((prev) => prev.map((a) => ({ ...a, isRead: true })));
-      return;
-    }
-    try {
-      const batch = writeBatch(db);
-      for (const a of unread.slice(0, 400)) {
-        batch.update(doc(db, 'activityLogs', a.id), { isRead: true });
-      }
-      await batch.commit();
-    } catch (err) {
-      handleFirestoreError(err, OperationType.UPDATE, 'activityLogs');
-    }
-  }, [activityLogs, user]);
+    setActivityLogs((prev) => prev.map((a) => ({ ...a, isRead: true })));
+  }, []);
 
   const restoreFromBackup = useCallback(
     async (backup: PortableWorkspaceBackup) => {
@@ -1929,37 +1939,114 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const { id: _id, ownerId: _oid, ...rest } = p;
         await createProject(rest, pTasks);
       }
-      pushToast('Backup restored', `Imported ${backup.projects.length} project(s) from backup.`, 'accent');
+      pushToast(
+        'Backup restored',
+        `Imported ${backup.projects.length} project(s) into your Local Vault.`,
+        'accent'
+      );
     },
     [createProject, pushToast]
   );
 
   const resetDemoWorkspace = useCallback(async () => {
+    try {
+      localStorage.removeItem(WORKSPACE_CLEARED_KEY);
+    } catch {
+      // ignore storage errors
+    }
     const uid = user?.uid || 'local_owner';
-    const sample = createSampleWorkspaceData(uid, user?.displayName || preferences.displayName || 'Alex Rivera');
-    if (!user) {
-      setProjects(sample.projects);
-      setTasks(sample.tasks);
-      setTimeEntries(sample.timeEntries);
-      setActivityLogs(sample.activityLogs);
-      pushToast('Workspace reset', 'Restored fresh V2 sample schedules including P.NONA template.');
-      return;
+    const sample = createSampleWorkspaceData(
+      uid,
+      user?.displayName || preferences.displayName || 'Workspace Owner'
+    );
+    setProjects(sample.projects);
+    setTasks(sample.tasks);
+    setTimeEntries(sample.timeEntries);
+    setActivityLogs(sample.activityLogs);
+    setCheckpoints([]);
+    setRecentProjectIds([]);
+    setUndoStack([]);
+    setRedoStack([]);
+    lastCommittedRef.current = { projects: sample.projects, tasks: sample.tasks };
+    pushToast('Workspace reset', 'Restored fresh sample schedules in your Local Vault.');
+  }, [user, preferences.displayName, pushToast]);
+
+  const clearAllWorkspaceData = useCallback(async () => {
+    const nowIso = new Date().toISOString();
+    try {
+      localStorage.setItem(WORKSPACE_CLEARED_KEY, '1');
+      localStorage.removeItem(CALENDAR_EVENTS_KEY);
+      localStorage.removeItem(LEGACY_CALENDAR_REMINDERS_KEY);
+    } catch {
+      // ignore storage errors
     }
-    for (const p of sample.projects) {
-      const pTasks = sample.tasks.filter((t) => t.projectId === p.id);
-      const { id: _id, ownerId: _oid, ...rest } = p;
-      await createProject(rest, pTasks);
+
+    setProjects([]);
+    setTasks([]);
+    setTimeEntries([]);
+    setActivityLogs([]);
+    setCheckpoints([]);
+    setRecentProjectIds([]);
+    setUndoStack([]);
+    setRedoStack([]);
+    lastCommittedRef.current = { projects: [], tasks: [] };
+
+    const emptyPayload: VaultWorkspacePayload = {
+      projects: [],
+      tasks: [],
+      timeEntries: [],
+      activityLogs: [],
+      preferences,
+      checkpoints: [],
+      recentProjectIds: [],
+      savedAtIso: nowIso,
+    };
+
+    await saveWorkspaceToIdb(emptyPayload);
+    mirrorLightLocalStorage(emptyPayload);
+    setLastSavedIso(nowIso);
+    setSaveStatus(navigator.onLine ? 'saved' : 'offline');
+
+    const handle = dirHandleRef.current;
+    if (
+      vaultMeta?.configured &&
+      handle &&
+      (vaultPermissionState === 'granted' || vaultPermissionState === 'browser_vault')
+    ) {
+      setVaultSyncState('syncing');
+      const res = await writeVaultToDirectory(handle, emptyPayload, vaultMeta);
+      if (res.ok) {
+        setVaultSyncState('synced');
+        setLastDiskSyncIso(res.syncedAtIso);
+        const nextMeta: VaultMetaRecord = { ...vaultMeta, lastDiskSyncIso: res.syncedAtIso };
+        setVaultMeta(nextMeta);
+        await saveVaultMeta(nextMeta);
+      } else {
+        setVaultSyncState('error');
+      }
     }
-    pushToast('Sample projects added', 'Added fresh sample projects to your cloud workspace.');
-  }, [user, preferences.displayName, createProject, pushToast]);
+
+    pushToast(
+      preferences.language === 'id' ? 'Semua data dibersihkan' : 'All workspace data cleared',
+      preferences.language === 'id'
+        ? 'Semua proyek, task, dan data contoh telah dihapus. Ruang kerja siap digunakan go live.'
+        : 'All projects, tasks, and placeholder data were removed. Workspace is ready for go-live.',
+      'accent'
+    );
+  }, [preferences, vaultMeta, vaultPermissionState, pushToast]);
 
   const value: WorkspaceContextValue = {
     user,
     authReady,
     isLoading,
-    isCloudSynced: Boolean(user),
     saveStatus,
     lastSavedIso,
+    vaultMeta,
+    vaultSyncState,
+    vaultEnv,
+    vaultStorageBytes,
+    lastDiskSyncIso,
+    vaultPermissionState,
     projects,
     tasks,
     timeEntries,
@@ -1975,6 +2062,12 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     redoLabel: redoStack[redoStack.length - 1]?.label || '',
     checkpoints,
     recentProjectIds,
+    updateLocalProfile,
+    connectNativeVaultFolder,
+    connectBrowserVault,
+    unlockPersistedVaultFolder,
+    syncVaultFolderNow,
+    createDiskBackupSnapshot,
     markProjectOpened,
     undo,
     redo,
@@ -1984,8 +2077,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     restoreCheckpoint,
     dismissToast,
     pushToast,
-    signInWithGoogle,
-    signOutUser,
     updatePreferences,
     createProject,
     duplicateProject,
@@ -1998,9 +2089,11 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     indentTask,
     outdentTask,
     moveTaskOrder,
+    reorderTask,
     applyProjectTasksBatch,
     duplicateTask,
     deleteTask,
+    bulkDeleteTasks,
     addDependency,
     removeDependency,
     startTimer,
@@ -2012,6 +2105,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     markAllActivitiesRead,
     restoreFromBackup,
     resetDemoWorkspace,
+    clearAllWorkspaceData,
   };
 
   return (

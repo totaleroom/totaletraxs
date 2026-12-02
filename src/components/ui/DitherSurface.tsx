@@ -1,6 +1,11 @@
 import React, { useEffect, useRef } from 'react';
 
-type DitherPreset = 'vermilion-horizon' | 'monochrome-paper' | 'monochrome-ink' | 'cover-print';
+export type DitherPreset =
+  | 'vermilion-horizon'
+  | 'monochrome-paper'
+  | 'monochrome-ink'
+  | 'cover-print'
+  | 'dramatic-portal';
 
 interface DitherSurfaceProps {
   preset?: DitherPreset;
@@ -11,6 +16,8 @@ interface DitherSurfaceProps {
   speed?: number;
   /** Accent tint strength 0.25..1.0 */
   intensity?: number;
+  /** Enable subtle pointer-driven field parallax for full-bleed portal backdrops */
+  interactive?: boolean;
   className?: string;
 }
 
@@ -58,6 +65,7 @@ export const DitherSurface: React.FC<DitherSurfaceProps> = ({
   pixelScale = 3,
   speed = 1.25,
   intensity = 0.8,
+  interactive = false,
   className = '',
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -79,6 +87,22 @@ export const DitherSurface: React.FC<DitherSurfaceProps> = ({
     let imgData: ImageData | null = null;
     let isVisible = true;
 
+    // Smooth pointer parallax target & eased current position
+    let targetPx = 0.62;
+    let targetPy = 0.42;
+    let smoothPx = 0.62;
+    let smoothPy = 0.42;
+
+    const handlePointerMove = (e: PointerEvent) => {
+      if (!interactive || reducedMotion) return;
+      targetPx = clamp01(e.clientX / Math.max(1, window.innerWidth));
+      targetPy = clamp01(e.clientY / Math.max(1, window.innerHeight));
+    };
+
+    if (interactive && !reducedMotion) {
+      window.addEventListener('pointermove', handlePointerMove, { passive: true });
+    }
+
     const s1 = hashSeed(seed) * Math.PI * 2;
     const s2 = hashSeed(seed + 41) * Math.PI * 2;
     const s3 = hashSeed(seed + 89) * 0.45 + 0.28;
@@ -98,6 +122,29 @@ export const DitherSurface: React.FC<DitherSurfaceProps> = ({
 
     const getPalette = (isDark: boolean): [number, number, number][] => {
       const accent = readAccentRgb(isDark);
+
+      if (preset === 'dramatic-portal') {
+        // High-contrast 5-stop cinematic Inkpress print palette (Obsidian -> Charcoal -> Ember -> Accent -> Warm Paper)
+        return isDark
+          ? [
+              [10, 9, 9],
+              [22, 20, 19],
+              [44, 38, 35],
+              [
+                Math.round(lerp(56, accent[0], 0.58)),
+                Math.round(lerp(42, accent[1], 0.58)),
+                Math.round(lerp(36, accent[2], 0.58)),
+              ],
+              accent,
+            ]
+          : [
+              [248, 244, 236],
+              [228, 220, 207],
+              [142, 132, 120],
+              [34, 31, 29],
+              accent,
+            ];
+      }
 
       if (preset === 'monochrome-paper') {
         return isDark
@@ -181,8 +228,18 @@ export const DitherSurface: React.FC<DitherSurfaceProps> = ({
       const gain = clamp01(intensity);
       const data = imgData.data;
 
-      const cx = 0.72 + Math.sin(t * 0.55 + s1) * 0.14;
-      const cy = s3 + Math.cos(t * 0.48 + s2) * 0.15;
+      if (interactive) {
+        smoothPx = lerp(smoothPx, targetPx, 0.06);
+        smoothPy = lerp(smoothPy, targetPy, 0.06);
+      }
+
+      const parallaxX = interactive ? (smoothPx - 0.5) * 0.24 : 0;
+      const parallaxY = interactive ? (smoothPy - 0.5) * 0.22 : 0;
+
+      const cx = (preset === 'dramatic-portal' ? 0.64 : 0.72) + Math.sin(t * 0.55 + s1) * 0.16 + parallaxX;
+      const cy = s3 + Math.cos(t * 0.48 + s2) * 0.16 + parallaxY;
+      const cx2 = 0.24 + Math.cos(t * 0.42 + s2) * 0.14 - parallaxX * 0.6;
+      const cy2 = 0.74 + Math.sin(t * 0.37 + s1) * 0.14 - parallaxY * 0.6;
 
       for (let y = 0; y < height; y++) {
         const ny = y / height;
@@ -200,7 +257,21 @@ export const DitherSurface: React.FC<DitherSurfaceProps> = ({
           const radial = clamp01(1 - Math.sqrt(dx * dx * 1.05 + dy * dy * 1.35));
 
           let rawField: number;
-          if (preset === 'monochrome-paper') {
+          if (preset === 'dramatic-portal') {
+            const dx2 = nx - cx2;
+            const dy2 = ny - cy2;
+            const radial2 = clamp01(1 - Math.sqrt(dx2 * dx2 * 1.2 + dy2 * dy2 * 1.2));
+            const contourWave =
+              Math.sin((nx * 5.8 - ny * 3.4) + t * 0.95 + Math.sin(ny * 4.1 + t * 0.6) * 0.85) * 0.5 + 0.5;
+            const sweeper = Math.sin((nx + ny) * 3.1 - t * 0.65 + s1) * 0.5 + 0.5;
+            rawField = clamp01(
+              radial * 0.38 +
+                radial2 * 0.24 +
+                contourWave * 0.22 +
+                ridge * 0.1 +
+                sweeper * 0.06
+            );
+          } else if (preset === 'monochrome-paper') {
             rawField = clamp01((1 - ny) * 0.3 + radial * 0.38 + ridge * 0.22 + drift * 0.1);
           } else if (preset === 'cover-print') {
             rawField = clamp01(nx * 0.22 + radial * 0.48 + ridge * 0.2 + drift * 0.1);
@@ -218,7 +289,8 @@ export const DitherSurface: React.FC<DitherSurfaceProps> = ({
           const color = palette[idx];
 
           const nextIdx = Math.min(maxLevel, idx + 1);
-          const mixAmt = preset === 'monochrome-paper' ? 0.08 : 0.05;
+          const mixAmt =
+            preset === 'dramatic-portal' ? 0.03 : preset === 'monochrome-paper' ? 0.08 : 0.05;
           const r = lerp(color[0], palette[nextIdx][0], mixAmt);
           const g = lerp(color[1], palette[nextIdx][1], mixAmt);
           const b = lerp(color[2], palette[nextIdx][2], mixAmt);
@@ -261,7 +333,7 @@ export const DitherSurface: React.FC<DitherSurfaceProps> = ({
 
     let lastTick = 0;
     const loop = (now: number) => {
-      if (isVisible && !document.hidden && now - lastTick >= 40) {
+      if (isVisible && !document.hidden && now - lastTick >= 38) {
         lastTick = now;
         drawFrame(now);
       }
@@ -274,11 +346,14 @@ export const DitherSurface: React.FC<DitherSurfaceProps> = ({
 
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
+      if (interactive && !reducedMotion) {
+        window.removeEventListener('pointermove', handlePointerMove);
+      }
       ro.disconnect();
       mo.disconnect();
       io.disconnect();
     };
-  }, [preset, seed, animated, pixelScale, speed, intensity]);
+  }, [preset, seed, animated, pixelScale, speed, intensity, interactive]);
 
   return (
     <canvas

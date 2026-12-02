@@ -11,17 +11,18 @@ Read this file first before modifying code, opening Pull Requests, or executing 
 
 | Layer | Responsibility | Key Entry Points |
 | :--- | :--- | :--- |
-| **Layer 1 (Frontend UI)** | 10 synchronized project views, Inkpress Editorial UI, Gantt interactive crosshair, File Menu, Import Wizard & MPP Diagnostics | `src/App.tsx`, `src/components/views/*`, `src/components/ImportWizardModal.tsx`, `src/index.css` |
-| **Layer 2 (Scheduling Engine)** | Deterministic calendar-aware CPM pass, 8 constraints, WBS tree ordering, dependency cycle detection | `src/lib/scheduler.ts`, `src/types/project.ts` |
+| **Layer 1 (Frontend UI)** | 10 synchronized project views, Inkpress Editorial UI, Work Items drag/notes/columns/tooltips, Real-Date Aurora Red alerts & ticker, Stipple-Bleed Liquid Ink Cover Studio, Contextual Right-Click Menus, Local Vault + Go-Live Clear Data, Self-Hosted `.woff2` Fonts | `src/App.tsx`, `src/context/WorkspaceContext.tsx`, `src/components/views/*`, `src/components/SettingsPage.tsx`, `src/components/ui/CoverIdentityStudio.tsx`, `src/components/ui/ProductivityContextMenu.tsx`, `src/index.css`, `public/fonts/*` |
+| **Layer 2 (Scheduling Engine)** | Deterministic calendar-aware CPM pass, 8 constraints, WBS tree ordering & drag-nesting, row `#` predecessor parser, dependency cycle detection | `src/lib/scheduler.ts`, `src/types/project.ts` |
 | **Layer 3 (Express Server & Docs)** | Native OLE2 CFBF `.mpp` parser, MPP Diagnostics fact-checker, MS Project `.pdf` extractor, MSPDI `.xml` round-trip, Gemini NL proxy | `server.ts`, `server/documentEngine.ts`, `server/assistantService.ts` |
-| **Design & Security Specs** | Inkpress Print & Dither tokens, zero-pill rules, security boundaries, Firestore rules | `DESIGN.md`, `security_spec.md`, `firestore.rules` |
+| **Design & Security Specs** | Inkpress Print & Dither tokens, zero-pill rules, security boundaries, optional Firestore rules | `DESIGN.md`, `security_spec.md`, `firestore.rules` |
 
 ### Hard Invariants (NEVER Violate)
 1. **Never fake `.mpp` support**: Never export `.xml` or `.json` with a `.mpp` extension. Binary `.mpp` writing requires `MPP_SIDECAR_URL` and must return HTTP `501` if unconfigured.
 2. **Preserve server-side secret isolation**: `GEMINI_API_KEY` and `MPP_SIDECAR_URL` belong exclusively in server `process.env` (`.env` / Dokploy env). Never expose secrets in `VITE_*` variables, client bundles, or Git commits.
-3. **Preserve Inkpress design system**: Any UI change must maintain both Light (`:root`) and Dark (`.dark`) CSS custom properties defined in `src/index.css` and `DESIGN.md`.
-4. **Never force-push or push directly to `main`**: Always work on a short-lived branch (`feat/*`, `fix/*`, `docs/*`, `chore/*`) and merge via Pull Request (**Squash & Merge**) unless the operator explicitly authorizes an emergency hotfix.
-5. **Never skip verification gates**: Every code change must pass `npm run lint` (TypeScript + Oxlint) and `npm run build` before opening a PR or deploying.
+3. **Preserve Inkpress design system & self-hosted fonts**: Maintain both Light (`:root`) and Dark (`.dark`) CSS custom properties in `src/index.css` and `DESIGN.md`. Keep all 7 core font families self-hosted under `public/fonts/*.woff2` with local `@font-face` rules in `src/index.css` — never re-introduce external Google Fonts `<link>` tags in `index.html`.
+4. **Preserve Go-Live Clear Data semantics**: Respect `totale_traxs_cleared_empty_v1` in `WorkspaceContext.tsx` so workspaces cleared for production never auto-reseed demo placeholder data on reload.
+5. **Never force-push or push directly to `main`**: Always work on a short-lived branch (`feat/*`, `fix/*`, `docs/*`, `chore/*`) and merge via Pull Request (**Squash & Merge**) unless the operator explicitly authorizes an emergency hotfix.
+6. **Never skip verification gates**: Every code change must pass `npm run lint` (TypeScript + Oxlint) and `npm run build` (including verifying `dist/fonts/*.woff2`) before opening a PR or deploying.
 
 ---
 
@@ -37,14 +38,16 @@ if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund;
 npm run check:types
 npm run check:lint
 
-# 3. Production SPA build verification
+# 3. Production SPA build & self-hosted font asset verification
 npm run build
+ls -1 dist/fonts/*.woff2 | wc -l   # Expect 44 bundled .woff2 files
 
 # 4. Production server smoke check (ephemeral port 3100 to avoid colliding with live port 3000)
 NODE_ENV=production PORT=3100 node server.ts &
 SMOKE_PID=$!
 sleep 2
 curl -fsS http://127.0.0.1:3100/api/health
+curl -fsSI http://127.0.0.1:3100/fonts/dm-sans-normal-400-latin.woff2 | head -n 3
 kill $SMOKE_PID
 ```
 

@@ -17,7 +17,7 @@ import {
   TimeEntry,
   UserPreferences,
 } from '../types/project';
-import { sanitizeId } from './firebase';
+import { sanitizeId } from './sanitize';
 import { resolveGanttColors } from './ganttThemes';
 import {
   addDays,

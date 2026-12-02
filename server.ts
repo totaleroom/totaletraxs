@@ -33,8 +33,12 @@ async function startServer() {
   // === Layer 3 Document-Processing API Routes ===
 
   app.get('/api/health', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
     res.json({
       ok: true,
+      serverTimeIso: new Date().toISOString(),
       engine: getDocumentEngineStatus(),
       assistantAvailable: Boolean(
         process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY'

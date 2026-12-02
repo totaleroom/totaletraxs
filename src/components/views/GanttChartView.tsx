@@ -5,13 +5,20 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Copy,
   Diamond,
   Download,
+  ExternalLink,
   Link2,
   Maximize2,
+  MessageSquare,
   Palette,
+  Pause,
+  Play,
   Plus,
   RotateCcw,
+  SlidersHorizontal,
+  Trash2,
   X,
 } from 'lucide-react';
 import {
@@ -24,12 +31,18 @@ import {
   addDays,
   addWorkingDays,
   buildOrderedTaskTree,
+  buildTaskRowNumberMap,
   diffDays,
   formatShortDate,
   getProjectCalendar,
   parseIsoDate,
   todayIsoDate,
 } from '../../lib/scheduler';
+import { getTaskRowHighlightClass } from '../../lib/taskHighlights';
+import {
+  getTaskMessageIndicatorInfo,
+  getTaskRealDateAlertKind,
+} from '../../lib/realDateRadar';
 import { exportProjectToGanttSvg } from '../../lib/importers';
 import {
   GANTT_COLOR_THEMES,
@@ -41,6 +54,12 @@ import { translate } from '../../lib/i18n';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { Tooltip } from '../ui/Tooltip';
 import { StippleEmptyState } from '../ui/KineticPrimitives';
+import { MobileGenieSheet } from '../ui/MobileGenieSheet';
+import {
+  ContextMenuItem,
+  ProductivityContextMenu,
+  shouldIgnoreContextMenu,
+} from '../ui/ProductivityContextMenu';
 
 type ZoomScale = 'day' | 'week' | 'month' | 'quarter' | 'year';
 
@@ -109,10 +128,15 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
 }) => {
   const {
     preferences,
+    activeTimers,
     updatePreferences,
     createTask,
     updateTask,
+    deleteTask,
+    duplicateTask,
     addDependency,
+    startTimer,
+    pauseTimer,
     pushToast,
   } = useWorkspace();
 
@@ -139,11 +163,17 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
   const [showColorStudio, setShowColorStudio] = useState(false);
   const [colorStudioTab, setColorStudioTab] = useState<'templates' | 'picker'>('templates');
 
+  // Right-click productivity context menu state
+  const [contextMenu, setContextMenu] = useState<{ taskId: string; x: number; y: number } | null>(
+    null
+  );
+
   // Direct Task Creation inside Gantt
   const calendar = getProjectCalendar(project);
   const [newTaskName, setNewTaskName] = useState('');
   const [newTaskStart, setNewTaskStart] = useState(project.startDate || todayIsoDate());
   const [newTaskDur, setNewTaskDur] = useState(5);
+  const [showMobileQuickAdd, setShowMobileQuickAdd] = useState(false);
   const quickAddInputRef = useRef<HTMLInputElement>(null);
 
   const leftListRef = useRef<HTMLDivElement>(null);
@@ -185,6 +215,17 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
     () => buildOrderedTaskTree(tasks, collapsedIds),
     [tasks, collapsedIds]
   );
+
+  const rowNumberById = useMemo(() => buildTaskRowNumberMap(tasks), [tasks]);
+  const taskById = useMemo(() => new Map(tasks.map((tk) => [tk.id, tk])), [tasks]);
+
+  const handleTaskContextMenu = useCallback((e: React.MouseEvent, task: Task) => {
+    if (shouldIgnoreContextMenu(e)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setPinnedDate(null);
+    setContextMenu({ taskId: task.id, x: e.clientX, y: e.clientY });
+  }, []);
 
   const hasRows = orderedRows.length > 0;
 
@@ -603,6 +644,10 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
   const handleQuickAddFromDate = (isoDate: string) => {
     setNewTaskStart(isoDate);
     setPinnedDate(null);
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      setShowMobileQuickAdd(true);
+      return;
+    }
     quickAddInputRef.current?.focus();
     quickAddInputRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     pushToast(
@@ -680,6 +725,7 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
 
     setNewTaskName('');
     setNewTaskStart(addWorkingDays(end, 1, calendar));
+    setShowMobileQuickAdd(false);
     pushToast('Task created in Gantt', `"${name}" scheduled ${start} → ${end}.`, 'accent');
   };
 
@@ -849,39 +895,183 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
   }, [orderedRows, analysisMap, dragState, timelineStart, pxPerDay, ROW_HEIGHT]);
 
   const draggedTask = dragState ? tasks.find((tk) => tk.id === dragState.taskId) : null;
+  const contextTask = contextMenu ? taskById.get(contextMenu.taskId) ?? null : null;
+
+  const ganttContextItems = useMemo<ContextMenuItem[]>(() => {
+    if (!contextTask) return [];
+    const runningTimer = activeTimers.find((entry) => entry.taskId === contextTask.id);
+    const isManual = contextTask.schedulingMode === 'manual';
+    const isDone = contextTask.status === 'completed';
+
+    return [
+      {
+        id: 'open',
+        label: lang === 'id' ? 'Buka Detail Item' : 'Open Details',
+        icon: <ExternalLink className="w-3.5 h-3.5" />,
+        onSelect: () => onSelectTask(contextTask),
+      },
+      {
+        id: 'timer',
+        label: runningTimer
+          ? lang === 'id'
+            ? 'Jeda Timer'
+            : 'Pause Timer'
+          : lang === 'id'
+          ? 'Mulai Timer'
+          : 'Start Timer',
+        icon: runningTimer ? (
+          <Pause className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+        ) : (
+          <Play className="w-3.5 h-3.5" />
+        ),
+        active: Boolean(runningTimer),
+        onSelect: () => {
+          if (runningTimer) void pauseTimer(runningTimer.id);
+          else void startTimer(project.id, contextTask.id);
+        },
+      },
+      {
+        id: 'milestone',
+        label: contextTask.isMilestone
+          ? lang === 'id'
+            ? 'Ubah ke Bar Aktivitas'
+            : 'Convert to Activity Bar'
+          : lang === 'id'
+          ? 'Tandai sebagai Milestone'
+          : 'Mark as Milestone',
+        icon: <Diamond className="w-3.5 h-3.5" />,
+        dividerBefore: true,
+        active: contextTask.isMilestone,
+        onSelect: () => {
+          const nextIsMs = !contextTask.isMilestone;
+          const nextDur = nextIsMs ? 0 : Math.max(1, contextTask.durationDays || 3);
+          const nextEnd = nextIsMs
+            ? contextTask.startDate
+            : addWorkingDays(contextTask.startDate, Math.max(0, nextDur - 1), calendar);
+          void updateTask(
+            project.id,
+            contextTask.id,
+            { isMilestone: nextIsMs, durationDays: nextDur, endDate: nextEnd },
+            { cascadeDependencies: true }
+          );
+        },
+      },
+      {
+        id: 'mode',
+        label: isManual
+          ? lang === 'id'
+            ? 'Aktifkan Jadwal Auto'
+            : 'Switch to Auto Scheduled'
+          : lang === 'id'
+          ? 'Kunci Jadwal Manual'
+          : 'Switch to Manual Scheduled',
+        icon: <SlidersHorizontal className="w-3.5 h-3.5" />,
+        hint: isManual ? 'MAN' : 'AUTO',
+        onSelect: () =>
+          void updateTask(
+            project.id,
+            contextTask.id,
+            { schedulingMode: isManual ? 'auto' : 'manual' },
+            { cascadeDependencies: false }
+          ),
+      },
+      {
+        id: 'toggle-complete',
+        label: isDone
+          ? lang === 'id'
+            ? 'Tandai Sedang Berjalan'
+            : 'Mark In Progress'
+          : lang === 'id'
+          ? 'Tandai Selesai (100%)'
+          : 'Mark Completed (100%)',
+        icon: <Check className="w-3.5 h-3.5" />,
+        onSelect: () =>
+          void updateTask(
+            project.id,
+            contextTask.id,
+            isDone
+              ? { status: 'in_progress', progress: Math.min(contextTask.progress, 50) }
+              : { status: 'completed', progress: 100 },
+            { cascadeDependencies: false }
+          ),
+      },
+      {
+        id: 'duplicate',
+        label: lang === 'id' ? 'Duplikat Aktivitas' : 'Duplicate Activity',
+        icon: <Copy className="w-3.5 h-3.5" />,
+        dividerBefore: true,
+        onSelect: () => void duplicateTask(project.id, contextTask.id),
+      },
+      {
+        id: 'delete',
+        label: lang === 'id' ? 'Hapus Aktivitas' : 'Delete Activity',
+        icon: <Trash2 className="w-3.5 h-3.5" />,
+        danger: true,
+        dividerBefore: true,
+        onSelect: () => void deleteTask(project.id, contextTask.id),
+      },
+    ];
+  }, [
+    contextTask,
+    activeTimers,
+    lang,
+    onSelectTask,
+    pauseTimer,
+    startTimer,
+    project.id,
+    calendar,
+    updateTask,
+    duplicateTask,
+    deleteTask,
+  ]);
 
   return (
-    <div className="tactile-card overflow-visible flex-1 min-h-[540px] md:min-h-0 flex flex-col">
-      {/* Gantt Toolbar */}
-      <div className="shrink-0 px-4 py-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] rounded-t-[8px] flex flex-wrap items-center justify-between gap-3 relative z-30">
-        <div className="flex flex-wrap items-center gap-2">
+    <div className="tactile-card overflow-visible flex-1 min-h-0 flex flex-col">
+      {/* Gantt Toolbar (1-Row Scrollable Compact Strip on Mobile; Full Bar on Desktop) */}
+      <div className="shrink-0 px-2 md:px-4 py-1.5 md:py-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] rounded-t-[8px] flex items-center justify-between gap-2 md:gap-3 relative z-30">
+        <div className="flex items-center gap-1.5 md:gap-2 flex-nowrap md:flex-wrap overflow-x-auto md:overflow-visible no-scrollbar min-w-0 flex-1 md:flex-initial">
           {/* Mobile Pane Switcher */}
-          <div className="flex md:hidden items-center rounded-[8px] bg-[var(--ink-3)] border border-[var(--ink-4)] p-[3px]">
+          <div className="flex md:hidden items-center rounded-[7px] bg-[var(--ink-3)] border border-[var(--ink-4)] p-[2px] shrink-0">
             <button
               type="button"
               onClick={() => setMobilePane('list')}
-              className={`px-2.5 py-1 rounded-[6px] text-xs font-medium whitespace-nowrap transition-all ${
+              className={`px-2 py-1 rounded-[5px] text-[11px] font-medium whitespace-nowrap transition-all ${
                 mobilePane === 'list'
                   ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-segmented-pill)] font-semibold'
                   : 'text-[var(--text-secondary)]'
               }`}
             >
-              Activities
+              List
             </button>
             <button
               type="button"
               onClick={() => setMobilePane('timeline')}
-              className={`px-2.5 py-1 rounded-[6px] text-xs font-medium whitespace-nowrap transition-all ${
+              className={`px-2 py-1 rounded-[5px] text-[11px] font-medium whitespace-nowrap transition-all ${
                 mobilePane === 'timeline'
                   ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-segmented-pill)] font-semibold'
                   : 'text-[var(--text-secondary)]'
               }`}
             >
-              Timeline
+              Chart
             </button>
           </div>
 
-          <div className="flex items-center rounded-[8px] bg-[var(--ink-3)] border border-[var(--ink-4)] p-[3px]">
+          {/* Mobile Compact Zoom Dropdown (replaces 5-button row on < md) */}
+          <select
+            value={zoom}
+            aria-label="Timeline zoom scale"
+            onChange={(e) => setZoom(e.target.value as ZoomScale)}
+            className="md:hidden tactile-well h-[30px] px-2 text-[11px] font-medium capitalize shrink-0"
+          >
+            <option value="day">Day</option>
+            <option value="week">Week</option>
+            <option value="month">Month</option>
+            <option value="quarter">Quarter</option>
+            <option value="year">Year</option>
+          </select>
+
+          {/* Desktop 5-Scale Segmented Bar */}
+          <div className="hidden md:flex items-center rounded-[8px] bg-[var(--ink-3)] border border-[var(--ink-4)] p-[3px] shrink-0">
             {(['day', 'week', 'month', 'quarter', 'year'] as ZoomScale[]).map((scale) => (
               <button
                 key={scale}
@@ -902,7 +1092,7 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
             <button
               type="button"
               onClick={handleFitToScreen}
-              className="tactile-btn-secondary inline-flex items-center gap-1 px-2.5 py-1.5 text-xs whitespace-nowrap"
+              className="tactile-btn-secondary inline-flex items-center gap-1 h-[30px] px-2 md:px-2.5 text-[11px] md:text-xs whitespace-nowrap shrink-0"
             >
               <Maximize2 className="w-3 h-3" />
               <span>{t('gantt.fit')}</span>
@@ -913,26 +1103,26 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
             <button
               type="button"
               onClick={scrollToToday}
-              className="px-2.5 py-1.5 text-xs font-medium border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] whitespace-nowrap"
+              className="h-[30px] px-2 md:px-2.5 text-[11px] md:text-xs font-medium border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] rounded-[6px] whitespace-nowrap shrink-0"
             >
               {t('gantt.today')}
             </button>
           </Tooltip>
 
           {/* Gantt Color Studio Button (12 Creative Templates + Color Picker) */}
-          <div className="relative">
+          <div className="relative shrink-0">
             <Tooltip content={t('gantt.colorsTooltip')} side="bottom">
               <button
                 type="button"
                 onClick={() => setShowColorStudio((v) => !v)}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium border transition-colors whitespace-nowrap ${
+                className={`inline-flex items-center gap-1 h-[30px] px-2 md:px-2.5 text-[11px] md:text-xs font-medium border rounded-[6px] transition-colors whitespace-nowrap ${
                   showColorStudio
                     ? 'border-[var(--accent-primary)] bg-[var(--accent-tint)] text-[var(--accent-primary)]'
                     : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
                 }`}
               >
                 <Palette className="w-3.5 h-3.5" />
-                <span>{t('gantt.colors')}</span>
+                <span className="hidden sm:inline">{t('gantt.colors')}</span>
                 <span className="inline-flex items-center gap-0.5 ml-0.5">
                   <span
                     className="w-2.5 h-2.5 inline-block border border-black/15"
@@ -947,7 +1137,7 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
             </Tooltip>
 
             {showColorStudio && (
-              <div className="absolute left-0 mt-1.5 w-[350px] sm:w-[440px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-lg z-40">
+              <div className="fixed inset-x-3 top-28 md:absolute md:inset-x-auto md:top-auto md:left-0 mt-1.5 md:w-[440px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-lg z-50 rounded-[8px] overflow-hidden">
                 <div className="px-4 py-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] flex items-center justify-between">
                   <div>
                     <p className="text-xs font-semibold text-[var(--text-primary)]">Gantt Color Studio</p>
@@ -1090,11 +1280,18 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
           <Tooltip content="Add a new task directly inside Gantt" side="bottom">
             <button
               type="button"
-              onClick={() => quickAddInputRef.current?.focus()}
-              className="tactile-btn-primary inline-flex items-center gap-1 px-2.5 py-1.5 text-xs whitespace-nowrap"
+              onClick={() => {
+                if (typeof window !== 'undefined' && window.innerWidth < 768) {
+                  setShowMobileQuickAdd(true);
+                } else {
+                  quickAddInputRef.current?.focus();
+                }
+              }}
+              aria-label={t('gantt.addTask')}
+              className="tactile-btn-primary inline-flex items-center gap-1 h-[30px] px-2.5 text-[11px] md:text-xs whitespace-nowrap shrink-0"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>{t('gantt.addTask')}</span>
+              <span className="hidden sm:inline">{t('gantt.addTask')}</span>
             </button>
           </Tooltip>
 
@@ -1105,7 +1302,7 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
                 exportProjectToGanttSvg(project, tasks, ganttColors);
                 pushToast('Exported SVG', 'Vector Gantt chart (.svg) downloaded.');
               }}
-              className="tactile-btn-secondary inline-flex items-center gap-1 px-2.5 py-1.5 text-xs whitespace-nowrap"
+              className="hidden md:inline-flex tactile-btn-secondary items-center gap-1 h-[30px] px-2.5 text-xs whitespace-nowrap shrink-0"
             >
               <Download className="w-3 h-3" />
               <span>SVG</span>
@@ -1195,12 +1392,20 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
           }
           onPrimaryAction={() => {
             setNewTaskDur(3);
-            quickAddInputRef.current?.focus();
+            if (typeof window !== 'undefined' && window.innerWidth < 768) {
+              setShowMobileQuickAdd(true);
+            } else {
+              quickAddInputRef.current?.focus();
+            }
           }}
           secondaryActionLabel={lang === 'id' ? '◆ Tandai Milestone' : '◆ Pin Milestone'}
           onSecondaryAction={() => {
             setNewTaskDur(0);
-            quickAddInputRef.current?.focus();
+            if (typeof window !== 'undefined' && window.innerWidth < 768) {
+              setShowMobileQuickAdd(true);
+            } else {
+              quickAddInputRef.current?.focus();
+            }
           }}
           className="flex-1 bg-[var(--bg-surface)]"
         />
@@ -1218,7 +1423,7 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
                 mobilePane === 'list' ? 'w-full md:w-[310px]' : 'hidden md:flex md:w-[310px]'
               }`}
             >
-              <span>WBS · Activity</span>
+              <span># · WBS · Activity</span>
               <span className="font-mono">{trackingMode ? 'Var' : 'Dur'}</span>
             </div>
 
@@ -1423,24 +1628,31 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
                   const isLinkTarget = linkDrag?.hoverTargetId === task.id;
                   const isActiveOnInspectedDate =
                     Boolean(inspectedInfo?.activeRowIds.has(task.id));
+                  const rowNum = rowNumberById.get(task.id) ?? 0;
+                  const highlightBg = getTaskRowHighlightClass(task.highlightColor);
+                  const realDateKind = getTaskRealDateAlertKind(task, analysis);
+                  const msgInfo = getTaskMessageIndicatorInfo(task);
                   return (
                     <div
                       key={task.id}
+                      onContextMenu={(e) => handleTaskContextMenu(e, task)}
                       style={{
                         height: ROW_HEIGHT,
                         boxShadow: isActiveOnInspectedDate
                           ? 'inset 2px 0 0 var(--accent-primary)'
                           : undefined,
                       }}
-                      className={`px-3 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2 hover:bg-[var(--bg-surface-hover)] transition-colors ${
+                      className={`px-3 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2 transition-colors ${
                         isLinkTarget
                           ? 'bg-[var(--accent-tint)]'
                           : isActiveOnInspectedDate
                           ? 'bg-[var(--accent-tint)]/60'
+                          : highlightBg
+                          ? highlightBg
                           : isSummary
-                          ? 'bg-[var(--bg-surface-subtle)]'
-                          : ''
-                      }`}
+                          ? 'bg-[var(--bg-surface-subtle)] hover:bg-[var(--bg-surface-hover)]'
+                          : 'hover:bg-[var(--bg-surface-hover)]'
+                      } ${realDateKind !== 'none' ? 'aurora-red-row' : ''}`}
                     >
                       <div
                         className="flex items-center gap-1.5 min-w-0 flex-1"
@@ -1461,6 +1673,9 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
                         ) : (
                           <span className="w-4 shrink-0" />
                         )}
+                        <span className="font-mono text-[10px] text-[var(--text-tertiary)] tabular-nums shrink-0 w-5 text-right">
+                          {rowNum}
+                        </span>
                         <span className="font-mono text-[11px] text-[var(--text-tertiary)] shrink-0">
                           {task.wbsCode}
                         </span>
@@ -1476,6 +1691,9 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
                         >
                           {task.name}
                         </button>
+                        {msgInfo.hasAny && (
+                          <MessageSquare className="w-3 h-3 text-[var(--accent-primary)] shrink-0" />
+                        )}
                       </div>
                       {trackingMode ? (
                         <span
@@ -1561,10 +1779,11 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
                   />
                 )}
 
-                {/* Horizontal row hairlines + Active-Date Row Highlighting */}
+                {/* Horizontal row hairlines + Synced Row Highlight + Active-Date Highlighting */}
                 {orderedRows.map(({ task }, idx) => {
                   const isActiveOnInspectedDate =
                     Boolean(inspectedInfo?.activeRowIds.has(task.id));
+                  const highlightBg = getTaskRowHighlightClass(task.highlightColor);
                   return (
                     <div
                       key={`line_${task.id}`}
@@ -1574,6 +1793,8 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
                           ? 'bg-[var(--accent-tint)]'
                           : isActiveOnInspectedDate
                           ? 'bg-[var(--accent-tint)]/35'
+                          : highlightBg
+                          ? highlightBg
                           : ''
                       }`}
                     />
@@ -1721,6 +1942,7 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
                   return (
                     <div
                       key={task.id}
+                      onContextMenu={(e) => handleTaskContextMenu(e, task)}
                       style={{ top: topY, height: ROW_HEIGHT }}
                       className="absolute left-0 right-0 z-10 group"
                     >
@@ -1893,10 +2115,10 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
         </div>
       )}
 
-      {/* Direct Inline Task Creation Footer pinned at bottom of Gantt */}
+      {/* Direct Inline Task Creation Footer pinned at bottom on Desktop (md+); Mobile uses + button -> Bottom Sheet */}
       <form
         onSubmit={handleQuickCreateInGantt}
-        className="shrink-0 mt-auto px-4 lg:pr-20 py-3 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] rounded-b-[8px] flex flex-wrap items-center gap-2 text-xs"
+        className="hidden md:flex shrink-0 mt-auto px-4 lg:pr-20 py-3 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] rounded-b-[8px] flex-wrap items-center gap-2 text-xs"
       >
         <input
           ref={quickAddInputRef}
@@ -1935,6 +2157,98 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
           <span>{t('gantt.addTask')}</span>
         </button>
       </form>
+
+      {/* Mobile Quick-Add Bottom Sheet (replaces bulky bottom footer; no autoFocus keyboard popup) */}
+      <MobileGenieSheet
+        open={showMobileQuickAdd}
+        onClose={() => setShowMobileQuickAdd(false)}
+        title={t('gantt.addTask')}
+        subtitle={
+          lang === 'id'
+            ? 'Isi durasi 0 hari untuk menambahkan milestone'
+            : 'Enter 0 duration days to pin a milestone'
+        }
+      >
+        <form onSubmit={handleQuickCreateInGantt} className="space-y-3 text-xs pb-2">
+          <div>
+            <label className="block font-medium text-[var(--text-secondary)] mb-1">
+              {lang === 'id' ? 'Nama Aktivitas' : 'Activity Title'}
+            </label>
+            <input
+              type="text"
+              required
+              value={newTaskName}
+              onChange={(e) => setNewTaskName(e.target.value)}
+              placeholder={t('gantt.addTaskPlaceholder')}
+              className="tactile-well w-full min-h-[40px] px-3 text-xs"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            <div>
+              <label className="block font-medium text-[var(--text-secondary)] mb-1">
+                {lang === 'id' ? 'Tanggal Mulai' : 'Start Date'}
+              </label>
+              <input
+                type="date"
+                value={newTaskStart}
+                onChange={(e) => setNewTaskStart(e.target.value)}
+                className="tactile-well w-full min-h-[40px] px-2.5 font-mono text-xs"
+              />
+            </div>
+            <div>
+              <label className="block font-medium text-[var(--text-secondary)] mb-1">
+                {lang === 'id' ? 'Durasi (hari kerja)' : 'Duration (days)'}
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={365}
+                value={newTaskDur}
+                onChange={(e) => setNewTaskDur(Number(e.target.value))}
+                className="tactile-well w-full min-h-[40px] px-2.5 font-mono text-xs"
+              />
+            </div>
+          </div>
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => setShowMobileQuickAdd(false)}
+              className="tactile-btn-secondary min-h-[40px] px-4 text-xs"
+            >
+              {t('common.cancel')}
+            </button>
+            <button
+              type="submit"
+              className="tactile-btn-primary min-h-[40px] px-4 inline-flex items-center gap-1.5 text-xs"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>{t('gantt.addTask')}</span>
+            </button>
+          </div>
+        </form>
+      </MobileGenieSheet>
+
+      {/* Right-Click Productivity Context Menu */}
+      {contextMenu && contextTask && (
+        <ProductivityContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          title={contextTask.name}
+          subtitle={`#${rowNumberById.get(contextTask.id) ?? '?'} · WBS ${contextTask.wbsCode}`}
+          highlightColor={contextTask.highlightColor}
+          highlightLabel={lang === 'id' ? 'Warna Highlight Baris' : 'Row Highlight'}
+          onSelectHighlight={(color) =>
+            void updateTask(
+              project.id,
+              contextTask.id,
+              { highlightColor: color },
+              { cascadeDependencies: false }
+            )
+          }
+          items={ganttContextItems}
+          onClose={() => setContextMenu(null)}
+        />
+      )}
     </div>
   );
 };

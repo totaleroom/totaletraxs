@@ -1,18 +1,20 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowDown,
   ArrowUp,
   Bell,
   CalendarClock,
   Check,
-  Cloud,
   Download,
+  FolderCog,
+  FolderSync,
   Globe,
   Hand,
+  HardDrive,
   Keyboard,
   LayoutGrid,
-  LogIn,
-  LogOut,
+  Lock,
   Maximize2,
   Monitor,
   Moon,
@@ -20,11 +22,13 @@ import {
   PanelRight,
   Plus,
   RotateCcw,
+  Save,
   ShieldCheck,
   SlidersHorizontal,
   Smartphone,
   Square,
   Sun,
+  Trash2,
   Upload,
   Users,
   X,
@@ -55,6 +59,7 @@ import { TACTILE_WELL_COMPACT, TACTILE_WELL_INPUT, TactileSegmented } from './ui
 import { BUILTIN_RESOURCE_COLUMNS } from './views/ResourceSheetView';
 import { VisualStudioPanel } from './ui/VisualStudioPanel';
 import { LiquidDitherNavHighlight } from './ui/LiquidDitherNavHighlight';
+import { formatByteSize } from '../lib/localVault';
 
 type SettingsSectionId =
   | 'general'
@@ -105,21 +110,30 @@ const TAB_LABEL_KEYS: Record<string, string> = {
 
 interface SettingsPageProps {
   onOpenImport: () => void;
+  onLockToPortal?: () => void;
 }
 
-export const SettingsPage: React.FC<SettingsPageProps> = ({ onOpenImport }) => {
+export const SettingsPage: React.FC<SettingsPageProps> = ({ onOpenImport, onLockToPortal }) => {
   const {
     user,
-    isCloudSynced,
+    vaultMeta,
+    vaultSyncState,
+    vaultEnv,
+    vaultStorageBytes,
+    lastDiskSyncIso,
     projects,
     tasks,
     timeEntries,
     activityLogs,
     preferences,
-    signInWithGoogle,
-    signOutUser,
+    updateLocalProfile,
+    connectNativeVaultFolder,
+    connectBrowserVault,
+    syncVaultFolderNow,
+    createDiskBackupSnapshot,
     updatePreferences,
     resetDemoWorkspace,
+    clearAllWorkspaceData,
     pushToast,
   } = useWorkspace();
 
@@ -130,6 +144,16 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onOpenImport }) => {
   const [newDefType, setNewDefType] = useState('');
   const [newDefColLabel, setNewDefColLabel] = useState('');
   const [newDefColType, setNewDefColType] = useState<'text' | 'number' | 'currency'>('text');
+  const [profileName, setProfileName] = useState(
+    user?.displayName || preferences.displayName || 'Workspace Owner'
+  );
+  const [workspaceLabel, setWorkspaceLabel] = useState(
+    user?.workspaceLabel || 'Primary Studio'
+  );
+  const [profileEmail, setProfileEmail] = useState(user?.email || '');
+  const [vaultBusy, setVaultBusy] = useState(false);
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
+  const [clearingData, setClearingData] = useState(false);
 
   const ganttColors = useMemo(
     () => resolveGanttColors(preferences.ganttThemeId, preferences.ganttCustomColors),
@@ -1113,74 +1137,227 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onOpenImport }) => {
                   <PWAInstallButton />
                 </div>
                 <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
-                  Offline-cached Firestore persistence, installable home-screen standalone mode on Android &amp; iOS Safari, responsive mobile touch navigation, persistent in-app timer dock, and Web Notifications.
+                  Install Totale Traxs as a standalone desktop or mobile application. Runs at local device speed using your browser &amp; Local Vault folder while verifying live connection to the core server.
                 </p>
               </div>
             </section>
           )}
 
-          {/* 8. CLOUD SYNC & PORTABLE BACKUPS */}
+          {/* 8. LOCAL DEVICE VAULT & OPERATOR PROFILE */}
           {activeSection === 'sync' && (
             <div className="space-y-6">
+              {/* Local Device Vault Folder Card */}
               <section className="tactile-card p-6 space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-[var(--border-subtle)]">
                   <div className="flex items-start gap-3">
-                    <Cloud className="w-5 h-5 text-[var(--accent-primary)] mt-0.5 shrink-0" />
+                    <HardDrive className="w-5 h-5 text-[var(--accent-primary)] mt-0.5 shrink-0" />
                     <div>
                       <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-                        {isCloudSynced
-                          ? 'Cloud Sync Active (Firebase Firestore)'
-                          : 'Local Browser Workspace'}
+                        {vaultMeta?.mode === 'filesystem'
+                          ? `Local Device Folder Vault · ${vaultMeta.folderName}`
+                          : `Managed Browser Vault · ${vaultMeta?.folderName || 'TotaleTraxs-Vault'}`}
                       </h2>
-                      <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-                        {user
-                          ? `Signed in as ${user.displayName || user.email} (${user.email}). All projects, Gantt color themes, custom tabs, and resource schemas sync in real time.`
-                          : 'Currently storing data locally in this browser. Sign in with Google to synchronize across desktop, tablet, and mobile devices.'}
+                      <p className="text-xs text-[var(--text-secondary)] mt-0.5 leading-relaxed">
+                        {vaultMeta?.mode === 'filesystem'
+                          ? 'Zero-vendor-lock-in storage active. Projects, WBS schedules, baselines, and workspace logs sync directly to your device folder plus high-speed IndexedDB.'
+                          : 'Zero-vendor-lock-in browser storage active (IndexedDB + OPFS). Switch to a native OS folder anytime on Chrome, Edge, Brave, or Desktop PWA.'}
                       </p>
                     </div>
                   </div>
 
-                  <div className="shrink-0">
-                    {user ? (
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={vaultBusy}
+                      onClick={async () => {
+                        setVaultBusy(true);
+                        await syncVaultFolderNow();
+                        setVaultBusy(false);
+                      }}
+                      className="tactile-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs whitespace-nowrap"
+                    >
+                      <FolderSync className="w-3.5 h-3.5" />
+                      <span>Sync Now</span>
+                    </button>
+                    {vaultEnv.supportsFileSystemAccess && (
                       <button
                         type="button"
-                        onClick={signOutUser}
-                        className="tactile-btn-secondary inline-flex items-center gap-2 px-4 py-2 text-xs whitespace-nowrap"
+                        disabled={vaultBusy}
+                        onClick={async () => {
+                          setVaultBusy(true);
+                          const res = await connectNativeVaultFolder();
+                          setVaultBusy(false);
+                          if (!res.ok && !res.cancelled && res.error) {
+                            pushToast('Folder selection notice', res.error, 'warning');
+                          }
+                        }}
+                        className="tactile-btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs whitespace-nowrap"
                       >
-                        <LogOut className="w-3.5 h-3.5" />
-                        <span>Sign Out</span>
+                        <FolderCog className="w-3.5 h-3.5" />
+                        <span>Switch OS Folder</span>
                       </button>
-                    ) : (
+                    )}
+                    {!vaultEnv.canUseNativeFolderPicker && (
                       <button
                         type="button"
-                        onClick={signInWithGoogle}
-                        className="tactile-btn-primary inline-flex items-center gap-2 px-4 py-2 text-xs whitespace-nowrap"
+                        disabled={vaultBusy}
+                        onClick={async () => {
+                          setVaultBusy(true);
+                          await connectBrowserVault(vaultMeta?.folderName || 'TotaleTraxs-Vault');
+                          setVaultBusy(false);
+                        }}
+                        className="tactile-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs whitespace-nowrap"
                       >
-                        <LogIn className="w-3.5 h-3.5" />
-                        <span>Sign in with Google</span>
+                        <FolderCog className="w-3.5 h-3.5" />
+                        <span>Verify Browser Vault</span>
                       </button>
                     )}
                   </div>
                 </div>
+
+                {/* Telemetry Readout */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                  <div className="p-3 rounded-[7px] bg-[var(--bg-surface-subtle)] border border-[var(--border-subtle)]">
+                    <p className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-tertiary)]">
+                      Vault Folder
+                    </p>
+                    <p className="mt-1 font-mono font-semibold text-[var(--text-primary)] truncate">
+                      {vaultMeta?.folderName || 'TotaleTraxs-Vault'}
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-[7px] bg-[var(--bg-surface-subtle)] border border-[var(--border-subtle)]">
+                    <p className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-tertiary)]">
+                      Disk Sync
+                    </p>
+                    <p className="mt-1 font-semibold text-[var(--text-primary)] capitalize">
+                      {vaultSyncState === 'needs_permission' ? 'Needs Unlock' : vaultSyncState}
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-[7px] bg-[var(--bg-surface-subtle)] border border-[var(--border-subtle)]">
+                    <p className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-tertiary)]">
+                      Local Footprint
+                    </p>
+                    <p className="mt-1 font-mono font-semibold tabular-nums text-[var(--text-primary)]">
+                      {formatByteSize(vaultStorageBytes)}
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-[7px] bg-[var(--bg-surface-subtle)] border border-[var(--border-subtle)]">
+                    <p className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-tertiary)]">
+                      Last Disk Write
+                    </p>
+                    <p className="mt-1 font-mono text-[11px] tabular-nums text-[var(--text-primary)]">
+                      {lastDiskSyncIso
+                        ? new Date(lastDiskSyncIso).toLocaleTimeString([], {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })
+                        : 'Pending'}
+                    </p>
+                  </div>
+                </div>
+
+                {/* Operator Profile Form */}
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    await updateLocalProfile({
+                      displayName: profileName,
+                      workspaceLabel,
+                      email: profileEmail,
+                    });
+                    pushToast('Local profile updated', `Operator set to ${profileName}.`, 'accent');
+                  }}
+                  className="pt-2 space-y-3"
+                >
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
+                        Operator Name
+                      </label>
+                      <input
+                        type="text"
+                        value={profileName}
+                        onChange={(e) => setProfileName(e.target.value)}
+                        className={`w-full h-9 px-3 text-xs ${TACTILE_WELL_INPUT}`}
+                        placeholder="Your name"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
+                        Workspace Label
+                      </label>
+                      <input
+                        type="text"
+                        value={workspaceLabel}
+                        onChange={(e) => setWorkspaceLabel(e.target.value)}
+                        className={`w-full h-9 px-3 text-xs ${TACTILE_WELL_INPUT}`}
+                        placeholder="e.g. Engineering Ops"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
+                        Operator Email (Optional)
+                      </label>
+                      <input
+                        type="email"
+                        value={profileEmail}
+                        onChange={(e) => setProfileEmail(e.target.value)}
+                        className={`w-full h-9 px-3 text-xs ${TACTILE_WELL_INPUT}`}
+                        placeholder="operator@studio.local"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <button
+                      type="submit"
+                      className="tactile-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs"
+                    >
+                      <Save className="w-3.5 h-3.5" />
+                      <span>Save Local Profile</span>
+                    </button>
+                    {onLockToPortal && (
+                      <button
+                        type="button"
+                        onClick={onLockToPortal}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[7px] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors"
+                      >
+                        <Lock className="w-3.5 h-3.5" />
+                        <span>Lock &amp; Return to Welcome Portal</span>
+                      </button>
+                    )}
+                  </div>
+                </form>
               </section>
 
               <section className="tactile-card p-6 space-y-4">
                 <div className="flex items-center gap-2 pb-3 border-b border-[var(--border-subtle)]">
                   <ShieldCheck className="w-4 h-4 text-[var(--accent-primary)]" />
                   <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-                    Portable Backup, Export &amp; Data Ownership
+                    Portable Backup, Disk Snapshots &amp; Data Ownership
                   </h2>
                 </div>
 
                 <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                  Download a complete portable JSON bundle containing all projects, WBS hierarchies, dependencies, custom resource schemas, Gantt palettes, and time logs.
+                  Write a timestamped snapshot straight into your vault&apos;s <span className="font-mono">backups/</span> directory, or download a portable JSON bundle containing all projects, WBS hierarchies, dependencies, custom resource schemas, Gantt palettes, and time logs.
                 </p>
 
                 <div className="flex flex-wrap items-center gap-3 pt-1">
                   <button
                     type="button"
-                    onClick={handleExportBackup}
+                    onClick={async () => {
+                      const res = await createDiskBackupSnapshot('manual');
+                      if (!res.ok) handleExportBackup();
+                    }}
                     className="tactile-btn-primary inline-flex items-center gap-2 px-4 py-2 text-xs"
+                  >
+                    <HardDrive className="w-3.5 h-3.5" />
+                    <span>Write Snapshot to Vault backups/</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleExportBackup}
+                    className="tactile-btn-secondary inline-flex items-center gap-2 px-4 py-2 text-xs"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>Download Full Backup (.json)</span>
@@ -1203,6 +1380,95 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onOpenImport }) => {
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>Reset Sample Data</span>
                   </button>
+                </div>
+              </section>
+
+              {/* Go-Live Fresh Start: Clear All Projects & Data */}
+              <section className="tactile-card p-6 space-y-4 border border-[var(--red-6)]">
+                <div className="flex items-start gap-3 pb-3 border-b border-[var(--border-subtle)]">
+                  <AlertTriangle className="w-4 h-4 text-[var(--red-9)] mt-0.5 shrink-0" />
+                  <div>
+                    <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+                      {lang === 'id'
+                        ? 'Bersihkan Data untuk Go Live'
+                        : 'Clear Data for Go-Live'}
+                    </h2>
+                    <p className="text-xs text-[var(--text-secondary)] mt-0.5 leading-relaxed">
+                      {lang === 'id'
+                        ? 'Hapus seluruh proyek contoh (placeholder), proyek aktif, work item, log waktu, aktivitas, checkpoint, dan jadwal kalender agar workspace mulai dari nol. Profil operator, tema, bahasa, dan folder Local Vault tetap tersimpan.'
+                        : 'Permanently remove all sample placeholder projects, active projects, work items, time logs, activity logs, checkpoints, and calendar events for a clean production start. Your profile, theme, language, and Local Vault folder remain intact.'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono tabular-nums text-[var(--text-secondary)]">
+                    <span>
+                      {projects.length} {lang === 'id' ? 'proyek' : 'projects'}
+                    </span>
+                    <span>·</span>
+                    <span>
+                      {tasks.length} {lang === 'id' ? 'tugas' : 'tasks'}
+                    </span>
+                    <span>·</span>
+                    <span>
+                      {timeEntries.length} {lang === 'id' ? 'log waktu' : 'time logs'}
+                    </span>
+                  </div>
+
+                  {!confirmClearAll ? (
+                    <button
+                      type="button"
+                      disabled={clearingData}
+                      onClick={() => setConfirmClearAll(true)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[7px] text-xs font-semibold border border-[var(--red-6)] bg-[var(--red-3)] text-[var(--red-11)] hover:bg-[var(--red-9)] hover:text-white transition-colors tactile-press whitespace-nowrap"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>
+                        {lang === 'id'
+                          ? 'Hapus Semua Proyek & Data'
+                          : 'Clear All Projects & Data'}
+                      </span>
+                    </button>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-2 p-2 rounded-[8px] border border-[var(--red-6)] bg-[var(--red-3)]">
+                      <span className="text-[11px] font-medium text-[var(--red-11)] px-1">
+                        {lang === 'id'
+                          ? 'Yakin hapus semua proyek & data?'
+                          : 'Confirm deleting all projects & data?'}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={clearingData}
+                        onClick={() => setConfirmClearAll(false)}
+                        className="tactile-btn-secondary px-2.5 py-1 text-[11px]"
+                      >
+                        {lang === 'id' ? 'Batal' : 'Cancel'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={clearingData}
+                        onClick={async () => {
+                          setClearingData(true);
+                          await clearAllWorkspaceData();
+                          setClearingData(false);
+                          setConfirmClearAll(false);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-[6px] text-[11px] font-semibold bg-[var(--red-9)] text-white hover:opacity-90 transition-opacity disabled:opacity-50"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                        <span>
+                          {clearingData
+                            ? lang === 'id'
+                              ? 'Menghapus…'
+                              : 'Clearing…'
+                            : lang === 'id'
+                            ? 'Ya, Hapus Semua'
+                            : 'Yes, Clear All'}
+                        </span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               </section>
             </div>

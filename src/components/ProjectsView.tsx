@@ -1,10 +1,15 @@
 import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
+  Archive,
   ArrowLeft,
+  BellRing,
   Calendar as CalendarIcon,
+  CheckCircle2,
   ChevronDown,
+  Copy,
   Download,
+  Droplets,
   FileText,
   GanttChartSquare,
   GitBranch,
@@ -13,6 +18,7 @@ import {
   LayoutDashboard,
   MoreHorizontal,
   Paperclip,
+  PauseCircle,
   Pin,
   PinOff,
   Plus,
@@ -22,6 +28,7 @@ import {
   Trash2,
   Upload,
   Users,
+  X,
 } from 'lucide-react';
 import {
   DisplayOptions,
@@ -34,8 +41,8 @@ import {
   TaskStatus,
 } from '../types/project';
 import { useWorkspace } from '../context/WorkspaceContext';
-import { PROJECT_COVERS } from '../data/sampleData';
 import { addDays, formatFullDate, formatShortDate, todayIsoDate } from '../lib/scheduler';
+import { computeProjectRealDateSummary } from '../lib/realDateRadar';
 import {
   exportProjectToGanttSvg,
   exportProjectToSpreadsheet,
@@ -60,6 +67,15 @@ import {
 import { MobileGenieSheet } from './ui/MobileGenieSheet';
 import { Tooltip } from './ui/Tooltip';
 import { MarqueeText } from './ui/MarqueeText';
+import {
+  ContextMenuItem,
+  ProductivityContextMenu,
+  shouldIgnoreContextMenu,
+} from './ui/ProductivityContextMenu';
+import {
+  CoverIdentityStudio,
+  CoverIdentityStudioHandle,
+} from './ui/CoverIdentityStudio';
 import {
   DEFAULT_PRIMARY_PROJECT_TABS,
   normalizeProjectTabOrder,
@@ -182,6 +198,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
     taskAnalysisByProject,
     preferences,
     createProject,
+    duplicateProject,
     updateProject,
     deleteProject,
     saveBaselineSnapshot,
@@ -208,6 +225,11 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
   // Directory filters
   const [workspaceFilter, setWorkspaceFilter] = useState<string>('all');
   const [directorySearch, setDirectorySearch] = useState('');
+  const [directoryProjectMenu, setDirectoryProjectMenu] = useState<{
+    projectId: string;
+    x: number;
+    y: number;
+  } | null>(null);
 
   // Project-internal filters & view toggles
   const [taskSearch, setTaskSearch] = useState('');
@@ -224,6 +246,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
   const [showProjectDetails, setShowProjectDetails] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [showMoreViews, setShowMoreViews] = useState(false);
+  const [showMobileControlsSheet, setShowMobileControlsSheet] = useState(false);
   const [isMobile, setIsMobile] = useState(false);
 
   const moreViewsRef = useRef<HTMLDivElement | null>(null);
@@ -320,7 +343,13 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
   const [npPriority, setNpPriority] = useState<PriorityLevel>('medium');
   const [npStart, setNpStart] = useState(today);
   const [npEnd, setNpEnd] = useState(addDays(today, 30));
-  const [npCover, setNpCover] = useState(PROJECT_COVERS.architecture);
+  const [npCover, setNpCover] = useState('');
+  const newCoverStudioRef = useRef<CoverIdentityStudioHandle | null>(null);
+
+  // Edit Existing Project Cover Modal
+  const [editCoverProjectId, setEditCoverProjectId] = useState<string | null>(null);
+  const editCoverStudioRef = useRef<CoverIdentityStudioHandle | null>(null);
+  const notifiedRealDateProjectsRef = useRef<Set<string>>(new Set());
 
   const activeProject = useMemo(
     () => projects.find((p) => p.id === selectedProjectId) || null,
@@ -337,6 +366,33 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
       (activeProject ? taskAnalysisByProject.get(activeProject.id) : null) || new Map(),
     [activeProject, taskAnalysisByProject]
   );
+
+  const activeRealDateSummary = useMemo(
+    () => computeProjectRealDateSummary(projectTasks, activeAnalysisMap),
+    [projectTasks, activeAnalysisMap]
+  );
+
+  // Trigger an in-app real-date schedule notification once per project per session
+  useEffect(() => {
+    if (!activeProject) return;
+    const total = activeRealDateSummary.allAlerts.length;
+    if (total === 0) return;
+    if (notifiedRealDateProjectsRef.current.has(activeProject.id)) return;
+    notifiedRealDateProjectsRef.current.add(activeProject.id);
+
+    const overdueCount = activeRealDateSummary.overdueTasks.length;
+    const todayCount = activeRealDateSummary.todayTasks.length;
+    const sampleNames = activeRealDateSummary.allAlerts
+      .slice(0, 2)
+      .map((a) => a.task.name)
+      .join(', ');
+    const moreSuffix = total > 2 ? ` +${total - 2}` : '';
+    const title =
+      lang === 'id'
+        ? `Jadwal Hari Ini: ${todayCount} aktif · ${overdueCount} terlambat`
+        : `Today's Schedule: ${todayCount} active · ${overdueCount} overdue`;
+    pushToast(title, `${sampleNames}${moreSuffix}`, 'warning');
+  }, [activeProject, activeRealDateSummary, lang, pushToast]);
 
   const activeHealth = activeProject ? projectHealthMap.get(activeProject.id) : null;
 
@@ -356,12 +412,14 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
   const handleCreateProject = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!npName.trim()) return;
+    const finalCoverUrl =
+      newCoverStudioRef.current?.exportCoverDataUrl() || npCover || '';
     const created = await createProject({
       workspaceName: npWorkspace.trim() || 'Main Workspace',
       category: npCategory.trim() || 'General',
       name: npName.trim(),
       description: npDesc.trim(),
-      coverUrl: npCover,
+      coverUrl: finalCoverUrl,
       ownerName: preferences.displayName || 'Workspace Owner',
       teamMembers: [preferences.displayName || 'Workspace Owner'],
       status: 'active',
@@ -376,10 +434,25 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
     });
     setNpName('');
     setNpDesc('');
+    setNpCover('');
     onCloseNewProjectModal();
     onSelectProject(created.id);
     onChangeViewMode('task_sheet');
     pushToast('Project created', `"${created.name}" is ready for scheduling.`, 'accent');
+  };
+
+  const handleSaveEditedCover = async () => {
+    if (!editCoverProjectId) return;
+    const nextCover = editCoverStudioRef.current?.exportCoverDataUrl() ?? '';
+    await updateProject(editCoverProjectId, { coverUrl: nextCover });
+    setEditCoverProjectId(null);
+    pushToast(
+      lang === 'id' ? 'Cover Identity diperbarui' : 'Cover Identity updated',
+      lang === 'id'
+        ? 'Sampul proyek berhasil disimpan.'
+        : 'Project cover artwork has been saved.',
+      'accent'
+    );
   };
 
   const applySavedView = (sv: SavedProjectView) => {
@@ -508,162 +581,234 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
     ? TAB_META[effectiveView]
     : null;
 
-  // === New Project Modal ===
+  // === New Project Modal (Wide 2-Column with Liquid Ink Draw & Image Upload Cover Studio) ===
   const newProjectModal = showNewProjectModal ? (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-[2px] p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-[2px] p-3 sm:p-5 overflow-y-auto"
       onClick={onCloseNewProjectModal}
     >
       <div
-        className="w-full max-w-lg tactile-modal overflow-hidden animate-plane-modal"
+        className="w-full max-w-4xl tactile-modal overflow-hidden animate-plane-modal my-auto"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-6 py-4 border-b border-[var(--border-subtle)] bg-[var(--ink-1-soft)]">
-          <h2 className="text-base font-semibold text-[var(--text-primary)]">Create New Project</h2>
-          <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-            Set up workspace folder, target schedule, and visual cover
-          </p>
+        <div className="px-6 py-4 border-b border-[var(--border-subtle)] bg-[var(--ink-1-soft)] flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-[var(--text-primary)]">
+              {lang === 'id' ? 'Buat Proyek Baru' : 'Create New Project'}
+            </h2>
+            <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+              {lang === 'id'
+                ? 'Atur detail jadwal dan gambar langsung Cover Identity dengan Liquid Ink atau unggah foto'
+                : 'Configure schedule metadata and sketch your Cover Identity with Liquid Ink or upload an image'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onCloseNewProjectModal}
+            aria-label="Close modal"
+            className="p-1.5 rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
 
-        <form onSubmit={handleCreateProject} className="p-6 space-y-4">
-          <div>
-            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-              Project Name
-            </label>
-            <input
-              type="text"
-              required
-              autoFocus
-              value={npName}
-              onChange={(e) => setNpName(e.target.value)}
-              placeholder="e.g. West Wing Exhibition Hall"
-              className="tactile-well w-full h-[34px] px-3"
-            />
-          </div>
+        <form onSubmit={handleCreateProject} className="p-5 sm:p-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+            {/* Left Column: Project Details */}
+            <div className="lg:col-span-5 space-y-3.5">
+              <div>
+                <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
+                  {lang === 'id' ? 'Nama Proyek' : 'Project Name'}
+                </label>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  value={npName}
+                  onChange={(e) => setNpName(e.target.value)}
+                  placeholder="e.g. West Wing Exhibition Hall"
+                  className="tactile-well w-full h-[34px] px-3"
+                />
+              </div>
 
-          <div>
-            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-              Description
-            </label>
-            <textarea
-              rows={2}
-              value={npDesc}
-              onChange={(e) => setNpDesc(e.target.value)}
-              placeholder="Objectives, scope, and key deliverables…"
-              className="tactile-well w-full px-3 py-2"
-            />
-          </div>
+              <div>
+                <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
+                  {lang === 'id' ? 'Deskripsi' : 'Description'}
+                </label>
+                <textarea
+                  rows={2}
+                  value={npDesc}
+                  onChange={(e) => setNpDesc(e.target.value)}
+                  placeholder={
+                    lang === 'id'
+                      ? 'Tujuan, ruang lingkup, dan target utama…'
+                      : 'Objectives, scope, and key deliverables…'
+                  }
+                  className="tactile-well w-full px-3 py-2 text-xs"
+                />
+              </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Workspace
-              </label>
-              <input
-                type="text"
-                value={npWorkspace}
-                onChange={(e) => setNpWorkspace(e.target.value)}
-                className="tactile-well w-full h-[34px] px-3 text-xs"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Category
-              </label>
-              <input
-                type="text"
-                value={npCategory}
-                onChange={(e) => setNpCategory(e.target.value)}
-                className="tactile-well w-full h-[34px] px-3 text-xs"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Start Date
-              </label>
-              <input
-                type="date"
-                value={npStart}
-                onChange={(e) => setNpStart(e.target.value)}
-                className="tactile-well w-full h-[34px] px-3 text-xs font-mono"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
-                Target Completion
-              </label>
-              <input
-                type="date"
-                value={npEnd}
-                onChange={(e) => setNpEnd(e.target.value)}
-                className="tactile-well w-full h-[34px] px-3 text-xs font-mono"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
-              Priority
-            </label>
-            <div className="grid grid-cols-4 gap-2">
-              {(['low', 'medium', 'high', 'critical'] as PriorityLevel[]).map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => setNpPriority(p)}
-                  className={`h-[30px] rounded-[6px] text-xs capitalize tactile-press ${
-                    npPriority === p
-                      ? 'border border-[var(--accent-6)] bg-[var(--accent-tint)] text-[var(--accent-11)] font-semibold'
-                      : 'bg-[var(--ink-3)] text-[var(--text-secondary)] hover:bg-[var(--ink-4)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  {p}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
-              Cover Identity
-            </label>
-            <div className="grid grid-cols-4 gap-2">
-              {Object.entries(PROJECT_COVERS).map(([key, url]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setNpCover(url)}
-                  className={`h-14 rounded-[6px] overflow-hidden border-2 transition-colors ${
-                    npCover === url ? 'border-[var(--accent-primary)]' : 'border-transparent'
-                  }`}
-                >
-                  <img
-                    src={url}
-                    alt={key}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover grayscale"
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
+                    Workspace
+                  </label>
+                  <input
+                    type="text"
+                    value={npWorkspace}
+                    onChange={(e) => setNpWorkspace(e.target.value)}
+                    className="tactile-well w-full h-[34px] px-3 text-xs"
                   />
-                </button>
-              ))}
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
+                    {lang === 'id' ? 'Kategori' : 'Category'}
+                  </label>
+                  <input
+                    type="text"
+                    value={npCategory}
+                    onChange={(e) => setNpCategory(e.target.value)}
+                    className="tactile-well w-full h-[34px] px-3 text-xs"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
+                    {lang === 'id' ? 'Tanggal Mulai' : 'Start Date'}
+                  </label>
+                  <input
+                    type="date"
+                    value={npStart}
+                    onChange={(e) => setNpStart(e.target.value)}
+                    className="tactile-well w-full h-[34px] px-2.5 text-xs font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1">
+                    {lang === 'id' ? 'Target Selesai' : 'Target Completion'}
+                  </label>
+                  <input
+                    type="date"
+                    value={npEnd}
+                    onChange={(e) => setNpEnd(e.target.value)}
+                    className="tactile-well w-full h-[34px] px-2.5 text-xs font-mono"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
+                  {lang === 'id' ? 'Prioritas' : 'Priority'}
+                </label>
+                <div className="grid grid-cols-4 gap-2">
+                  {(['low', 'medium', 'high', 'critical'] as PriorityLevel[]).map((p) => (
+                    <button
+                      key={p}
+                      type="button"
+                      onClick={() => setNpPriority(p)}
+                      className={`h-[30px] rounded-[6px] text-xs capitalize tactile-press ${
+                        npPriority === p
+                          ? 'border border-[var(--accent-6)] bg-[var(--accent-tint)] text-[var(--accent-11)] font-semibold'
+                          : 'bg-[var(--ink-3)] text-[var(--text-secondary)] hover:bg-[var(--ink-4)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {p}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Right Column: Spacious Liquid Ink Draw + Image Upload Cover Identity */}
+            <div className="lg:col-span-7 flex flex-col lg:border-l lg:border-[var(--border-subtle)] lg:pl-6">
+              <CoverIdentityStudio
+                ref={newCoverStudioRef}
+                initialCoverUrl={npCover}
+                lang={lang}
+                onCoverChange={setNpCover}
+                canvasHeightClass="h-[240px] sm:h-[290px] lg:h-[325px]"
+              />
             </div>
           </div>
 
-          <div className="pt-3 border-t border-[var(--border-subtle)] flex justify-end gap-2">
+          <div className="mt-5 pt-4 border-t border-[var(--border-subtle)] flex justify-end gap-2">
             <button
               type="button"
               onClick={onCloseNewProjectModal}
               className="h-[34px] px-4 text-xs font-medium tactile-btn-secondary"
             >
-              Cancel
+              {lang === 'id' ? 'Batal' : 'Cancel'}
             </button>
             <button
               type="submit"
               className="h-[34px] px-4 text-xs font-semibold tactile-btn-primary"
             >
-              Create Project
+              {lang === 'id' ? 'Buat Proyek' : 'Create Project'}
             </button>
           </div>
         </form>
+      </div>
+    </div>
+  ) : null;
+
+  // === Edit Existing Project Cover Modal ===
+  const editCoverProject = editCoverProjectId
+    ? projects.find((p) => p.id === editCoverProjectId) || null
+    : null;
+
+  const editCoverModal = editCoverProject ? (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 backdrop-blur-[2px] p-3 sm:p-5 overflow-y-auto"
+      onClick={() => setEditCoverProjectId(null)}
+    >
+      <div
+        className="w-full max-w-2xl tactile-modal overflow-hidden animate-plane-modal my-auto"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="px-6 py-4 border-b border-[var(--border-subtle)] bg-[var(--ink-1-soft)] flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="text-base font-semibold text-[var(--text-primary)] truncate">
+              {lang === 'id' ? 'Cover Identity Proyek' : 'Project Cover Identity'}
+            </h2>
+            <p className="text-xs text-[var(--text-secondary)] truncate mt-0.5">
+              {editCoverProject.name}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setEditCoverProjectId(null)}
+            aria-label="Close modal"
+            className="p-1.5 rounded-md text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 sm:p-6">
+          <CoverIdentityStudio
+            key={editCoverProject.id}
+            ref={editCoverStudioRef}
+            initialCoverUrl={editCoverProject.coverUrl}
+            lang={lang}
+            canvasHeightClass="h-[280px] sm:h-[360px]"
+          />
+        </div>
+
+        <div className="px-6 py-3.5 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => setEditCoverProjectId(null)}
+            className="h-[34px] px-4 text-xs font-medium tactile-btn-secondary"
+          >
+            {lang === 'id' ? 'Batal' : 'Cancel'}
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleSaveEditedCover()}
+            className="h-[34px] px-4 text-xs font-semibold tactile-btn-primary"
+          >
+            {lang === 'id' ? 'Simpan Cover' : 'Save Cover'}
+          </button>
+        </div>
       </div>
     </div>
   ) : null;
@@ -682,6 +827,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
     return (
       <div className="space-y-6">
         {newProjectModal}
+        {editCoverModal}
 
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-[var(--border-subtle)]">
           <div>
@@ -787,10 +933,21 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
               <tbody className="divide-y divide-[var(--border-subtle)]">
                 {filteredProjects.map((p) => {
                   const health = projectHealthMap.get(p.id);
+                  const pTasks = tasks.filter((t) => t.projectId === p.id);
+                  const pAnalysis = taskAnalysisByProject.get(p.id) || new Map();
+                  const pRadar = computeProjectRealDateSummary(pTasks, pAnalysis);
                   return (
                     <tr
                       key={p.id}
-                      className="hover:bg-[var(--bg-surface-hover)] transition-colors"
+                      onContextMenu={(e) => {
+                        if (shouldIgnoreContextMenu(e)) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setDirectoryProjectMenu({ projectId: p.id, x: e.clientX, y: e.clientY });
+                      }}
+                      className={`hover:bg-[var(--bg-surface-hover)] transition-colors ${
+                        pRadar.allAlerts.length > 0 ? 'aurora-red-row' : ''
+                      }`}
                     >
                       <td className="py-3.5 pl-5 pr-3">
                         <HoverProjectPreview project={p} health={health}>
@@ -805,6 +962,24 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                         <p className="text-xs text-[var(--text-secondary)] mt-0.5 line-clamp-1 max-w-xs">
                           {p.description}
                         </p>
+                        {pRadar.allAlerts.length > 0 && (
+                          <p className="mt-1 inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold text-red-600 dark:text-red-400">
+                            <BellRing className="w-3 h-3 shrink-0" />
+                            <span>
+                              {pRadar.todayTasks.length > 0
+                                ? `${pRadar.todayTasks.length} ${lang === 'id' ? 'hari ini' : 'today'}`
+                                : ''}
+                              {pRadar.todayTasks.length > 0 && pRadar.overdueTasks.length > 0
+                                ? ' · '
+                                : ''}
+                              {pRadar.overdueTasks.length > 0
+                                ? `${pRadar.overdueTasks.length} ${
+                                    lang === 'id' ? 'terlambat' : 'overdue'
+                                  }`
+                                : ''}
+                            </span>
+                          </p>
+                        )}
                       </td>
                       <td className="py-3.5 px-3 text-xs text-[var(--text-secondary)]">
                         <span className="text-[var(--text-primary)] font-medium">
@@ -871,6 +1046,110 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
             </table>
           </div>
         )}
+
+        {directoryProjectMenu && (() => {
+          const ctxProj = projects.find((p) => p.id === directoryProjectMenu.projectId);
+          if (!ctxProj) return null;
+          const items: ContextMenuItem[] = [
+            {
+              id: 'open-sheet',
+              label: lang === 'id' ? 'Buka Work Items' : 'Open Work Items',
+              icon: <Table2 className="w-3.5 h-3.5" />,
+              onSelect: () => {
+                onSelectProject(ctxProj.id);
+                onChangeViewMode('task_sheet');
+              },
+            },
+            {
+              id: 'open-gantt',
+              label: lang === 'id' ? 'Buka Gantt Chart' : 'Open Gantt Chart',
+              icon: <GanttChartSquare className="w-3.5 h-3.5" />,
+              onSelect: () => {
+                onSelectProject(ctxProj.id);
+                onChangeViewMode('gantt');
+              },
+            },
+            {
+              id: 'open-board',
+              label: lang === 'id' ? 'Buka Kanban Board' : 'Open Kanban Board',
+              icon: <Kanban className="w-3.5 h-3.5" />,
+              onSelect: () => {
+                onSelectProject(ctxProj.id);
+                onChangeViewMode('board');
+              },
+            },
+            {
+              id: 'edit-cover',
+              label: lang === 'id' ? 'Ubah Cover Identity' : 'Edit Cover Identity',
+              icon: <Droplets className="w-3.5 h-3.5" />,
+              dividerBefore: true,
+              onSelect: () => setEditCoverProjectId(ctxProj.id),
+            },
+            {
+              id: 'duplicate',
+              label: lang === 'id' ? 'Duplikat Proyek' : 'Duplicate Project',
+              icon: <Copy className="w-3.5 h-3.5" />,
+              onSelect: () => void duplicateProject(ctxProj.id),
+            },
+            {
+              id: 'status-hold',
+              label:
+                ctxProj.status === 'on_hold'
+                  ? lang === 'id'
+                    ? 'Aktifkan Kembali'
+                    : 'Resume Active'
+                  : lang === 'id'
+                  ? 'Tandai Ditunda (On Hold)'
+                  : 'Mark On Hold',
+              icon: <PauseCircle className="w-3.5 h-3.5" />,
+              onSelect: () =>
+                void updateProject(ctxProj.id, {
+                  status: ctxProj.status === 'on_hold' ? 'active' : 'on_hold',
+                }),
+            },
+            {
+              id: 'status-complete',
+              label: lang === 'id' ? 'Tandai Selesai' : 'Mark Completed',
+              icon: <CheckCircle2 className="w-3.5 h-3.5" />,
+              active: ctxProj.status === 'completed',
+              onSelect: () => void updateProject(ctxProj.id, { status: 'completed' }),
+            },
+            {
+              id: 'archive',
+              label:
+                ctxProj.status === 'archived'
+                  ? lang === 'id'
+                    ? 'Kembalikan dari Arsip'
+                    : 'Restore from Archive'
+                  : lang === 'id'
+                  ? 'Arsipkan Proyek'
+                  : 'Archive Project',
+              icon: <Archive className="w-3.5 h-3.5" />,
+              dividerBefore: true,
+              onSelect: () =>
+                void updateProject(ctxProj.id, {
+                  status: ctxProj.status === 'archived' ? 'active' : 'archived',
+                }),
+            },
+            {
+              id: 'delete',
+              label: lang === 'id' ? 'Hapus Proyek' : 'Delete Project',
+              icon: <Trash2 className="w-3.5 h-3.5" />,
+              danger: true,
+              onSelect: () => void deleteProject(ctxProj.id),
+            },
+          ];
+          return (
+            <ProductivityContextMenu
+              x={directoryProjectMenu.x}
+              y={directoryProjectMenu.y}
+              title={ctxProj.name}
+              subtitle={`${ctxProj.workspaceName} / ${ctxProj.category}`}
+              items={items}
+              onClose={() => setDirectoryProjectMenu(null)}
+            />
+          );
+        })()}
       </div>
     );
   }
@@ -942,22 +1221,83 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
     viewMode === 'task_sheet' ||
     viewMode === 'board';
 
+  const activeMobileFilterCount =
+    (taskSearch.trim() ? 1 : 0) +
+    (viewMode === 'list' && statusFilter !== 'all' ? 1 : 0) +
+    (priorityFilter !== 'all' ? 1 : 0) +
+    (assigneeFilter !== 'all' ? 1 : 0) +
+    (onlyCritical ? 1 : 0) +
+    (onlyDelayed ? 1 : 0) +
+    ((viewMode === 'gantt' || viewMode === 'tracking_gantt') && trackingMode ? 1 : 0);
+
+  const resetAllTaskFilters = () => {
+    setTaskSearch('');
+    setStatusFilter('all');
+    setPriorityFilter('all');
+    setAssigneeFilter('all');
+    setOnlyCritical(false);
+    setOnlyDelayed(false);
+  };
+
   return (
     <div
       className={
         isFullHeightDrafting
-          ? 'flex-1 min-h-0 flex flex-col gap-2.5'
-          : 'space-y-4'
+          ? 'flex-1 min-h-0 flex flex-col gap-1.5 md:gap-2.5'
+          : 'space-y-3 md:space-y-4'
       }
     >
       {newProjectModal}
+      {editCoverModal}
 
-      {/* Project Top Header (Compact when in Full-Height Gantt / Work Items / Board mode) */}
+      {/* Project Top Header (1-Row Compact on Mobile; Full Editorial Header on Desktop) */}
       <div className="tactile-card overflow-visible shrink-0">
+        {/* MOBILE 1-ROW PROJECT HEADER (< md) */}
+        <div className="md:hidden px-2 py-1.5 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0 flex-1">
+            <button
+              type="button"
+              onClick={() => onSelectProject(null)}
+              aria-label="Back to projects"
+              className="min-w-[36px] min-h-[36px] rounded-[7px] flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] shrink-0 tactile-press"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </button>
+            <h1 className="font-editorial text-[16px] font-medium tracking-tight text-[var(--text-primary)] truncate min-w-0 flex-1">
+              {activeProject.name}
+            </h1>
+          </div>
+
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className="font-mono text-[11px] font-semibold text-[var(--accent-primary)] tabular-nums px-1">
+              {activeHealth?.completionPercent ?? 0}%
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowMobileControlsSheet(true)}
+              aria-label={lang === 'id' ? 'Filter dan aksi proyek' : 'Project filters and actions'}
+              className={`inline-flex items-center gap-1.5 min-h-[36px] px-2.5 rounded-[7px] text-xs font-medium tactile-press whitespace-nowrap ${
+                activeMobileFilterCount > 0
+                  ? 'border border-[var(--accent-6)] bg-[var(--accent-tint)] text-[var(--accent-primary)]'
+                  : 'tactile-btn-secondary text-[var(--text-primary)]'
+              }`}
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+              <span>{lang === 'id' ? 'Filter' : 'Filters'}</span>
+              {activeMobileFilterCount > 0 && (
+                <span className="font-mono text-[10px] font-bold tabular-nums">
+                  ({activeMobileFilterCount})
+                </span>
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* DESKTOP PROJECT HEADER (md+) */}
         <div
-          className={`${
+          className={`hidden md:flex ${
             isFullHeightDrafting ? 'px-4 py-3' : 'p-4 sm:p-5'
-          } flex flex-col lg:flex-row lg:items-start justify-between gap-3`}
+          } flex-col lg:flex-row lg:items-start justify-between gap-3`}
         >
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--text-secondary)] mb-1">
@@ -1044,6 +1384,15 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
               <option value="average">Rollup: Average</option>
               <option value="manual">Rollup: Manual</option>
             </select>
+
+            <button
+              type="button"
+              onClick={() => setEditCoverProjectId(activeProject.id)}
+              className="inline-flex items-center gap-1.5 h-[30px] px-3 rounded-[6px] text-xs font-medium tactile-btn-secondary whitespace-nowrap"
+            >
+              <Droplets className="w-3.5 h-3.5" />
+              <span>{lang === 'id' ? 'Cover' : 'Cover'}</span>
+            </button>
 
             <button
               type="button"
@@ -1170,6 +1519,67 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
           </div>
         </div>
 
+        {/* Real-Date Schedule Radar: Running Text Ticker in Project Header */}
+        {activeRealDateSummary.allAlerts.length > 0 && (
+          <div className="border-t border-red-500/30 bg-red-500/[0.06] dark:bg-red-500/[0.12] px-3 md:px-4 py-1.5 flex items-center gap-2.5 overflow-hidden">
+            <div className="inline-flex items-center gap-1.5 shrink-0 font-mono text-[11px] font-semibold text-red-600 dark:text-red-400">
+              <BellRing className="w-3.5 h-3.5 shrink-0" />
+              <span className="whitespace-nowrap">
+                {lang === 'id' ? 'JADWAL REAL' : 'LIVE SCHEDULE'}
+              </span>
+              <span className="tabular-nums">
+                ({activeRealDateSummary.allAlerts.length})
+              </span>
+            </div>
+
+            <div className="header-ticker-viewport flex-1 min-w-0">
+              <div
+                className="header-ticker-track"
+                style={
+                  {
+                    '--ticker-duration': `${Math.max(
+                      18,
+                      activeRealDateSummary.allAlerts.length * 7
+                    )}s`,
+                  } as React.CSSProperties
+                }
+              >
+                {[0, 1].map((dupIdx) => (
+                  <div
+                    key={dupIdx}
+                    aria-hidden={dupIdx === 1}
+                    className="inline-flex items-center gap-5 pr-8"
+                  >
+                    {activeRealDateSummary.allAlerts.map((alert) => (
+                      <button
+                        key={`${dupIdx}_${alert.task.id}`}
+                        type="button"
+                        tabIndex={dupIdx === 1 ? -1 : 0}
+                        onClick={() => onSelectTask(alert.task)}
+                        className="inline-flex items-center gap-1.5 text-xs whitespace-nowrap text-[var(--text-primary)] hover:text-red-600 dark:hover:text-red-400 transition-colors"
+                      >
+                        <span className="font-mono text-[10px] font-semibold text-red-600 dark:text-red-400">
+                          {alert.kind === 'overdue'
+                            ? lang === 'id'
+                              ? '[TERLAMBAT]'
+                              : '[OVERDUE]'
+                            : lang === 'id'
+                            ? '[HARI INI]'
+                            : '[TODAY]'}
+                        </span>
+                        <span className="font-medium">{alert.task.name}</span>
+                        <span className="font-mono text-[10px] text-[var(--text-secondary)] tabular-nums">
+                          ({formatShortDate(alert.startDate)} → {formatShortDate(alert.endDate)})
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Collapsible Project Dossier */}
         {showProjectDetails && (
           <div className="px-5 py-4 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -1262,10 +1672,10 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
         )}
 
         {/* Streamlined Plane Tab Bar: Primary Pinned Views (Work Items, Board, Gantt, Overview) + More Views Dropdown */}
-        <div className="px-4 sm:px-5 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] flex flex-wrap items-center justify-between gap-2 rounded-b-lg">
-          <div className="flex items-center gap-0.5 min-w-0">
+        <div className="px-2 md:px-5 border-t border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] flex items-center justify-between gap-1.5 rounded-b-lg">
+          <div className="flex items-center gap-0.5 min-w-0 flex-1 md:flex-initial">
             <nav
-              className="flex items-center gap-0.5 overflow-x-auto select-none"
+              className="flex items-center gap-0.5 overflow-x-auto no-scrollbar select-none min-w-0"
               aria-label="Primary project views"
             >
               {primaryTabs.map((tabId) => {
@@ -1280,7 +1690,9 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                   <div
                     key={tabId}
                     data-project-tab-id={tabId}
-                    onPointerDown={(e) => handleTabPointerDown(e, tabId, false)}
+                    onPointerDown={(e) => {
+                      if (!isMobile) handleTabPointerDown(e, tabId, false);
+                    }}
                     className={`relative inline-flex items-center transition-colors whitespace-nowrap shrink-0 group ${
                       active
                         ? 'text-[var(--text-primary)]'
@@ -1294,7 +1706,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                     <Tooltip content={t('tab.drag_hint')} side="bottom">
                       <span
                         onPointerDown={(e) => handleTabPointerDown(e, tabId, true)}
-                        className="pl-1 pr-0.5 py-2 text-[var(--text-tertiary)] opacity-60 group-hover:opacity-100 cursor-grab active:cursor-grabbing touch-none flex items-center"
+                        className="hidden md:flex pl-1 pr-0.5 py-2 text-[var(--text-tertiary)] opacity-60 group-hover:opacity-100 cursor-grab active:cursor-grabbing touch-none items-center"
                         aria-label="Drag to reorder tab"
                       >
                         <GripVertical className="w-3 h-3" />
@@ -1305,7 +1717,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                       onClick={() => {
                         if (!dragTabId) onChangeViewMode(tabId);
                       }}
-                      className="inline-flex items-center gap-1.5 pr-3 pl-1 py-2 min-h-[38px] text-xs font-medium whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 px-2.5 md:pr-3 md:pl-1 py-2 min-h-[38px] text-xs font-medium whitespace-nowrap"
                     >
                       <Icon
                         className={`w-3.5 h-3.5 ${
@@ -1332,7 +1744,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
               <button
                 type="button"
                 onClick={() => setShowMoreViews((v) => !v)}
-                className={`inline-flex items-center gap-1.5 px-3 py-2.5 min-h-[42px] text-xs font-medium border-b-2 transition-colors whitespace-nowrap ${
+                className={`inline-flex items-center gap-1 px-2 md:px-3 py-2 min-h-[38px] text-xs font-medium border-b-2 transition-colors whitespace-nowrap ${
                   activeSecondaryMeta
                     ? 'border-[var(--accent-primary)] text-[var(--accent-primary)]'
                     : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -1346,7 +1758,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                 ) : (
                   <>
                     <MoreHorizontal className="w-3.5 h-3.5" />
-                    <span>{t('tab.moreViews')}</span>
+                    <span className="hidden sm:inline">{t('tab.moreViews')}</span>
                   </>
                 )}
                 <ChevronDown className="w-3 h-3 opacity-70" />
@@ -1375,8 +1787,8 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
             </div>
           </div>
 
-          {/* Saved Views Quick Switcher */}
-          <div className="flex items-center gap-2 py-1.5">
+          {/* Saved Views Quick Switcher (Desktop inline; on mobile inside Filter & Actions Bottom Sheet) */}
+          <div className="hidden md:flex items-center gap-2 py-1.5">
             <select
               value={activeSavedViewId}
               aria-label="Saved project views"
@@ -1403,13 +1815,350 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
         </div>
       </div>
 
-      {/* Contextual Filter / Display Options / Gantt Overlay Bar */}
+      {/* Unified Mobile Bottom Sheet: Filters, Gantt Overlays, Saved Views, Status, Rollup, Notes & Export */}
+      {isMobile && (
+        <MobileGenieSheet
+          open={showMobileControlsSheet}
+          onClose={() => setShowMobileControlsSheet(false)}
+          title={lang === 'id' ? 'Filter & Aksi Proyek' : 'Project Filters & Actions'}
+          subtitle={`${activeProject.workspaceName} · ${formatShortDate(activeProject.startDate)} → ${formatShortDate(activeProject.targetEndDate)}`}
+        >
+          <div className="space-y-4 text-xs pb-2">
+            {/* Contextual View Filters / Gantt Overlays */}
+            {viewMode === 'gantt' || viewMode === 'tracking_gantt' ? (
+              <div className="space-y-2">
+                <p className="font-mono text-[10px] font-semibold text-[var(--text-tertiary)] uppercase tracking-wider">
+                  {lang === 'id' ? 'Lapisan Gantt' : 'Gantt Overlays'}
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setTrackingMode((v) => !v)}
+                    className={`min-h-[40px] px-3 rounded-[7px] text-xs font-medium flex items-center justify-center gap-1.5 tactile-press ${
+                      trackingMode ? 'tactile-btn-primary' : 'tactile-btn-secondary'
+                    }`}
+                  >
+                    <Activity className="w-3.5 h-3.5" />
+                    <span>{t('gantt.tracking_mode')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowCriticalPath((v) => !v)}
+                    className={`min-h-[40px] px-3 rounded-[7px] text-xs font-medium tactile-press ${
+                      showCriticalPath
+                        ? 'border border-[var(--accent-6)] bg-[var(--accent-tint)] text-[var(--accent-11)]'
+                        : 'tactile-btn-secondary text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    {t('gantt.critical_path')}
+                  </button>
+                  {!trackingMode && (
+                    <button
+                      type="button"
+                      onClick={() => setShowBaseline((v) => !v)}
+                      className={`min-h-[40px] px-3 rounded-[7px] text-xs font-medium tactile-press ${
+                        showBaseline
+                          ? 'border border-[var(--border-strong)] bg-[var(--ink-3)] text-[var(--text-primary)]'
+                          : 'tactile-btn-secondary text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      {t('gantt.baseline')}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowDependencies((v) => !v)}
+                    className={`min-h-[40px] px-3 rounded-[7px] text-xs font-medium tactile-press ${
+                      showDependencies
+                        ? 'border border-[var(--border-strong)] bg-[var(--ink-3)] text-[var(--text-primary)]'
+                        : 'tactile-btn-secondary text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    {t('gantt.dependencies')}
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2 pt-1">
+                  {(activeProject.baselines || []).length > 0 && (
+                    <select
+                      value={activeProject.activeBaselineId || ''}
+                      aria-label="Active baseline"
+                      onChange={(e) =>
+                        updateProject(activeProject.id, { activeBaselineId: e.target.value })
+                      }
+                      className="tactile-well flex-1 min-h-[38px] px-2.5 text-xs"
+                    >
+                      {(activeProject.baselines || []).map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      saveBaselineSnapshot(
+                        activeProject.id,
+                        `Baseline ${(activeProject.baselines?.length || 0) + 1}`
+                      );
+                      setShowMobileControlsSheet(false);
+                    }}
+                    className="min-h-[38px] px-3 text-xs font-medium tactile-btn-secondary whitespace-nowrap"
+                  >
+                    {t('gantt.capture_baseline')}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              (viewMode === 'list' || viewMode === 'task_sheet' || viewMode === 'board') && (
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <p className="font-mono text-[10px] font-semibold text-[var(--text-tertiary)] uppercase tracking-wider">
+                      {lang === 'id' ? 'Filter Item Kerja' : 'Filter Work Items'}
+                    </p>
+                    {activeMobileFilterCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={resetAllTaskFilters}
+                        className="text-[11px] font-medium text-[var(--accent-primary)] hover:underline"
+                      >
+                        {lang === 'id' ? 'Reset filter' : 'Reset filters'}
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-[var(--text-tertiary)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={taskSearch}
+                      onChange={(e) => setTaskSearch(e.target.value)}
+                      placeholder={lang === 'id' ? 'Cari item kerja atau WBS…' : 'Filter work items…'}
+                      className="tactile-well w-full min-h-[40px] pl-8 pr-3 text-xs"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    {viewMode === 'list' && (
+                      <select
+                        value={statusFilter}
+                        onChange={(e) => setStatusFilter(e.target.value as TaskStatus | 'all')}
+                        aria-label="Filter by status"
+                        className="tactile-well min-h-[38px] px-2.5 text-xs"
+                      >
+                        <option value="all">All States</option>
+                        <option value="not_started">Not started</option>
+                        <option value="in_progress">In progress</option>
+                        <option value="in_review">In review</option>
+                        <option value="blocked">Blocked</option>
+                        <option value="completed">Completed</option>
+                      </select>
+                    )}
+                    <select
+                      value={priorityFilter}
+                      onChange={(e) => setPriorityFilter(e.target.value as PriorityLevel | 'all')}
+                      aria-label="Filter by priority"
+                      className="tactile-well min-h-[38px] px-2.5 text-xs"
+                    >
+                      <option value="all">All Priorities</option>
+                      <option value="critical">Critical</option>
+                      <option value="high">High</option>
+                      <option value="medium">Medium</option>
+                      <option value="low">Low</option>
+                    </select>
+                    <select
+                      value={assigneeFilter}
+                      onChange={(e) => setAssigneeFilter(e.target.value)}
+                      aria-label="Filter by assignee"
+                      className="tactile-well min-h-[38px] px-2.5 text-xs"
+                    >
+                      <option value="all">All Assignees</option>
+                      {uniqueAssignees.map((a) => (
+                        <option key={a} value={a}>
+                          {a}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setOnlyCritical((v) => !v)}
+                      className={`min-h-[38px] px-3 rounded-[7px] text-xs tactile-press ${
+                        onlyCritical
+                          ? 'border border-[var(--accent-6)] bg-[var(--accent-tint)] text-[var(--accent-11)] font-medium'
+                          : 'tactile-btn-secondary text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      Critical only
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setOnlyDelayed((v) => !v)}
+                      className={`min-h-[38px] px-3 rounded-[7px] text-xs tactile-press ${
+                        onlyDelayed
+                          ? 'border border-[var(--red-6)] bg-[var(--red-3)] text-[var(--red-11)] font-medium'
+                          : 'tactile-btn-secondary text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      Delayed only
+                    </button>
+                  </div>
+                </div>
+              )
+            )}
+
+            {/* Project Settings: Status, Rollup & Saved Views */}
+            <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2.5">
+              <p className="font-mono text-[10px] font-semibold text-[var(--text-tertiary)] uppercase tracking-wider">
+                {lang === 'id' ? 'Pengaturan & Tampilan Proyek' : 'Project Settings & Saved Views'}
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <select
+                  value={activeProject.status}
+                  aria-label="Project status"
+                  onChange={(e) =>
+                    updateProject(activeProject.id, { status: e.target.value as ProjectStatus })
+                  }
+                  className="tactile-well min-h-[38px] px-2.5 text-xs"
+                >
+                  <option value="planning">○ Planning</option>
+                  <option value="active">◐ Active</option>
+                  <option value="at_risk">△ At Risk</option>
+                  <option value="on_hold">‖ On Hold</option>
+                  <option value="completed">● Completed</option>
+                </select>
+
+                <select
+                  value={activeProject.progressRollupMode}
+                  aria-label="Progress calculation method"
+                  onChange={(e) =>
+                    updateProject(activeProject.id, {
+                      progressRollupMode: e.target.value as ProgressRollupMode,
+                    })
+                  }
+                  className="tactile-well min-h-[38px] px-2.5 text-xs"
+                >
+                  <option value="weighted">Rollup: Weighted</option>
+                  <option value="average">Rollup: Average</option>
+                  <option value="manual">Rollup: Manual</option>
+                </select>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <select
+                  value={activeSavedViewId}
+                  aria-label="Saved project views"
+                  onChange={(e) => {
+                    const found = savedViews.find((sv) => sv.id === e.target.value);
+                    if (found) applySavedView(found);
+                  }}
+                  className="tactile-well flex-1 min-h-[38px] px-2.5 text-xs"
+                >
+                  {savedViews.map((sv) => (
+                    <option key={sv.id} value={sv.id}>
+                      View: {sv.name}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={handleSaveCurrentView}
+                  className="tactile-btn-secondary min-h-[38px] px-3 text-xs font-medium whitespace-nowrap"
+                >
+                  Save View
+                </button>
+              </div>
+            </div>
+
+            {/* Project Dossier & Exports */}
+            <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2">
+              <p className="font-mono text-[10px] font-semibold text-[var(--text-tertiary)] uppercase tracking-wider">
+                {lang === 'id' ? 'Catatan & Ekspor' : 'Notes & Export'}
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditCoverProjectId(activeProject.id);
+                    setShowMobileControlsSheet(false);
+                  }}
+                  className="tactile-btn-secondary min-h-[40px] px-3 inline-flex items-center justify-center gap-1.5 text-xs font-medium"
+                >
+                  <Droplets className="w-3.5 h-3.5" />
+                  <span>{lang === 'id' ? 'Cover Identity' : 'Cover Identity'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowProjectDetails((v) => !v);
+                    setShowMobileControlsSheet(false);
+                  }}
+                  className="tactile-btn-secondary min-h-[40px] px-3 inline-flex items-center justify-center gap-1.5 text-xs font-medium"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>Notes ({activeProject.attachments.length})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setShowMobileControlsSheet(false);
+                    const { validation } = await validateAndExportMsProjectXml(
+                      activeProject,
+                      projectTasks
+                    );
+                    pushToast(
+                      'Exported MSPDI XML',
+                      validation
+                        ? `Validated ${validation.taskCount} tasks & ${validation.dependencyCount} links.`
+                        : 'Microsoft Project XML (.xml) downloaded.',
+                      'accent'
+                    );
+                  }}
+                  className="tactile-btn-secondary min-h-[40px] px-3 inline-flex items-center justify-center gap-1.5 text-xs font-medium"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>MS Project XML</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    exportProjectToSpreadsheet(activeProject, projectTasks, 'xlsx');
+                    setShowMobileControlsSheet(false);
+                    pushToast('Exported Excel', 'Excel workbook (.xlsx) downloaded.');
+                  }}
+                  className="tactile-btn-secondary min-h-[40px] px-3 inline-flex items-center justify-center gap-1.5 text-xs font-medium"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Excel (.xlsx)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    exportProjectToTraxsJson(activeProject, projectTasks);
+                    setShowMobileControlsSheet(false);
+                    pushToast('Saved Native Snapshot', 'Totale Traxs (.traxs.json) downloaded.', 'accent');
+                  }}
+                  className="tactile-btn-secondary min-h-[40px] px-3 inline-flex items-center justify-center gap-1.5 text-xs font-medium"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>Snapshot (.json)</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </MobileGenieSheet>
+      )}
+
+      {/* Contextual Filter / Display Options / Gantt Overlay Bar (Desktop inline; mobile uses Bottom Sheet above) */}
       {(viewMode === 'list' ||
         viewMode === 'task_sheet' ||
         viewMode === 'board' ||
         viewMode === 'gantt' ||
         viewMode === 'tracking_gantt') && (
-        <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div className="hidden md:flex flex-wrap items-center justify-between gap-2 shrink-0">
           {viewMode === 'gantt' || viewMode === 'tracking_gantt' ? (
             <div className="flex flex-wrap items-center gap-2">
               <Tooltip content={t('gantt.tracking_tooltip')} side="bottom">

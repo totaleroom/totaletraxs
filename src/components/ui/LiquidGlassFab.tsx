@@ -49,6 +49,10 @@ export const LiquidGlassFab: React.FC<LiquidGlassFabProps> = ({
 
   useEffect(() => {
     if (!isOpen) return undefined;
+    const isTouchOrMobile =
+      typeof window !== 'undefined' &&
+      (window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 768);
+    if (isTouchOrMobile) return undefined;
     const t = window.setTimeout(() => inputRef.current?.focus(), 90);
     return () => window.clearTimeout(t);
   }, [isOpen, mode]);

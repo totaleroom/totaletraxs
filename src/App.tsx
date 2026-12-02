@@ -1,32 +1,44 @@
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import {
+  Archive,
   Bell,
   Calendar as CalendarIcon,
+  CheckCircle2,
+  Copy,
   FolderKanban,
+  GanttChartSquare,
+  HardDrive,
+  Kanban,
   LayoutGrid,
-  LogIn,
-  Monitor,
-  Moon,
+  Lock,
   PanelLeftClose,
   PanelLeftOpen,
+  PauseCircle,
   Search,
   Settings,
-  Sun,
+  Table2,
+  Trash2,
   Upload,
   X,
 } from 'lucide-react';
-import { MainSection, ProjectViewMode, Task, ThemeMode } from './types/project';
+import { MainSection, ProjectViewMode, Task } from './types/project';
 import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext';
 import { VisualStudioProvider } from './context/VisualStudioContext';
 import {
   AsciiSkeleton,
   ErrorBoundary,
-  OfflineBanner,
   PWAInstallButton,
 } from './components/ui/EditorialPrimitives';
+import { useOnlineGate } from './hooks/useOnlineGate';
+import { WelcomePortalPage } from './components/WelcomePortalPage';
+import { OfflineLockScreen } from './components/OfflineLockScreen';
 import { MobileGenieSheet } from './components/ui/MobileGenieSheet';
-import { TactileSegmented } from './components/ui/TactileUI';
 import { Tooltip } from './components/ui/Tooltip';
+import {
+  ContextMenuItem,
+  ProductivityContextMenu,
+  shouldIgnoreContextMenu,
+} from './components/ui/ProductivityContextMenu';
 import { translate } from './lib/i18n';
 import { ActiveTimerBar } from './components/ActiveTimerBar';
 import { FileMenuBar } from './components/FileMenuBar';
@@ -71,11 +83,13 @@ const NAV_ITEMS: {
   { id: 'settings', labelKey: 'nav.settings', icon: Settings },
 ];
 
-const THEME_CYCLE: ThemeMode[] = ['light', 'dark', 'system'];
-
 const TotaleTraxsShell: React.FC = () => {
   const {
     user,
+    authReady,
+    vaultMeta,
+    vaultSyncState,
+    lastSavedIso,
     projects,
     tasks,
     activityLogs,
@@ -84,11 +98,16 @@ const TotaleTraxsShell: React.FC = () => {
     activeTimers,
     toasts,
     dismissToast,
-    signInWithGoogle,
     updatePreferences,
     markProjectOpened,
+    duplicateProject,
+    updateProject,
+    deleteProject,
   } = useWorkspace();
 
+  const onlineGate = useOnlineGate();
+
+  const [hasEnteredWorkspace, setHasEnteredWorkspace] = useState(false);
   const [section, setSection] = useState<MainSection>('overview');
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [projectViewMode, setProjectViewMode] = useState<ProjectViewMode>('task_sheet');
@@ -99,11 +118,15 @@ const TotaleTraxsShell: React.FC = () => {
   const [showGlobalSearch, setShowGlobalSearch] = useState(false);
   const [globalQuery, setGlobalQuery] = useState('');
   const [isMobile, setIsMobile] = useState(false);
+  const [sidebarProjectMenu, setSidebarProjectMenu] = useState<{
+    projectId: string;
+    x: number;
+    y: number;
+  } | null>(null);
 
   const lang = preferences.language || 'en';
   const t = (key: string, fallback?: string) => translate(lang, key, fallback);
   const sidebarCollapsed = Boolean(preferences.sidebarCollapsed);
-  const themeMode: ThemeMode = preferences.themeMode || 'light';
 
   useEffect(() => {
     const syncMobile = () => setIsMobile(window.innerWidth < 768);
@@ -115,14 +138,6 @@ const TotaleTraxsShell: React.FC = () => {
   const toggleSidebar = () => {
     updatePreferences({ sidebarCollapsed: !sidebarCollapsed });
   };
-
-  const cycleTheme = () => {
-    const idx = THEME_CYCLE.indexOf(themeMode);
-    const next = THEME_CYCLE[(idx + 1) % THEME_CYCLE.length];
-    updatePreferences({ themeMode: next });
-  };
-
-  const ThemeIcon = themeMode === 'dark' ? Moon : themeMode === 'system' ? Monitor : Sun;
 
   // Keyboard shortcuts: Ctrl/Cmd+B (sidebar), Ctrl/Cmd+K (search)
   useEffect(() => {
@@ -293,9 +308,42 @@ const TotaleTraxsShell: React.FC = () => {
       projectViewMode === 'task_sheet' ||
       projectViewMode === 'board');
 
+  // Hydrate Local Vault metadata before showing entry portal
+  if (!authReady) {
+    return (
+      <div className="h-[100dvh] w-full bg-[var(--bg-canvas)] text-[var(--text-primary)] flex items-center justify-center p-6">
+        <div className="flex flex-col items-center gap-3">
+          <TotaleTraxsLogo height={18} />
+          <span className="font-mono text-[11px] text-[var(--text-tertiary)]">
+            Initializing Local Vault…
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  // Independent Dramatic Full-Motion Dither Welcome Portal (always entry gate on Web & PWA)
+  if (!hasEnteredWorkspace) {
+    return (
+      <WelcomePortalPage
+        onlineGate={onlineGate}
+        onEnterWorkspace={() => setHasEnteredWorkspace(true)}
+      />
+    );
+  }
+
   return (
     <div className="h-[100dvh] overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)] flex flex-col">
-      <OfflineBanner />
+      {/* Instant Non-Destructive Connection Lock Screen whenever internet disconnects */}
+      {!onlineGate.isOnline && (
+        <OfflineLockScreen
+          onlineGate={onlineGate}
+          vaultMeta={vaultMeta}
+          lastSavedIso={lastSavedIso}
+          language={lang}
+          onReturnToPortal={() => setHasEnteredWorkspace(false)}
+        />
+      )}
 
       <div className="flex-1 flex min-h-0 overflow-hidden">
         {/* Desktop Collapsible Editorial Rail (Fixed flex sibling — zero sticky scroll jitter) */}
@@ -481,6 +529,12 @@ const TotaleTraxsShell: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => openProject(p.id, projectViewMode)}
+                          onContextMenu={(e) => {
+                            if (shouldIgnoreContextMenu(e)) return;
+                            e.preventDefault();
+                            e.stopPropagation();
+                            setSidebarProjectMenu({ projectId: p.id, x: e.clientX, y: e.clientY });
+                          }}
                           aria-label={p.name}
                           className={`relative w-9 h-9 shrink-0 rounded-[8px] flex items-center justify-center font-mono text-[11px] tracking-tight tactile-press ${
                             isSelected
@@ -504,6 +558,12 @@ const TotaleTraxsShell: React.FC = () => {
                       key={p.id}
                       type="button"
                       onClick={() => openProject(p.id, projectViewMode)}
+                      onContextMenu={(e) => {
+                        if (shouldIgnoreContextMenu(e)) return;
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setSidebarProjectMenu({ projectId: p.id, x: e.clientX, y: e.clientY });
+                      }}
                       className={`group relative w-full px-2 py-1.5 rounded-[8px] text-left text-xs tactile-press flex items-center gap-2 min-w-0 ${
                         isSelected
                           ? 'text-[var(--text-primary)] font-semibold'
@@ -540,94 +600,82 @@ const TotaleTraxsShell: React.FC = () => {
             onInspectTask={setInspectedTask}
           />
 
-          {/* Theme Switcher & Account Footer */}
+          {/* Account & Local Vault Footer (Theme selection centralized in Settings) */}
           <div
             className={`shrink-0 border-t border-[var(--border-subtle)] bg-[var(--bg-sidebar)] flex flex-col ${
               sidebarCollapsed ? 'py-2 px-0 items-center gap-1.5' : 'p-2.5 gap-2'
             }`}
           >
-            {/* DieCut.Room Spring-Animated Theme Toggle */}
-            {sidebarCollapsed ? (
-              <Tooltip content={t('theme.toggleTooltip')} side="right">
-                <button
-                  type="button"
-                  onClick={cycleTheme}
-                  aria-label={t('theme.toggleTooltip')}
-                  className="w-9 h-9 shrink-0 rounded-[8px] flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-subtle)] tactile-press"
-                >
-                  <ThemeIcon className="w-4 h-4" />
-                </button>
-              </Tooltip>
-            ) : (
-              <TactileSegmented<ThemeMode>
-                layoutId="sidebar-theme-segmented"
-                size="xs"
-                fullWidth
-                value={themeMode}
-                onChange={(mode) => updatePreferences({ themeMode: mode })}
-                options={[
-                  { value: 'light', label: t('theme.light'), icon: <Sun className="w-3 h-3" /> },
-                  { value: 'dark', label: t('theme.dark'), icon: <Moon className="w-3 h-3" /> },
-                  { value: 'system', label: t('theme.system'), icon: <Monitor className="w-3 h-3" /> },
-                ]}
-              />
-            )}
-
             {!sidebarCollapsed && <PWAInstallButton compact />}
 
-            {user ? (
-              sidebarCollapsed ? (
-                <Tooltip content={user.displayName || 'Workspace Owner'} side="right">
+            {sidebarCollapsed ? (
+              <div className="flex flex-col items-center gap-1.5">
+                <Tooltip
+                  content={`${user?.displayName || preferences.displayName || 'Operator'} · ${
+                    vaultMeta?.folderName || 'Local Vault'
+                  }`}
+                  side="right"
+                >
                   <button
                     type="button"
                     onClick={() => setSection('settings')}
-                    aria-label={user.displayName || 'Workspace Owner'}
+                    aria-label="Local Vault Settings"
                     className="w-9 h-9 rounded-[8px] flex items-center justify-center hover:bg-[var(--bg-surface-subtle)] tactile-press"
                   >
                     <span className="w-7 h-7 rounded-[6px] bg-[var(--primary-bg)] text-[var(--primary-fg)] font-mono text-xs font-semibold flex items-center justify-center shrink-0">
-                      {(user.displayName || user.email || 'U').charAt(0).toUpperCase()}
+                      {(user?.displayName || preferences.displayName || 'O')
+                        .charAt(0)
+                        .toUpperCase()}
                     </span>
                   </button>
                 </Tooltip>
-              ) : (
+                <Tooltip content="Lock & Return to Welcome Portal" side="right">
+                  <button
+                    type="button"
+                    onClick={() => setHasEnteredWorkspace(false)}
+                    aria-label="Lock and return to Welcome Portal"
+                    className="w-9 h-9 rounded-[8px] flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-subtle)] tactile-press"
+                  >
+                    <Lock className="w-3.5 h-3.5" />
+                  </button>
+                </Tooltip>
+              </div>
+            ) : (
+              <div className="flex items-center gap-1">
                 <button
                   type="button"
                   onClick={() => setSection('settings')}
-                  className="w-full py-1.5 gap-2.5 px-2 rounded-[8px] text-left hover:bg-[var(--bg-surface-subtle)] tactile-press flex items-center"
+                  className="flex-1 min-w-0 py-1.5 gap-2 px-2 rounded-[8px] text-left hover:bg-[var(--bg-surface-subtle)] tactile-press flex items-center"
                 >
                   <span className="w-7 h-7 rounded-[6px] bg-[var(--primary-bg)] text-[var(--primary-fg)] font-mono text-xs font-semibold flex items-center justify-center shrink-0">
-                    {(user.displayName || user.email || 'U').charAt(0).toUpperCase()}
+                    {(user?.displayName || preferences.displayName || 'O')
+                      .charAt(0)
+                      .toUpperCase()}
                   </span>
                   <div className="min-w-0 flex-1">
                     <MarqueeText className="text-xs font-medium text-[var(--text-primary)]">
-                      {user.displayName || 'Workspace Owner'}
+                      {user?.displayName || preferences.displayName || 'Workspace Owner'}
                     </MarqueeText>
-                    <p className="text-[10px] text-[var(--text-tertiary)] truncate">
-                      {t('nav.cloudSynced', 'Cloud synced')}
+                    <p className="text-[10px] text-[var(--text-tertiary)] truncate flex items-center gap-1">
+                      <HardDrive className="w-2.5 h-2.5 shrink-0 text-[var(--accent-primary)]" />
+                      <span className="truncate font-mono">
+                        {vaultMeta?.folderName || 'Local Vault'}
+                      </span>
+                      {vaultSyncState === 'syncing' && <span>· …</span>}
                     </p>
                   </div>
                 </button>
-              )
-            ) : sidebarCollapsed ? (
-              <Tooltip content={t('nav.signInCloud', 'Sign in to Cloud Sync')} side="right">
-                <button
-                  type="button"
-                  onClick={signInWithGoogle}
-                  aria-label={t('nav.signInCloud', 'Sign in to Cloud Sync')}
-                  className="w-9 h-9 px-0 rounded-[8px] inline-flex items-center justify-center text-xs font-semibold tactile-btn-primary"
-                >
-                  <LogIn className="w-4 h-4 shrink-0" />
-                </button>
-              </Tooltip>
-            ) : (
-              <button
-                type="button"
-                onClick={signInWithGoogle}
-                className="w-full h-[34px] px-3 rounded-[8px] inline-flex items-center justify-center gap-2 text-xs font-semibold tactile-btn-primary"
-              >
-                <LogIn className="w-3.5 h-3.5 shrink-0" />
-                <span>{t('nav.signIn', 'Sign in')}</span>
-              </button>
+                <Tooltip content="Lock & Welcome Portal" side="top">
+                  <button
+                    type="button"
+                    onClick={() => setHasEnteredWorkspace(false)}
+                    aria-label="Lock and return to Welcome Portal"
+                    className="w-8 h-8 rounded-[7px] shrink-0 flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-subtle)] tactile-press"
+                  >
+                    <Lock className="w-3.5 h-3.5" />
+                  </button>
+                </Tooltip>
+              </div>
             )}
           </div>
         </aside>
@@ -678,16 +726,6 @@ const TotaleTraxsShell: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-              {/* Mobile quick Light/Dark toggle */}
-              <button
-                type="button"
-                onClick={cycleTheme}
-                aria-label={t('theme.toggleTooltip')}
-                className="lg:hidden min-w-[38px] min-h-[38px] rounded-[6px] flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--ink-3)] tactile-press"
-              >
-                <ThemeIcon className="w-4 h-4" />
-              </button>
-
               <Tooltip content="Search workspace (Ctrl+K)" side="bottom">
                 <button
                   type="button"
@@ -724,7 +762,7 @@ const TotaleTraxsShell: React.FC = () => {
           <main
             className={
               isFullHeightView
-                ? 'flex-1 min-h-0 flex flex-col w-full max-w-none px-3 sm:px-4 lg:px-5 pt-2.5 pb-20 lg:pb-2.5 overflow-y-auto md:overflow-hidden viewport-scroller'
+                ? 'flex-1 min-h-0 flex flex-col w-full max-w-none px-2 sm:px-4 lg:px-5 pt-1.5 sm:pt-2.5 pb-[60px] lg:pb-2.5 overflow-hidden viewport-scroller'
                 : 'flex-1 min-h-0 overflow-y-auto viewport-scroller'
             }
           >
@@ -732,7 +770,7 @@ const TotaleTraxsShell: React.FC = () => {
               className={
                 isFullHeightView
                   ? 'flex-1 min-h-0 flex flex-col w-full'
-                  : 'w-full max-w-[1380px] mx-auto px-3.5 sm:px-5 lg:px-7 py-4 sm:py-5 pb-24 lg:pb-10'
+                  : 'w-full max-w-[1380px] mx-auto px-3 sm:px-5 lg:px-7 py-3 sm:py-5 pb-20 lg:pb-10'
               }
             >
             <Suspense fallback={<AsciiSkeleton rows={7} title="Loading view…" />}>
@@ -777,7 +815,10 @@ const TotaleTraxsShell: React.FC = () => {
               )}
 
               {section === 'settings' && (
-                <SettingsPage onOpenImport={() => setShowImportModal(true)} />
+                <SettingsPage
+                  onOpenImport={() => setShowImportModal(true)}
+                  onLockToPortal={() => setHasEnteredWorkspace(false)}
+                />
               )}
             </Suspense>
             </div>
@@ -939,6 +980,91 @@ const TotaleTraxsShell: React.FC = () => {
           ))}
         </div>
       )}
+      {/* Sidebar Project Right-Click Context Menu */}
+      {sidebarProjectMenu && (() => {
+        const ctxProj = projects.find((p) => p.id === sidebarProjectMenu.projectId);
+        if (!ctxProj) return null;
+        const items: ContextMenuItem[] = [
+          {
+            id: 'open-sheet',
+            label: lang === 'id' ? 'Buka Work Items' : 'Open Work Items',
+            icon: <Table2 className="w-3.5 h-3.5" />,
+            onSelect: () => openProject(ctxProj.id, 'task_sheet'),
+          },
+          {
+            id: 'open-gantt',
+            label: lang === 'id' ? 'Buka Gantt Chart' : 'Open Gantt Chart',
+            icon: <GanttChartSquare className="w-3.5 h-3.5" />,
+            onSelect: () => openProject(ctxProj.id, 'gantt'),
+          },
+          {
+            id: 'open-board',
+            label: lang === 'id' ? 'Buka Kanban Board' : 'Open Kanban Board',
+            icon: <Kanban className="w-3.5 h-3.5" />,
+            onSelect: () => openProject(ctxProj.id, 'board'),
+          },
+          {
+            id: 'duplicate',
+            label: lang === 'id' ? 'Duplikat Proyek' : 'Duplicate Project',
+            icon: <Copy className="w-3.5 h-3.5" />,
+            dividerBefore: true,
+            onSelect: () => void duplicateProject(ctxProj.id),
+          },
+          {
+            id: 'status-hold',
+            label:
+              ctxProj.status === 'on_hold'
+                ? lang === 'id'
+                  ? 'Aktifkan Kembali'
+                  : 'Resume Active'
+                : lang === 'id'
+                ? 'Tandai Ditunda (On Hold)'
+                : 'Mark On Hold',
+            icon: <PauseCircle className="w-3.5 h-3.5" />,
+            onSelect: () =>
+              void updateProject(ctxProj.id, {
+                status: ctxProj.status === 'on_hold' ? 'active' : 'on_hold',
+              }),
+          },
+          {
+            id: 'status-complete',
+            label: lang === 'id' ? 'Tandai Selesai' : 'Mark Completed',
+            icon: <CheckCircle2 className="w-3.5 h-3.5" />,
+            active: ctxProj.status === 'completed',
+            onSelect: () => void updateProject(ctxProj.id, { status: 'completed' }),
+          },
+          {
+            id: 'archive',
+            label: lang === 'id' ? 'Arsipkan Proyek' : 'Archive Project',
+            icon: <Archive className="w-3.5 h-3.5" />,
+            dividerBefore: true,
+            onSelect: () => {
+              void updateProject(ctxProj.id, { status: 'archived' });
+              if (selectedProjectId === ctxProj.id) setSelectedProjectId(null);
+            },
+          },
+          {
+            id: 'delete',
+            label: lang === 'id' ? 'Hapus Proyek' : 'Delete Project',
+            icon: <Trash2 className="w-3.5 h-3.5" />,
+            danger: true,
+            onSelect: () => {
+              void deleteProject(ctxProj.id);
+              if (selectedProjectId === ctxProj.id) setSelectedProjectId(null);
+            },
+          },
+        ];
+        return (
+          <ProductivityContextMenu
+            x={sidebarProjectMenu.x}
+            y={sidebarProjectMenu.y}
+            title={ctxProj.name}
+            subtitle={`${ctxProj.workspaceName} / ${ctxProj.category}`}
+            items={items}
+            onClose={() => setSidebarProjectMenu(null)}
+          />
+        );
+      })()}
     </div>
   );
 };

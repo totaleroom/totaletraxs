@@ -22,7 +22,7 @@ import {
 } from '../lib/importers';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { PROJECT_COVERS } from '../data/sampleData';
-import { sanitizeId } from '../lib/firebase';
+import { sanitizeId } from '../lib/sanitize';
 import { formatShortDate } from '../lib/scheduler';
 import type { MppDiagnosticReport } from '../types/project';
 

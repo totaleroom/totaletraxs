@@ -4,6 +4,7 @@ export type ProgressRollupMode = 'weighted' | 'average' | 'manual';
 
 export type TaskLevel = 'phase' | 'activity' | 'subactivity' | 'subtask';
 export type TaskStatus = 'not_started' | 'in_progress' | 'blocked' | 'in_review' | 'completed' | 'archived';
+export type TaskHighlightColor = 'none' | 'amber' | 'sage' | 'sky' | 'rose' | 'lavender' | 'sand';
 export type DependencyType = 'FS' | 'SS' | 'FF' | 'SF';
 export type SchedulingMode = 'auto' | 'manual';
 export type DurationUnit = 'days' | 'hours' | 'weeks' | 'elapsed_days';
@@ -158,6 +159,7 @@ export interface Task {
   level: TaskLevel;
   name: string;
   description: string;
+  note?: string;
   schedulingMode?: SchedulingMode; // default 'auto'
   startDate: string; // YYYY-MM-DD
   endDate: string; // YYYY-MM-DD
@@ -183,6 +185,7 @@ export interface Task {
   checklist: ChecklistItem[];
   comments: TaskComment[];
   attachments: ReferenceAttachment[];
+  highlightColor?: TaskHighlightColor;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -250,11 +253,28 @@ export type DisplayPropertyKey =
   | 'dependencies'
   | 'hours';
 
+export type WorkItemColumnKey =
+  | 'wbs'
+  | 'mode'
+  | 'priority'
+  | 'duration'
+  | 'start'
+  | 'finish'
+  | 'predecessors'
+  | 'constraint'
+  | 'slack'
+  | 'progress'
+  | 'hours'
+  | 'assignee'
+  | 'notes';
+
 export interface DisplayOptions {
   groupBy: DisplayGroupBy;
   orderBy: DisplayOrderBy;
   density: DisplayDensity;
   showProperties: DisplayPropertyKey[];
+  workItemColumnOrder?: WorkItemColumnKey[];
+  hiddenWorkItemColumns?: WorkItemColumnKey[];
 }
 
 export interface GanttCustomColors {

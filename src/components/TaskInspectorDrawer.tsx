@@ -782,6 +782,27 @@ export const TaskInspectorDrawer: React.FC<TaskInspectorDrawerProps> = ({ task, 
             </div>
           </div>
 
+          {/* Quick Inline Note (synced with Work Items Notes column) */}
+          <div>
+            <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">
+              Quick Note (Work Items Column)
+            </label>
+            <input
+              type="text"
+              value={liveTask.note || ''}
+              onChange={(e) =>
+                updateTask(
+                  liveTask.projectId,
+                  liveTask.id,
+                  { note: e.target.value },
+                  { cascadeDependencies: false }
+                )
+              }
+              placeholder="Short inline note shown directly in the Work Items table…"
+              className="tactile-well w-full h-[34px] px-3 text-xs text-[var(--text-field)]"
+            />
+          </div>
+
           {/* Description */}
           <div>
             <label className="block text-xs font-medium text-[var(--text-secondary)] mb-1.5">

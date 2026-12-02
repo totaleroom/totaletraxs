@@ -26,7 +26,7 @@ Project planners, engineers, and operations teams have been forced into an outda
 - **Spreadsheet trackers (Smartsheet)** feel familiar — until dependency chains break, baselines drift, and per-user enterprise add-ons multiply your annual bill.
 - **All-in-one work apps (ClickUp)** pack hundreds of widgets — yet struggle with real working-day calendars, negative lead/lag formulas, native `.mpp` binary schedules, and clean visual focus on high-density schedules.
 
-**Totale Traxs** closes that gap. Built on the **Inkpress Editorial Print & Dither** visual language, it combines a deterministic **Layer 2 CPM Scheduling Engine**, a **Layer 3 Native Document Interoperability Engine** (`.mpp`, MSPDI `.xml`, MS Project `.pdf`, `.xlsx`, `.csv`, `.svg`), and **10 synchronized views** inside a fast, offline-capable PWA that runs comfortably on a single **2 vCPU / 8 GB RAM Debian 13 VPS**.
+**Totale Traxs** closes that gap. Built on the **Inkpress Editorial Print & Dither** visual language with **100% self-hosted typography** (`public/fonts/*.woff2`), it combines a deterministic **Layer 2 CPM Scheduling Engine**, a **Layer 3 Native Document Interoperability Engine** (`.mpp`, MSPDI `.xml`, MS Project `.pdf`, `.xlsx`, `.csv`, `.svg`), **Local Device Folder Vault + IndexedDB storage**, and **10 synchronized views** inside a fast, installable PWA that runs comfortably on a single **2 vCPU / 8 GB RAM Debian 13 VPS**.
 
 ---
 
@@ -35,13 +35,13 @@ Project planners, engineers, and operations teams have been forced into an outda
 | Evaluation Dimension | **Totale Traxs** | **Microsoft Project** | **Smartsheet** | **ClickUp** |
 | :--- | :--- | :--- | :--- | :--- |
 | **Critical Path Method (CPM)** | **Full native pass**: ES/EF, LS/LF, Total & Free Slack, Critical & Near-Critical paths | Full desktop CPM (Windows-first) | Basic critical path highlight; limited slack math | Basic critical path; no full PERT/slack audit |
-| **Dependencies & Constraints** | **FS, SS, FF, SF** + lag/lead + **all 8 constraints** (`ASAP`, `ALAP`, `MSO`, `MFO`, `SNET`, `SNLT`, `FNET`, `FNLT`) + Deadlines | Full support (desktop) | FS/SS/FF/SF with lag; no full 8-constraint engine | Basic dependencies; lacks formal constraint engine |
+| **Dependencies & Constraints** | **FS, SS, FF, SF** + lag/lead + **all 8 constraints** (`ASAP`, `ALAP`, `MSO`, `MFO`, `SNET`, `SNLT`, `FNET`, `FNLT`) + Deadlines + Row `#` quick predecessors & Start/Finish drag-to-link | Full support (desktop) | FS/SS/FF/SF with lag; no full 8-constraint engine | Basic dependencies; lacks formal constraint engine |
 | **Native `.mpp` & MS Project Interop** | **Native binary `.mpp` extractor** (OLE2 CFBF + XOR unmasking) + **In-app MPP Diagnostics** + lossless **MSPDI `.xml`** + **MS Project `.pdf` schedule extractor** | Native `.mpp` (proprietary lock-in) | Basic import only; loses deep constraints & baselines | Limited import; frequent date/predecessor drift |
-| **Interactive Gantt Precision** | **Auto-hover & click-to-pin date crosshair** across Day/Week/Month/Quarter/Year, sticky Today + off-screen direction pill, active row highlighting, 12 color themes | Dense legacy UI; weak zoom inspection | Functional Gantt; dated visual hierarchy | Visually noisy on 50+ task WBS schedules |
-| **Self-Hosting & Data Sovereignty** | **100% self-hostable** (Docker, Dokploy, or bare-metal Debian 13) with optional Firebase cloud sync | Cloud or Windows desktop only | Closed SaaS cloud only | Closed SaaS cloud only |
+| **Interactive Gantt & Work Items** | **Auto-hover & click-to-pin date crosshair**, drag-to-reorder/nest WBS rows, inline Notes, customizable column order, `(?)` terminology tooltips, multi-select bulk delete, synced highlights & contextual right-click menus | Dense legacy UI; weak zoom inspection | Functional Gantt; dated visual hierarchy | Visually noisy on 50+ task WBS schedules |
+| **Self-Hosting & Data Sovereignty** | **100% self-hostable** (Docker, Dokploy, or bare-metal Debian 13), **Local Device Folder Vault + IndexedDB**, and **self-hosted `.woff2` fonts** with zero external font CDN calls | Cloud or Windows desktop only | Closed SaaS cloud only | Closed SaaS cloud only |
 | **Pricing & Total Cost of Ownership** | **Zero per-seat SaaS tax** — run your entire workspace on one ~$6–$15/mo VPS | $30–$55+ / user / month | $9–$32+ / user / month + add-ons | $7–$19+ / user / month + AI add-on |
 | **AI Scheduling Safety** | **Deterministic Audit + What-If Simulator + Preview-Before-Apply** Gemini NL commands (never mutates silently) | Copilot add-on (extra seat fee) | Paid add-on; limited CPM simulation | Paid AI add-on; general text focus |
-| **Offline Resilience & Speed** | **Installable PWA** with instant local responsiveness, Undo/Redo stack & crash recovery | Desktop offline only | Requires live connection | Heavy client bundle; lag on large lists |
+| **Real-Date Awareness & Speed** | **Installable PWA** with **Real-Date Aurora Red alerts & header ticker**, Undo/Redo stack, and instant local speed | Desktop offline only | Requires live connection | Heavy client bundle; lag on large lists |
 
 ---
 
@@ -52,18 +52,22 @@ Every view in Totale Traxs is backed by one reactive canonical state store. Drag
 1. **Project Overview** — Executive KPIs, completion health, baseline variance table, and live compatibility verification.
 2. **Interactive Gantt Chart** — 5 zoom scales (*Day, Week, Month, Quarter, Year*), Fit-to-Screen, grab-to-pan, drag-to-move, edge-resize, drag-to-link FS handles, **auto-hover & click-to-pin column/date crosshair**, active-task row highlighting, quick-add from clicked date, **sticky vertical Today marker + off-screen directional jump pill (`← Today` / `Today →`)**, 12 Gantt Color Studio themes, and vector `.svg` export.
 3. **Tracking Gantt** — Dual-bar Baseline vs. Actual schedule comparison with variance day readouts (`+3d` / `-2d`).
-4. **Task Sheet** — Microsoft Project-style inline WBS spreadsheet with Auto/Manual scheduling mode, inline Predecessor formulas, Constraints, Deadlines, Total/Free Slack, Indent/Outdent, Move, and Bulk Edit.
+4. **Work Items (Task Sheet)** — Microsoft Project-style inline WBS spreadsheet with **row `#` quick predecessor input** (e.g. `1, 2` or `2FS+1d, 3SS`), **drag-to-reorder & drop-in-middle sub-task nesting**, **Start/Finish drag-to-link with lag confirmation popup**, **inline Notes column** with automatic message indicator for tasks containing notes or checklists, **Columns ordering & visibility popover**, **`(?)` header help popovers** explaining CPM/WBS terms, **multi-select bulk edit & bulk delete**, and **synced row background highlights**.
 5. **Resource Sheet** — Work, Material, and Cost resources with Max Units %, Standard/Overtime rates, Peak Load, and budget rollup.
 6. **Resource Usage** — Time-phased daily allocation heatmap with automatic over-allocation flags and non-destructive Resource Leveling proposals.
 7. **Network / PERT Diagram** — Interactive CPM node graph surfacing `ES/EF`, `LS/LF`, Total Slack, and Critical Path chains.
-8. **Calendar View** — Clean editorial calendar unified with project deadlines and custom events.
+8. **Calendar View** — Clean editorial calendar unified with project deadlines, custom events, and contextual right-click actions.
 9. **Executive Timeline** — Condensed milestone and phase summary view for stakeholder briefings.
-10. **Kanban Board** — Status-driven execution board synchronized directly with task progress and WBS metadata.
+10. **Kanban Board** — Status-driven execution board synchronized directly with task progress, row highlight colors, and WBS metadata.
 
-### Built-In Productivity & Governance
+### Built-In Productivity, Identity & Governance
+- **Contextual Right-Click Menus & Synced Highlights**: Right-click tasks in Work Items, Gantt Chart, Kanban Board, Calendar, or project lists in the Sidebar & Overview for rapid color highlighting (synced across Work Items, Gantt rows, and Board cards), indent/outdent, duplication, timer control, dependency linking, and deletion.
+- **Real-Date Aurora Red Alerts & Running Ticker**: Tasks running today or past due automatically trigger a pulsing Aurora Red row highlight, session notification alerts, and a smooth scrolling running-text ticker in the active project header.
+- **Cover Identity Studio (Stipple-Bleed Liquid Ink & Image Upload)**: Create or edit projects with direct cover image upload or an interactive **Stipple-Bleed Liquid Ink Draw** canvas — single strokes render solid with fine capillary stipple rims, while touching or crossing lines organically widen and erode into airy non-solid stippled ink grain over the active Light/Dark theme canvas.
+- **Local Device Folder Vault & Go-Live Clear Data**: Store projects directly in a chosen OS folder (File System Access API / OPFS + IndexedDB) with timestamped snapshots, portable `.json` backup/restore, centralized Light/Dark/System theme settings, and a dedicated **Clear All Projects & Data** control in Settings for a clean Go-Live fresh start without demo placeholder resurrection.
 - **Full File Management Bar (`FileMenuBar`)**: `New` (Blank / Template / Import / Duplicate), `Open`, `Open Recent`, `Save`, `Save As / Export`, `Save a Copy`, `Version History & Baselines`, `Revert to Saved`, `Project Properties & Working Calendar`, Undo/Redo history, and full keyboard shortcuts (`Ctrl/Cmd + N, O, S, Shift+S, Z, Shift+Z, Esc`).
 - **Intelligent Project Assistant (`AssistantDrawer`)**: 4-tab side drawer providing deterministic **Schedule Audit**, non-destructive **What-If Simulator**, **Smart CPM Recovery**, and server-side **Natural-Language Commands** (powered by Gemini with mandatory diff preview and user confirmation).
-- **Inkpress Editorial UI System**: Archival Warm Paper & Carbon Ink (Light) paired with Obsidian Print Studio (Dark), Vermilion focal accents, collapsible desktop editorial rail, and full design specification in [`DESIGN.md`](./DESIGN.md).
+- **Inkpress Editorial UI & Self-Hosted Fonts**: Archival Warm Paper & Carbon Ink (Light) paired with Obsidian Print Studio (Dark), Vermilion focal accents, **all 7 core font families self-hosted inside `public/fonts/*.woff2`** (zero Google Fonts CDN calls on deploy), and full design specification in [`DESIGN.md`](./DESIGN.md).
 
 ---
 
@@ -87,7 +91,7 @@ Totale Traxs takes file compatibility seriously — it never fakes `.mpp` suppor
 ```text
 ┌───────────────────────────────────────────────────────────────────────────┐
 │ Layer 1 — Frontend Workspace & Synchronized Views (React 19 + Tailwind 4) │
-│   10 Views · FileMenuBar · Import Wizard & MPP Diagnostics · PWA Offline  │
+│   10 Views · Local Vault · Stipple-Bleed Cover Studio · Self-Hosted Fonts │
 ├───────────────────────────────────────────────────────────────────────────┤
 │ Layer 2 — Canonical Scheduling & CPM Engine (TypeScript · Deterministic)  │
 │   Working Calendars · 8 Constraints · Forward/Backward CPM · WBS Tree     │

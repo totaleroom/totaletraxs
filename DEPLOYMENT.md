@@ -36,13 +36,14 @@ Before deploying to your custom domain (e.g., `https://traxs.yourdomain.com`):
    sudo ufw allow 443/tcp
    sudo ufw --force enable
    ```
-3. **Firebase Authentication Authorized Domain** *(Critical for Cloud Sync / Google Sign-In)*:
-   - Open the **Firebase Console** → **Authentication** → **Settings** → **Authorized domains**.
-   - Click **Add domain** and add `traxs.yourdomain.com`.
-   - Without this step, Google Sign-In popups will fail with `auth/unauthorized-domain` on your live VPS.
+3. **Self-Hosted Typography & Offline Assets (Built-In)**:
+   - All 7 font families (`public/fonts/*.woff2`) are committed directly inside the repository, copied into `dist/fonts/` during `npm run build`, and precached by the PWA Service Worker. No external Google Fonts CDN access is required on production networks.
 4. **Reverse Proxy Body Size Limit**:
    - Totale Traxs accepts `.mpp` and `.pdf` files up to **20 MB** (encoded as base64 JSON up to **28 MB**).
    - Ensure your reverse proxy allows at least **`30m` / `32MB`** request bodies (configured explicitly below).
+5. **Firebase Authentication Authorized Domain** *(Optional — only if you enable Firebase Cloud Sync)*:
+   - Default persistence uses **Local Device Folder Vault (File System Access API / OPFS) + IndexedDB** with zero external database lock-in.
+   - If you additionally enable Firebase Authentication, add `traxs.yourdomain.com` under **Firebase Console** → **Authentication** → **Settings** → **Authorized domains**.
 
 ---
 
@@ -75,10 +76,13 @@ Dokploy integrates cleanly with the repository's root `Dockerfile` and `docker-c
    - Built directly into the `Dockerfile` (`GET http://127.0.0.1:3000/api/health` every 30s).
 8. **Auto-Deploy on Squash Merge to `main`**:
    - Copy the **Dokploy Deploy Webhook URL** (or enable GitHub App auto-deploy) so every Squash & Merge into `main` automatically rebuilds and rolls out with zero manual SSH steps.
-9. Click **Deploy** and verify:
+9. Click **Deploy** and verify both API health and self-hosted font delivery:
    ```bash
    curl -fsS https://traxs.yourdomain.com/api/health
    # Expected: {"ok":true,"engine":{...},"assistantAvailable":true|false}
+
+   curl -fsSI https://traxs.yourdomain.com/fonts/dm-sans-normal-400-latin.woff2 | head -n 5
+   # Expected: HTTP/2 200 (content-type: font/woff2)
    ```
 
 ### Option A2 — Dokploy Compose Stack
@@ -277,11 +281,17 @@ sudo swapon /swapfile
 echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
 ```
 
+### Go-Live Fresh Start (Removing Demo Placeholder Data)
+Before handing a live workspace to your team or starting production schedules:
+1. Open **Settings** → **Local Vault & Sync**.
+2. Scroll to **Clear Data for Go-Live** and click **Clear All Projects & Data** (confirmed in-app).
+3. All demo placeholder projects, tasks, time entries, checkpoints, activity logs, and calendar events are wiped from IndexedDB and your linked Local Vault folder, while your operator profile, theme, language, and Local Vault connection stay intact. Reloading the app will stay clean and will **not** re-seed sample projects.
+
 ### Optional Aspose.Tasks `.mpp` Write Sidecar
 If your organization holds a commercial Aspose.Tasks license and needs **binary `.mpp` export**, deploy the sidecar internally on the same Docker network and point `MPP_SIDECAR_URL` to its HTTPS/internal endpoint (`POST /parse-mpp`, `POST /export-mpp`).
 
-### Firestore Security Rules Updates
-Whenever `firestore.rules` changes in a PR, deploy updated rules after merging:
+### Firestore Security Rules Updates *(Optional)*
+If you use optional Firestore sync and `firestore.rules` changes in a PR, deploy updated rules after merging:
 ```bash
 firebase deploy --only firestore:rules
 ```
@@ -293,7 +303,8 @@ firebase deploy --only firestore:rules
 | Symptom | Root Cause | Fix |
 | :--- | :--- | :--- |
 | `413 Request Entity Too Large` on `.mpp`/`.pdf` upload | Nginx/Caddy/Traefik default 1–10 MB body limit | Increase proxy body limit to `32MB` (`client_max_body_size 32M` in Nginx or `request_body { max_size 32MB }` in Caddy) |
-| Google Sign-In fails with `auth/unauthorized-domain` | Custom VPS domain not registered in Firebase | Add your production hostname under Firebase Console → Authentication → Settings → Authorized domains |
+| Fonts fall back to system sans after deploy | `dist/fonts/` missing or stale Service Worker cache | Verify `public/fonts/*.woff2` exists in Git and `dist/fonts/` after `npm run build`, then hard-reload to activate the new PWA worker |
 | `502 Bad Gateway` immediately after deploy | Container still booting or failed `dist/` build | Check logs (`docker logs totale-traxs --tail 100` or `journalctl -u totale-traxs -n 100`) and verify `npm run build` succeeded |
 | AI Assistant tab says unavailable | `GEMINI_API_KEY` empty or placeholder | Set a valid server-side `GEMINI_API_KEY` in Dokploy / `.env` and restart; verify `assistantAvailable: true` on `/api/health` |
 | High RAM during Docker build on 2 vCPU host | Concurrent builds without swap | Enable 2 GB swap and avoid running parallel Dokploy builds simultaneously |
+| Google Sign-In fails with `auth/unauthorized-domain` *(optional Firebase)* | Custom VPS domain not registered in Firebase | Add your production hostname under Firebase Console → Authentication → Settings → Authorized domains |
