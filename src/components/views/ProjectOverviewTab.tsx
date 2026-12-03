@@ -111,7 +111,7 @@ export const ProjectOverviewTab: React.FC<ProjectOverviewTabProps> = ({
     () =>
       openTasks
         .filter((t) => t.endDate >= today && t.endDate <= weekAhead)
-        .sort((a, b) => a.endDate.localeCompare(b.endDate)),
+        .toSorted((a, b) => a.endDate.localeCompare(b.endDate)),
     [openTasks, today, weekAhead]
   );
 
@@ -158,7 +158,7 @@ export const ProjectOverviewTab: React.FC<ProjectOverviewTabProps> = ({
     }
     return Array.from(map.entries())
       .map(([name, count]) => ({ name, count }))
-      .sort((a, b) => b.count - a.count)
+      .toSorted((a, b) => b.count - a.count)
       .slice(0, 6);
   }, [openTasks]);
 

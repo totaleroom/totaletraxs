@@ -115,12 +115,12 @@ function paperGrain(x: number, y: number): number {
 async function compressImageFileToDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Failed to read image file'));
-    reader.onload = () => {
+    reader.addEventListener('error', () => reject(new Error('Failed to read image file')));
+    reader.addEventListener('load', () => {
       const src = String(reader.result || '');
       const img = new Image();
-      img.onerror = () => reject(new Error('Invalid image file'));
-      img.onload = () => {
+      img.addEventListener('error', () => reject(new Error('Invalid image file')));
+      img.addEventListener('load', () => {
         const maxW = 1280;
         const maxH = 720;
         let w = img.naturalWidth || maxW;
@@ -143,9 +143,9 @@ async function compressImageFileToDataUrl(file: File): Promise<string> {
         } else {
           resolve(off.toDataURL('image/jpeg', 0.86));
         }
-      };
+      });
       img.src = src;
-    };
+    });
     reader.readAsDataURL(file);
   });
 }

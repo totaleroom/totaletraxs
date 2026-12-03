@@ -5,9 +5,12 @@
 #   - Instabox `metal` (Dedicated E2EE RAM Transit Relay · PORT=3090 · profile: transit)
 #
 # IMPORTANT FOR vps2 TRAEFIK DEPLOYMENTS:
-#   Do NOT blindly overwrite an existing Traefik/Dokploy production compose file.
-#   Merge the environment variables, persistent `/app/data` volume mount, and
-#   SHA-tagged image pinning cleanly into your live vps2 stack definition.
+#   Keep Traefik routing labels in a separate host override file (e.g.
+#   docker-compose.traefik.yml) rather than overwriting Traefik itself.
+#   For routine incremental upgrades, preserve `traxs_auth_data` & secrets.
+#   For operator-requested major upgrades (clean-slate redeploy), follow
+#   `AGENTS.md` Playbook F & `DEPLOYMENT.md` Section 4 to wipe ONLY the
+#   Totale Traxs container/image/auth volume while leaving Traefik untouched.
 # ==============================================================================
 
 services:

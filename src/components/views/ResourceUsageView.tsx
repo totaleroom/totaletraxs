@@ -35,7 +35,7 @@ export const ResourceUsageView: React.FC<ResourceUsageViewProps> = ({
     for (const rw of workloads) {
       for (const d of rw.daily) allDates.add(d.date);
     }
-    return Array.from(allDates).sort().slice(0, 28);
+    return Array.from(allDates).toSorted().slice(0, 28);
   }, [workloads]);
 
   const taskById = useMemo(() => new Map(tasks.map((t) => [t.id, t])), [tasks]);

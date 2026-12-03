@@ -64,15 +64,21 @@ export const ProductivityContextMenu: React.FC<ProductivityContextMenuProps> = (
   useLayoutEffect(() => {
     const el = menuRef.current;
     if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const pad = 10;
-    const maxLeft = Math.max(pad, window.innerWidth - rect.width - pad);
-    const maxTop = Math.max(pad, window.innerHeight - rect.height - pad);
-    setPos({
-      left: Math.min(Math.max(pad, x), maxLeft),
-      top: Math.min(Math.max(pad, y), maxTop),
-    });
-  }, [x, y, items.length, Boolean(onSelectHighlight)]);
+    const updatePosition = () => {
+      const rect = el.getBoundingClientRect();
+      const pad = 10;
+      const maxLeft = Math.max(pad, window.innerWidth - rect.width - pad);
+      const maxTop = Math.max(pad, window.innerHeight - rect.height - pad);
+      setPos({
+        left: Math.min(Math.max(pad, x), maxLeft),
+        top: Math.min(Math.max(pad, y), maxTop),
+      });
+    };
+    updatePosition();
+    const ro = new ResizeObserver(updatePosition);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [x, y]);
 
   useEffect(() => {
     const handlePointerDown = (ev: PointerEvent) => {

@@ -780,6 +780,64 @@ interface FixedTaskExtractionResult {
   parserStrategy: string;
 }
 
+function findBestDatePairOffsets(
+  slices: Buffer[]
+): { startOff: number; endOff: number; hits: number } | null {
+  if (slices.length === 0) return null;
+  const minLen = Math.min(512, Math.max(...slices.map((s) => s.length)));
+  let best: { startOff: number; endOff: number; hits: number } | null = null;
+
+  for (let p = 0; p + 8 <= minLen; p += 4) {
+    let hits = 0;
+    let orderedHits = 0;
+    for (const s of slices) {
+      if (p + 8 > s.length) continue;
+      const d1 = decodeMppTimestamp(s, p);
+      const d2 = decodeMppTimestamp(s, p + 4);
+      if (d1 && d2) {
+        hits++;
+        if (d2 >= d1) orderedHits++;
+      }
+    }
+    if (orderedHits >= Math.max(1, Math.floor(slices.length * 0.35))) {
+      const score = orderedHits * 2 + hits;
+      if (!best || score > best.hits) {
+        best = { startOff: p, endOff: p + 4, hits: score };
+      }
+    }
+  }
+
+  if (!best) {
+    const dateOffsets: number[] = [];
+    for (let p = 0; p + 4 <= minLen; p += 4) {
+      let h = 0;
+      for (const s of slices) {
+        if (p + 4 <= s.length && decodeMppTimestamp(s, p)) h++;
+      }
+      if (h >= Math.max(1, Math.floor(slices.length * 0.35))) {
+        dateOffsets.push(p);
+      }
+    }
+    for (let a = 0; a < dateOffsets.length; a++) {
+      for (let b = a + 1; b < dateOffsets.length; b++) {
+        let orderedHits = 0;
+        for (const s of slices) {
+          const d1 = decodeMppTimestamp(s, dateOffsets[a]);
+          const d2 = decodeMppTimestamp(s, dateOffsets[b]);
+          if (d1 && d2 && d2 >= d1) orderedHits++;
+        }
+        if (orderedHits >= Math.max(1, Math.floor(slices.length * 0.35))) {
+          if (!best || orderedHits > best.hits) {
+            best = { startOff: dateOffsets[a], endOff: dateOffsets[b], hits: orderedHits };
+          }
+        }
+      }
+    }
+  }
+
+  return best;
+}
+
 /**
  * Extracts exact task metadata from TBkndTask FixedData/Fixed2Data.
  * First validates authentic MPP14 canonical offsets (id@0, uid@4, dur@84, startDays@98, finishDays@102,
@@ -880,64 +938,6 @@ function extractTaskMetadataFromFixedStreams(
   }
 
   // Pass 2: Cross-row offset consensus across FixedData and Fixed2Data (MPP9 / MPP12 / custom layouts)
-  const findBestDatePairOffsets = (
-    slices: Buffer[]
-  ): { startOff: number; endOff: number; hits: number } | null => {
-    if (slices.length === 0) return null;
-    const minLen = Math.min(512, Math.max(...slices.map((s) => s.length)));
-    let best: { startOff: number; endOff: number; hits: number } | null = null;
-
-    for (let p = 0; p + 8 <= minLen; p += 4) {
-      let hits = 0;
-      let orderedHits = 0;
-      for (const s of slices) {
-        if (p + 8 > s.length) continue;
-        const d1 = decodeMppTimestamp(s, p);
-        const d2 = decodeMppTimestamp(s, p + 4);
-        if (d1 && d2) {
-          hits++;
-          if (d2 >= d1) orderedHits++;
-        }
-      }
-      if (orderedHits >= Math.max(1, Math.floor(slices.length * 0.35))) {
-        const score = orderedHits * 2 + hits;
-        if (!best || score > best.hits) {
-          best = { startOff: p, endOff: p + 4, hits: score };
-        }
-      }
-    }
-
-    if (!best) {
-      const dateOffsets: number[] = [];
-      for (let p = 0; p + 4 <= minLen; p += 4) {
-        let h = 0;
-        for (const s of slices) {
-          if (p + 4 <= s.length && decodeMppTimestamp(s, p)) h++;
-        }
-        if (h >= Math.max(1, Math.floor(slices.length * 0.35))) {
-          dateOffsets.push(p);
-        }
-      }
-      for (let a = 0; a < dateOffsets.length; a++) {
-        for (let b = a + 1; b < dateOffsets.length; b++) {
-          let orderedHits = 0;
-          for (const s of slices) {
-            const d1 = decodeMppTimestamp(s, dateOffsets[a]);
-            const d2 = decodeMppTimestamp(s, dateOffsets[b]);
-            if (d1 && d2 && d2 >= d1) orderedHits++;
-          }
-          if (orderedHits >= Math.max(1, Math.floor(slices.length * 0.35))) {
-            if (!best || orderedHits > best.hits) {
-              best = { startOff: dateOffsets[a], endOff: dateOffsets[b], hits: orderedHits };
-            }
-          }
-        }
-      }
-    }
-
-    return best;
-  };
-
   const dateConsensus2 = findBestDatePairOffsets(slices2);
   const dateConsensus1 = findBestDatePairOffsets(slices1);
   const useSlices2ForDates = Boolean(
@@ -1299,6 +1299,13 @@ interface MppInternalTelemetry {
   headerHexSamples: { stream: string; hex: string }[];
 }
 
+function toHexPreview(buf: Buffer | null, len = 48): string {
+  if (!buf || buf.length === 0) return '';
+  return Array.from(buf.subarray(0, Math.min(len, buf.length)))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join(' ');
+}
+
 /**
  * Extracts editable canonical Project + Tasks + Resources + Links directly from a binary OLE2/CFBF .mpp buffer.
  * Uses authentic MPP14 VarMeta12 / FixedMeta / FixedData / TBkndCons binary offsets with fallback for MPP9/MPP12,
@@ -1398,13 +1405,6 @@ export function extractMppBinaryToCanonical(
   const rawAssnFixedData = findStreamBuffer(/TBkndAssn\/FixedData$/i);
   const rawConsFixedMeta = findStreamBuffer(/TBkndCons\/FixedMeta$/i);
   const rawConsFixedData = findStreamBuffer(/TBkndCons\/FixedData$/i);
-
-  const toHexPreview = (buf: Buffer | null, len = 48): string => {
-    if (!buf || buf.length === 0) return '';
-    return Array.from(buf.subarray(0, Math.min(len, buf.length)))
-      .map((b) => b.toString(16).padStart(2, '0'))
-      .join(' ');
-  };
 
   const headerHexSamples: { stream: string; hex: string }[] = [];
   if (rawTaskVarMeta) headerHexSamples.push({ stream: 'TBkndTask/VarMeta', hex: toHexPreview(rawTaskVarMeta, 48) });
@@ -2773,7 +2773,7 @@ export function serializeProjectToMspdiXml(project: Project, tasks: Task[]): str
   const calendar: ProjectCalendar = project.calendar || DEFAULT_PROJECT_CALENDAR;
   const active = tasks
     .filter((t) => t.status !== 'archived')
-    .sort((a, b) => a.orderIndex - b.orderIndex);
+    .toSorted((a, b) => a.orderIndex - b.orderIndex);
 
   const idToUid = new Map<string, number>();
   const usedUids = new Set<number>([0]);
@@ -3061,6 +3061,25 @@ ${assignmentsXml}
 </Project>`;
 }
 
+function parseIsoHours(raw: unknown): number {
+  const str = String(raw || '');
+  const h = str.match(/(\d+)H/);
+  return h ? Number(h[1]) : 0;
+}
+
+function toIsoDateOrFallback(val: unknown, fallback: string): string {
+  const s = String(val || '').trim();
+  const m = s.match(/^(\d{4}-\d{2}-\d{2})/);
+  return m ? m[1] : fallback;
+}
+
+function predCodeToType(code: number): DependencyType {
+  if (code === 0) return 'FF';
+  if (code === 2) return 'SF';
+  if (code === 3) return 'SS';
+  return 'FS';
+}
+
 /**
  * Parses an MSPDI XML string into a full canonical Project + Tasks bundle (preserving Calendars,
  * Holidays, Resources, Assignments, Baselines, Constraints, Deadlines, Manual Mode, Lag Units).
@@ -3131,7 +3150,7 @@ export function parseMspdiXmlToCanonical(
           parsedWorking.push(dt - 1);
         }
       }
-      if (parsedWorking.length > 0) workingDays = parsedWorking.sort((a, b) => a - b);
+      if (parsedWorking.length > 0) workingDays = parsedWorking.toSorted((a, b) => a - b);
     }
 
     const exNode = (primaryCal.Exceptions as Record<string, unknown> | undefined)?.Exception;
@@ -3210,12 +3229,6 @@ export function parseMspdiXmlToCanonical(
   const assigneeByTaskUid = new Map<string, string>();
   const resourceIdsByTaskUid = new Map<string, string[]>();
 
-  const parseIsoHours = (raw: unknown): number => {
-    const str = String(raw || '');
-    const h = str.match(/(\d+)H/);
-    return h ? Number(h[1]) : 0;
-  };
-
   assnArr.forEach((a, idx) => {
     const tUid = String(a.TaskUID ?? '');
     const rUid = String(a.ResourceUID ?? '');
@@ -3245,19 +3258,6 @@ export function parseMspdiXmlToCanonical(
   const builtTasks: Task[] = [];
   const baseline0Records: BaselineSnapshot['tasks'] = [];
 
-  const toDate = (val: unknown, fallback: string): string => {
-    const s = String(val || '').trim();
-    const m = s.match(/^(\d{4}-\d{2}-\d{2})/);
-    return m ? m[1] : fallback;
-  };
-
-  const predCodeToType = (code: number): DependencyType => {
-    if (code === 0) return 'FF';
-    if (code === 2) return 'SF';
-    if (code === 3) return 'SS';
-    return 'FS';
-  };
-
   validXmlTasks.forEach((t, idx) => {
     const uidNum = Number(t.UID ?? idx + 1);
     const uidStr = String(uidNum);
@@ -3271,8 +3271,8 @@ export function parseMspdiXmlToCanonical(
     levelStack.push({ outline, taskId });
 
     const isMilestone = Number(t.Milestone ?? 0) === 1 || String(t.Milestone) === 'true';
-    const startDate = toDate(t.Start, today);
-    let endDate = toDate(t.Finish, startDate);
+    const startDate = toIsoDateOrFallback(t.Start, today);
+    let endDate = toIsoDateOrFallback(t.Finish, startDate);
     if (endDate < startDate) endDate = startDate;
 
     const durHrs = parseIsoHours(t.Duration);
@@ -3312,8 +3312,8 @@ export function parseMspdiXmlToCanonical(
       ? [rawBase]
       : [];
     const base0 = baseArr.find((b) => Number(b.Number ?? 0) === 0) || baseArr[0];
-    const baselineStartDate = base0 ? toDate(base0.Start, startDate) : startDate;
-    const baselineEndDate = base0 ? toDate(base0.Finish, endDate) : endDate;
+    const baselineStartDate = base0 ? toIsoDateOrFallback(base0.Start, startDate) : startDate;
+    const baselineEndDate = base0 ? toIsoDateOrFallback(base0.Finish, endDate) : endDate;
     if (base0) {
       baseline0Records.push({
         taskId,
@@ -3332,8 +3332,8 @@ export function parseMspdiXmlToCanonical(
       rawPrio >= 800 ? 'critical' : rawPrio >= 600 ? 'high' : rawPrio <= 300 ? 'low' : 'medium';
 
     const constraintType = MSPDI_TO_CONSTRAINT[Number(t.ConstraintType ?? 0)] || 'ASAP';
-    const constraintDate = t.ConstraintDate ? toDate(t.ConstraintDate, '') : '';
-    const deadline = t.Deadline ? toDate(t.Deadline, '') : '';
+    const constraintDate = t.ConstraintDate ? toIsoDateOrFallback(t.ConstraintDate, '') : '';
+    const deadline = t.Deadline ? toIsoDateOrFallback(t.Deadline, '') : '';
     const estimatedHours = parseIsoHours(t.Work) || (isMilestone ? 0 : durationDays * hoursPerDay);
     const actualHours =
       parseIsoHours(t.ActualWork) || Math.round((estimatedHours * progress) / 100);
@@ -3353,8 +3353,8 @@ export function parseMspdiXmlToCanonical(
       schedulingMode: Number(t.Manual ?? 0) === 1 ? 'manual' : 'auto',
       startDate,
       endDate,
-      actualStartDate: t.ActualStart ? toDate(t.ActualStart, '') : '',
-      actualFinishDate: t.ActualFinish ? toDate(t.ActualFinish, '') : '',
+      actualStartDate: t.ActualStart ? toIsoDateOrFallback(t.ActualStart, '') : '',
+      actualFinishDate: t.ActualFinish ? toIsoDateOrFallback(t.ActualFinish, '') : '',
       baselineStartDate,
       baselineEndDate,
       durationDays,
@@ -3378,12 +3378,12 @@ export function parseMspdiXmlToCanonical(
     });
   });
 
-  const projStart = toDate(projNode.StartDate, builtTasks[0]?.startDate || today);
-  const projEnd = toDate(
+  const projStart = toIsoDateOrFallback(projNode.StartDate, builtTasks[0]?.startDate || today);
+  const projEnd = toIsoDateOrFallback(
     projNode.FinishDate,
     builtTasks.reduce((m, x) => (x.endDate > m ? x.endDate : m), projStart)
   );
-  const statusDate = projNode.StatusDate ? toDate(projNode.StatusDate, today) : today;
+  const statusDate = projNode.StatusDate ? toIsoDateOrFallback(projNode.StatusDate, today) : today;
 
   const baselines: BaselineSnapshot[] =
     baseline0Records.length > 0
@@ -3596,11 +3596,11 @@ export function compareProjectsRoundTrip(
 
     const sDeps = s.dependencies
       .map((d) => `${srcIdToWbs.get(d.predecessorId) || '?'}:${d.type}:${d.lagDays || 0}`)
-      .sort()
+      .toSorted()
       .join('|');
     const tDeps = t.dependencies
       .map((d) => `${tgtIdToWbs.get(d.predecessorId) || '?'}:${d.type}:${d.lagDays || 0}`)
-      .sort()
+      .toSorted()
       .join('|');
 
     if (sDeps === tDeps) {

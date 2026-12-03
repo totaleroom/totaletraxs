@@ -444,8 +444,11 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
     syncMetrics();
     const ro = new ResizeObserver(syncMetrics);
     ro.observe(timelineEl);
+    if (timelineEl.firstElementChild) {
+      ro.observe(timelineEl.firstElementChild);
+    }
     return () => ro.disconnect();
-  }, [hasRows, zoom, mobilePane]);
+  }, [hasRows]);
 
   // Dismiss pinned date on Escape key or clicking anywhere outside the timeline viewport
   useEffect(() => {

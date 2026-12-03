@@ -39,23 +39,46 @@ jobs:
       - name: Oxlint static analysis
         run: npm run check:lint
 
-      - name: Production Vite build
-        run: npm run build
+      - name: Production Vite build & asset hygiene check
+        run: |
+          npm run build
+          FONT_COUNT=$(ls -1 dist/fonts/*.woff2 | wc -l)
+          if [ "$FONT_COUNT" -ne 44 ]; then
+            echo "Expected 44 bundled .woff2 fonts, found $FONT_COUNT"
+            exit 1
+          fi
+          if [ -d dist/assets/aistudio ]; then
+            echo "Leaked AI Studio upload artifacts detected in dist/assets/aistudio!"
+            exit 1
+          fi
 
-      - name: Production server smoke test (/api/health)
+      - name: Production server smoke test (/api/health & 403 bootstrap guard)
         env:
           NODE_ENV: production
           PORT: 3000
+          AUTH_DATA_DIR: /tmp/traxs-ci-auth
         run: |
           node server.ts &
           SERVER_PID=$!
-          trap "kill $SERVER_PID 2>/dev/null || true" EXIT
+          trap "kill $SERVER_PID 2>/dev/null || true; rm -rf /tmp/traxs-ci-auth" EXIT
+          HEALTH_OK=0
           for i in $(seq 1 20); do
             if curl -fsS http://127.0.0.1:3000/api/health | grep -q '"ok":true'; then
-              echo "Health check passed."
-              exit 0
+              HEALTH_OK=1
+              break
             fi
             sleep 1
           done
-          echo "Health check failed after 20s."
-          exit 1
+          if [ "$HEALTH_OK" -ne 1 ]; then
+            echo "Health check failed after 20s."
+            exit 1
+          fi
+          SETUP_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
+            -X POST -H "Content-Type: application/json" \
+            -d '{"email":"attacker@example.com","password":"Password123!"}' \
+            http://127.0.0.1:3000/api/auth/admin/setup)
+          if [ "$SETUP_CODE" -ne 403 ]; then
+            echo "Expected HTTP 403 on production /api/auth/admin/setup, got $SETUP_CODE"
+            exit 1
+          fi
+          echo "Production health & CLI-only bootstrap guard passed."

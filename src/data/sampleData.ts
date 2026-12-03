@@ -1530,6 +1530,10 @@ export const PROJECT_TEMPLATES: ProjectTemplateDescriptor[] = [
   },
 ];
 
+function remapSampleFmcgId(id: string): string {
+  return id.replace(/^tpl_fmcg_npd/, 't_fmcg');
+}
+
 export function createSampleWorkspaceData(ownerId: string, ownerName: string): {
   projects: Project[];
   tasks: Task[];
@@ -1544,17 +1548,15 @@ export function createSampleWorkspaceData(ownerId: string, ownerName: string): {
   const built = createFmcgLaunchShowcaseTemplate(ownerId, ownerName, today);
   const projectId = 'proj_fmcg_npd_showcase';
 
-  const remapId = (id: string) => id.replace(/^tpl_fmcg_npd/, 't_fmcg');
-
   const tasks: Task[] = built.tasks.map((t) => ({
     ...t,
-    id: remapId(t.id),
+    id: remapSampleFmcgId(t.id),
     projectId,
     ownerId,
-    parentId: t.parentId ? remapId(t.parentId) : '',
+    parentId: t.parentId ? remapSampleFmcgId(t.parentId) : '',
     dependencies: t.dependencies.map((dep) => ({
       ...dep,
-      predecessorId: remapId(dep.predecessorId),
+      predecessorId: remapSampleFmcgId(dep.predecessorId),
     })),
     createdAt: nowIso,
     updatedAt: nowIso,
@@ -1562,14 +1564,14 @@ export function createSampleWorkspaceData(ownerId: string, ownerName: string): {
 
   const assignments: ResourceAssignment[] = (built.project.assignments || []).map((a) => ({
     ...a,
-    taskId: remapId(a.taskId),
+    taskId: remapSampleFmcgId(a.taskId),
   }));
 
   const baselines: BaselineSnapshot[] = (built.project.baselines || []).map((b) => ({
     ...b,
     tasks: b.tasks.map((bt) => ({
       ...bt,
-      taskId: remapId(bt.taskId),
+      taskId: remapSampleFmcgId(bt.taskId),
     })),
   }));
 

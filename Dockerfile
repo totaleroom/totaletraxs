@@ -1,6 +1,8 @@
 # ==============================================================================
 # Totale Traxs — Multi-Stage Production Dockerfile
-# Tuned for Debian 13 (Trixie) VPS #1 (2 vCPU / 4 GB RAM) & Instabox Transit Node
+# Targets:
+#   - vps2 (traxs.totale.web.id · SERVER_ROLE=app|full · PORT=3000)
+#   - Instabox `metal` (Dedicated E2EE RAM Transit Relay · SERVER_ROLE=transit · PORT=3090)
 # ==============================================================================
 
 # --- Stage 1: Build Frontend SPA Bundle (dist/) ---
@@ -14,7 +16,6 @@ RUN if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-f
 
 # Copy application source & build configuration
 COPY tsconfig.json vite.config.ts index.html metadata.json ./
-COPY firebase-applet-config.json* ./
 COPY public ./public
 COPY src ./src
 COPY server.ts ./
@@ -30,7 +31,8 @@ WORKDIR /app
 
 ENV NODE_ENV=production \
     PORT=3000 \
-    SERVER_ROLE=full \
+    SERVER_ROLE=app \
+    TRUST_PROXY=1 \
     AUTH_DATA_DIR=/app/data \
     NODE_OPTIONS="--max-old-space-size=1024"
 

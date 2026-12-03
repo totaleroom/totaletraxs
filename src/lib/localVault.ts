@@ -189,7 +189,9 @@ function openVaultDb(): Promise<IDBDatabase> {
       }
     };
     request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error || new Error('Failed to open Local Vault database.'));
+    request.addEventListener('error', () =>
+      reject(request.error || new Error('Failed to open Local Vault database.'))
+    );
   });
 }
 
@@ -201,7 +203,7 @@ async function idbGet<T>(key: string): Promise<T | null> {
       const store = tx.objectStore(STORE_KV);
       const req = store.get(key);
       req.onsuccess = () => resolve((req.result as T | undefined) ?? null);
-      req.onerror = () => reject(req.error);
+      req.addEventListener('error', () => reject(req.error));
     });
   } catch {
     return null;
@@ -216,7 +218,7 @@ async function idbSet<T>(key: string, value: T): Promise<boolean> {
       const store = tx.objectStore(STORE_KV);
       store.put(value, key);
       tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
+      tx.addEventListener('error', () => reject(tx.error));
     });
     return true;
   } catch {
@@ -231,7 +233,7 @@ async function idbDelete(key: string): Promise<void> {
       const tx = db.transaction(STORE_KV, 'readwrite');
       tx.objectStore(STORE_KV).delete(key);
       tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
+      tx.addEventListener('error', () => reject(tx.error));
     });
   } catch {
     // ignore

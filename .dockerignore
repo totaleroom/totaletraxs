@@ -1,7 +1,12 @@
-# Dependencies & build artifacts
+# Dependencies, lockfiles & build artifacts
 node_modules
 dist
 server.js
+bun.lock
+
+# Local runtime auth state & temporary uploads (never bake into image layers)
+data
+public/assets/aistudio
 
 # Version control & editor metadata
 .git
@@ -24,11 +29,15 @@ Thumbs.db
 coverage
 *.tsbuildinfo
 
-# Documentation not required inside container runtime
+# Legacy platform metadata & non-runtime docs
+firebase-*.json
+firestore.rules*
+eslint.config.js
 README.md
 DEPLOYMENT.md
 AGENTS.md
 CONTRIBUTING.md
 DESIGN.md
+HERMES_INFRA_AND_SCHEMA_AUDIT.md
 security_spec.md
 docker-compose.yml

@@ -179,20 +179,19 @@ function deriveShowPropertiesFromHidden(hidden: WorkItemColumnKey[]): DisplayPro
 
 export function sortTasksByOption(tasks: Task[], orderBy: DisplayOrderBy): Task[] {
   if (orderBy === 'manual') {
-    return [...tasks].sort((a, b) => a.orderIndex - b.orderIndex);
+    return tasks.toSorted((a, b) => a.orderIndex - b.orderIndex);
   }
-  const copy = [...tasks];
   switch (orderBy) {
     case 'due_date':
-      return copy.sort((a, b) => (a.endDate || '9999').localeCompare(b.endDate || '9999'));
+      return tasks.toSorted((a, b) => (a.endDate || '9999').localeCompare(b.endDate || '9999'));
     case 'priority':
-      return copy.sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]);
+      return tasks.toSorted((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority]);
     case 'progress':
-      return copy.sort((a, b) => b.progress - a.progress);
+      return tasks.toSorted((a, b) => b.progress - a.progress);
     case 'name':
-      return copy.sort((a, b) => a.name.localeCompare(b.name));
+      return tasks.toSorted((a, b) => a.name.localeCompare(b.name));
     default:
-      return copy;
+      return [...tasks];
   }
 }
 

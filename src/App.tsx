@@ -246,11 +246,11 @@ const TotaleTraxsShell: React.FC = () => {
       .slice(0, 5);
     const matchedTasks = tasks
       .filter(
-        (t) =>
-          t.status !== 'archived' &&
-          (t.name.toLowerCase().includes(q) ||
-            t.wbsCode.toLowerCase().includes(q) ||
-            t.assigneeName.toLowerCase().includes(q))
+        (taskItem) =>
+          taskItem.status !== 'archived' &&
+          (taskItem.name.toLowerCase().includes(q) ||
+            taskItem.wbsCode.toLowerCase().includes(q) ||
+            taskItem.assigneeName.toLowerCase().includes(q))
       )
       .slice(0, 8);
     return { matchedProjects, matchedTasks };
@@ -262,7 +262,7 @@ const TotaleTraxsShell: React.FC = () => {
   );
 
   const activeProjectTasks = useMemo(
-    () => (activeProject ? tasks.filter((t) => t.projectId === activeProject.id) : []),
+    () => (activeProject ? tasks.filter((taskItem) => taskItem.projectId === activeProject.id) : []),
     [activeProject, tasks]
   );
 

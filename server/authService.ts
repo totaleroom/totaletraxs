@@ -343,7 +343,7 @@ function pruneRevokedSessions(map: Record<string, number>): Record<string, numbe
   const maxAgeMs = 90 * 24 * 60 * 60 * 1000;
   const entries = Object.entries(map)
     .filter(([, ts]) => typeof ts === 'number' && now - ts < maxAgeMs)
-    .sort((a, b) => b[1] - a[1])
+    .toSorted((a, b) => b[1] - a[1])
     .slice(0, 2000);
   return Object.fromEntries(entries);
 }

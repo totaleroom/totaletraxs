@@ -121,7 +121,7 @@ Totale Traxs uses a **Local-First, Zero-Server-Project-Storage** architecture. U
 - **Domain-Separated Key Derivation (HMAC-SHA256)**:
   - `SESSION_SECRET` (or auto-generated `/app/data/.session-secret`) is used as a root master key to derive 4 independent subkeys via HMAC-SHA256 (`session_sign`, `code_hmac`, `fp_hmac`, `code_enc`).
   - `fingerprintHash` and `codeHash` are **HMAC-SHA256** digests (not plain SHA-256).
-  - **Key Rotation Warning**: Rotating `SESSION_SECRET` without migrating `auth-registry.json` will invalidate all active sessions, device fingerprint bindings, and stored invite codes (legacy v1 fallback supports pre-hardening hashes only under the same `SESSION_SECRET`).
+  - **Key Rotation & Clean-Slate Cutover**: During routine incremental updates, do **not** rotate `SESSION_SECRET` (it invalidates active sessions, device bindings, and invite codes). During an **operator-requested Clean-Slate Redeploy** (`AGENTS.md` Playbook F), deleting the legacy auth volume and generating fresh `SESSION_SECRET` / `TRANSIT_SHARED_SECRET` is explicitly authorized and expected — follow immediately with local CLI `npm run admin:bootstrap`.
 
 ```json
 {
@@ -333,4 +333,4 @@ curl -fsSI https://traxs.totale.web.id/fonts/dm-sans-normal-400-latin.woff2 | he
 | Instabox `metal` Port `3090` | Listening on `3090` (no conflict with `3000`/`3001`/`8088`), `401` without `X-Transit-Secret` | Set `PORT=3090` and identical 64-char `TRANSIT_SHARED_SECRET` |
 | Live Split-Node Probe | `GET /api/health?probe=1` reports `topology: "split_remote_relay"` **AND** `remoteRelayReachable: true` | Check firewall/tunnel/Instabox auto-suspend; fallback `TRANSIT_BRIDGE_URL=""` if needed |
 | Reverse Proxy Upload Cap | `>= 32 MB` on both `vps2` Traefik and Instabox ingress | Increase proxy body size limit to `32MB` |
-| Safe Release Rollback | SHA-tagged Docker image swap + `/app/data` backup ready | Tag images by Git SHA; disable blind auto-deploy on `main` |
+| Safe Release & Clean-Slate Cutover | SHA-tagged Docker image active; Traefik & sibling apps (`3000`/`3001`/`8088`) untouched | Routine updates: keep `/app/data` + SHA swap (`Playbook B`). Operator-requested clean-slate: surgical Traxs wipe + `--no-cache` build + fresh CLI bootstrap (`Playbook F`) |

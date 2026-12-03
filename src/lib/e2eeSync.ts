@@ -203,13 +203,13 @@ export async function decryptWorkspaceFromTransit(
     if (err instanceof Error && err.message.includes('Format isi paket')) {
       throw err;
     }
-    throw new Error('Passphrase Sync salah atau kunci dekripsi tidak cocok.');
+    throw new Error('Passphrase Sync salah atau kunci dekripsi tidak cocok.', { cause: err });
   }
 }
 
 function projectFingerprint(project: Project, projectTasks: Task[]): string {
-  const normalizedTasks = [...projectTasks]
-    .sort((a, b) => a.id.localeCompare(b.id))
+  const normalizedTasks = projectTasks
+    .toSorted((a, b) => a.id.localeCompare(b.id))
     .map((t) => ({
       id: t.id,
       name: t.name,
@@ -406,15 +406,15 @@ export function mergeWorkspaceSnapshots(
   return {
     projects: mergedProjects,
     tasks: mergedTasks,
-    timeEntries: Array.from(timeMap.values()).sort((a, b) =>
+    timeEntries: Array.from(timeMap.values()).toSorted((a, b) =>
       b.startTimeIso.localeCompare(a.startTimeIso)
     ),
     activityLogs: Array.from(actMap.values())
-      .sort((a, b) => b.createdAtIso.localeCompare(a.createdAtIso))
+      .toSorted((a, b) => b.createdAtIso.localeCompare(a.createdAtIso))
       .slice(0, 150),
     preferences: local.preferences,
     checkpoints: Array.from(cpMap.values())
-      .sort((a, b) => b.createdAtIso.localeCompare(a.createdAtIso))
+      .toSorted((a, b) => b.createdAtIso.localeCompare(a.createdAtIso))
       .slice(0, 30),
     recentProjectIds: mergedRecent,
     savedAtIso: nowIso,

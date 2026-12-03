@@ -816,7 +816,7 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
       }
     }
 
-    return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
+    return Array.from(map.entries()).toSorted((a, b) => a[0].localeCompare(b[0]));
   }, [activeTasks, events, cursorDate, scopedProject]);
 
   // Current time hairline offset (pure render + live 1-min tick)
@@ -1032,8 +1032,8 @@ export const CalendarPage: React.FC<CalendarPageProps> = ({
                 </p>
               ) : (
                 <div className="divide-y divide-[var(--border-subtle)] mt-1 max-h-80 overflow-y-auto">
-                  {[...events]
-                    .sort((a, b) => a.date.localeCompare(b.date))
+                  {events
+                    .toSorted((a, b) => a.date.localeCompare(b.date))
                     .map((ev) => (
                       <div key={ev.id} className="py-2.5 flex items-start justify-between gap-2">
                         <div className="min-w-0">

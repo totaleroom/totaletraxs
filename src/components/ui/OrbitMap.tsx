@@ -203,7 +203,7 @@ export const OrbitMap: React.FC<OrbitMapProps> = ({
         }
       });
       Array.from(ownerCounts.entries())
-        .sort((a, b) => b[1] - a[1])
+        .toSorted((a, b) => b[1] - a[1])
         .slice(0, 5)
         .forEach(([name, count]) => {
           list.push({
@@ -222,8 +222,8 @@ export const OrbitMap: React.FC<OrbitMapProps> = ({
     // Project mode: Inner ring = Critical/Delayed & Active tasks, Outer ring = Milestones & Assignees
     const list: OrbitNode[] = [];
     const open = tasks.filter((t) => t.status !== 'archived');
-    const prioritized = [...open]
-      .sort((a, b) => {
+    const prioritized = open
+      .toSorted((a, b) => {
         const aScore =
           (analysisMap?.get(a.id)?.isDelayed ? 4 : 0) +
           (analysisMap?.get(a.id)?.isCritical ? 2 : 0) +
@@ -267,7 +267,7 @@ export const OrbitMap: React.FC<OrbitMapProps> = ({
       }
     });
     Array.from(assigneeMap.entries())
-      .sort((a, b) => b[1] - a[1])
+      .toSorted((a, b) => b[1] - a[1])
       .slice(0, 6)
       .forEach(([name, count]) => {
         list.push({

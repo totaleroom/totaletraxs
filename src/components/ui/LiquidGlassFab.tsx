@@ -55,7 +55,17 @@ export const LiquidGlassFab: React.FC<LiquidGlassFabProps> = ({
     if (isTouchOrMobile) return undefined;
     const t = window.setTimeout(() => inputRef.current?.focus(), 90);
     return () => window.clearTimeout(t);
-  }, [isOpen, mode]);
+  }, [isOpen]);
+
+  const handleModeChange = (nextMode: QuickMode) => {
+    setMode(nextMode);
+    const isTouchOrMobile =
+      typeof window !== 'undefined' &&
+      (window.matchMedia('(pointer: coarse)').matches || window.innerWidth < 768);
+    if (!isTouchOrMobile) {
+      window.setTimeout(() => inputRef.current?.focus(), 60);
+    }
+  };
 
   // Global keyboard shortcut: 'N' outside inputs opens quick-create, 'Escape' morphs back
   useEffect(() => {
@@ -258,7 +268,7 @@ export const LiquidGlassFab: React.FC<LiquidGlassFabProps> = ({
                   layoutId="liquid-glass-mode-tabs"
                   fullWidth
                   value={mode}
-                  onChange={setMode}
+                  onChange={handleModeChange}
                   options={[
                     {
                       value: 'task',

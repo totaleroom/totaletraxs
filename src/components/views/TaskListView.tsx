@@ -99,7 +99,7 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
     });
 
     if (sortBy === 'wbs') return filtered;
-    return [...filtered].sort((a, b) => {
+    return filtered.toSorted((a, b) => {
       if (sortBy === 'start') return a.task.startDate.localeCompare(b.task.startDate);
       if (sortBy === 'end') return a.task.endDate.localeCompare(b.task.endDate);
       return b.task.progress - a.task.progress;

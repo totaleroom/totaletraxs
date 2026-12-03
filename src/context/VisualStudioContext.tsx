@@ -144,7 +144,7 @@ function openFontDb(): Promise<IDBDatabase> {
       }
     };
     req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    req.addEventListener('error', () => reject(req.error));
   });
 }
 
@@ -154,7 +154,7 @@ async function saveFontBinary(record: StoredFontBlob): Promise<void> {
     const tx = db.transaction(FONT_STORE_NAME, 'readwrite');
     tx.objectStore(FONT_STORE_NAME).put(record);
     tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error);
+    tx.addEventListener('error', () => reject(tx.error));
   });
   db.close();
 }
@@ -166,7 +166,7 @@ async function loadFontBinary(slot: 'display' | 'body'): Promise<StoredFontBlob 
       const tx = db.transaction(FONT_STORE_NAME, 'readonly');
       const req = tx.objectStore(FONT_STORE_NAME).get(slot);
       req.onsuccess = () => resolve((req.result as StoredFontBlob) || null);
-      req.onerror = () => reject(req.error);
+      req.addEventListener('error', () => reject(req.error));
     });
     db.close();
     return result;
@@ -182,7 +182,7 @@ async function removeFontBinary(slot: 'display' | 'body'): Promise<void> {
       const tx = db.transaction(FONT_STORE_NAME, 'readwrite');
       tx.objectStore(FONT_STORE_NAME).delete(slot);
       tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
+      tx.addEventListener('error', () => reject(tx.error));
     });
     db.close();
   } catch {
@@ -211,12 +211,15 @@ function hexToRgb(hex: string): [number, number, number] {
   return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
 }
 
+function clampByte(v: number): number {
+  return Math.max(0, Math.min(255, Math.round(v)));
+}
+
 function adjustHexBrightness(hex: string, factor: number): string {
   const [r, g, b] = hexToRgb(hex);
-  const clamp = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
-  const nr = factor > 1 ? clamp(r + (255 - r) * (factor - 1)) : clamp(r * factor);
-  const ng = factor > 1 ? clamp(g + (255 - g) * (factor - 1)) : clamp(g * factor);
-  const nb = factor > 1 ? clamp(b + (255 - b) * (factor - 1)) : clamp(b * factor);
+  const nr = factor > 1 ? clampByte(r + (255 - r) * (factor - 1)) : clampByte(r * factor);
+  const ng = factor > 1 ? clampByte(g + (255 - g) * (factor - 1)) : clampByte(g * factor);
+  const nb = factor > 1 ? clampByte(b + (255 - b) * (factor - 1)) : clampByte(b * factor);
   return `#${((1 << 24) + (nr << 16) + (ng << 8) + nb).toString(16).slice(1)}`;
 }
 

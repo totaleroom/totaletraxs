@@ -357,7 +357,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
   );
 
   const projectTasks = useMemo(
-    () => (activeProject ? tasks.filter((t) => t.projectId === activeProject.id) : []),
+    () => (activeProject ? tasks.filter((taskItem) => taskItem.projectId === activeProject.id) : []),
     [activeProject, tasks]
   );
 
@@ -404,8 +404,8 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
   const uniqueAssignees = useMemo(
     () =>
       Array.from(
-        new Set(projectTasks.map((t) => t.assigneeName).filter(Boolean))
-      ).sort(),
+        new Set(projectTasks.map((taskItem) => taskItem.assigneeName).filter(Boolean))
+      ).toSorted(),
     [projectTasks]
   );
 
@@ -933,7 +933,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
               <tbody className="divide-y divide-[var(--border-subtle)]">
                 {filteredProjects.map((p) => {
                   const health = projectHealthMap.get(p.id);
-                  const pTasks = tasks.filter((t) => t.projectId === p.id);
+                  const pTasks = tasks.filter((taskItem) => taskItem.projectId === p.id);
                   const pAnalysis = taskAnalysisByProject.get(p.id) || new Map();
                   const pRadar = computeProjectRealDateSummary(pTasks, pAnalysis);
                   return (

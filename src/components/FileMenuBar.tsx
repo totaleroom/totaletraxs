@@ -194,7 +194,7 @@ export const FileMenuBar: React.FC<FileMenuBarProps> = ({
     const current = activeCal.workingDays;
     const next = current.includes(dow)
       ? current.filter((d) => d !== dow)
-      : [...current, dow].sort((a, b) => a - b);
+      : [...current, dow].toSorted((a, b) => a - b);
     if (next.length === 0) return;
     updateProject(activeProject.id, { calendar: { ...activeCal, workingDays: next } });
   };

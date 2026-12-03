@@ -203,7 +203,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     const exists = preferences.workingDays.includes(dayIdx);
     const next = exists
       ? preferences.workingDays.filter((d) => d !== dayIdx)
-      : [...preferences.workingDays, dayIdx].sort((a, b) => a - b);
+      : [...preferences.workingDays, dayIdx].toSorted((a, b) => a - b);
     updatePreferences({ workingDays: next });
   };
 

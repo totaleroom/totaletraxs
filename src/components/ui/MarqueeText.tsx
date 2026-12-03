@@ -38,8 +38,13 @@ export const MarqueeText: React.FC<MarqueeTextProps> = ({
     const ro = new ResizeObserver(measure);
     ro.observe(container);
     ro.observe(content);
-    return () => ro.disconnect();
-  }, [children, settings.baseFontSize, settings.fontPair]);
+    const mo = new MutationObserver(measure);
+    mo.observe(content, { childList: true, characterData: true, subtree: true });
+    return () => {
+      ro.disconnect();
+      mo.disconnect();
+    };
+  }, []);
 
   const isOverflowing = overflowPx > 0 && settings.marqueeEnabled;
   const pxPerSec =

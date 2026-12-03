@@ -24,14 +24,14 @@ export const TimelineSummaryView: React.FC<TimelineSummaryViewProps> = ({
 
   const phases = useMemo(() => {
     const topPhases = activeTasks.filter((t) => t.level === 'phase' || !t.parentId);
-    return topPhases.sort((a, b) => a.orderIndex - b.orderIndex);
+    return topPhases.toSorted((a, b) => a.orderIndex - b.orderIndex);
   }, [activeTasks]);
 
   const milestones = useMemo(
     () =>
       activeTasks
         .filter((t) => t.isMilestone)
-        .sort((a, b) => a.endDate.localeCompare(b.endDate)),
+        .toSorted((a, b) => a.endDate.localeCompare(b.endDate)),
     [activeTasks]
   );
 
@@ -39,7 +39,7 @@ export const TimelineSummaryView: React.FC<TimelineSummaryViewProps> = ({
     () =>
       activeTasks
         .filter((t) => analysisMap.get(t.id)?.isCritical)
-        .sort((a, b) => a.startDate.localeCompare(b.startDate)),
+        .toSorted((a, b) => a.startDate.localeCompare(b.startDate)),
     [activeTasks, analysisMap]
   );
 
@@ -58,7 +58,7 @@ export const TimelineSummaryView: React.FC<TimelineSummaryViewProps> = ({
       cur.actHours += t.actualHours || 0;
       map.set(key, cur);
     }
-    return Array.from(map.entries()).sort((a, b) => b[1].total - a[1].total);
+    return Array.from(map.entries()).toSorted((a, b) => b[1].total - a[1].total);
   }, [activeTasks, analysisMap]);
 
   const spanStart = activeTasks.reduce(

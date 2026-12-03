@@ -1048,7 +1048,7 @@ function escapeXml(str: string): string {
 export function exportProjectToMsProjectXml(project: Project, tasks: Task[]): void {
   const active = tasks
     .filter((t) => t.status !== 'archived')
-    .sort((a, b) => a.orderIndex - b.orderIndex);
+    .toSorted((a, b) => a.orderIndex - b.orderIndex);
   const idToUid = new Map<string, number>();
   active.forEach((t, i) => idToUid.set(t.id, t.uid || i + 1));
 
@@ -1126,7 +1126,7 @@ export function exportProjectToSpreadsheet(
 ): void {
   const active = tasks
     .filter((t) => t.status !== 'archived')
-    .sort((a, b) => a.orderIndex - b.orderIndex);
+    .toSorted((a, b) => a.orderIndex - b.orderIndex);
   const idToWbs = new Map(active.map((t) => [t.id, t.wbsCode]));
 
   const rows = active.map((t) => ({

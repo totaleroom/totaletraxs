@@ -859,7 +859,7 @@ export function analyzeProjectSchedule(
 
   const upcomingMilestones = activeTasks
     .filter((t) => t.isMilestone && t.status !== 'completed')
-    .sort((a, b) => a.endDate.localeCompare(b.endDate));
+    .toSorted((a, b) => a.endDate.localeCompare(b.endDate));
 
   return {
     analysisMap,
@@ -952,7 +952,7 @@ export function analyzeResourceWorkloads(
     }
 
     const daily: ResourceDayAllocation[] = Array.from(dayMap.entries())
-      .sort(([a], [b]) => a.localeCompare(b))
+      .toSorted(([a], [b]) => a.localeCompare(b))
       .map(([date, info]) => ({
         date,
         totalUnits: Math.round(info.units),
@@ -997,7 +997,7 @@ export function generateLevelingSuggestions(
     const candidates = firstConflictDay.taskIds
       .map((id) => byId.get(id))
       .filter((t): t is Task => Boolean(t && t.schedulingMode !== 'manual' && t.status !== 'completed'))
-      .sort((a, b) => (analysisMap.get(b.id)?.floatDays ?? 0) - (analysisMap.get(a.id)?.floatDays ?? 0));
+      .toSorted((a, b) => (analysisMap.get(b.id)?.floatDays ?? 0) - (analysisMap.get(a.id)?.floatDays ?? 0));
 
     if (candidates.length < 2) continue;
     const taskToShift = candidates[0];
@@ -1146,7 +1146,7 @@ export function buildOrderedTaskTree(
   const childrenMap = new Map<string, Task[]>();
   const roots: Task[] = [];
 
-  const sorted = [...filtered].sort(
+  const sorted = filtered.toSorted(
     (a, b) => a.orderIndex - b.orderIndex || a.startDate.localeCompare(b.startDate)
   );
 
@@ -1245,7 +1245,7 @@ export function moveTaskInOrder(
   taskId: string,
   direction: 'up' | 'down'
 ): Task[] | null {
-  const sorted = [...projectTasks].sort((a, b) => a.orderIndex - b.orderIndex);
+  const sorted = projectTasks.toSorted((a, b) => a.orderIndex - b.orderIndex);
   const target = sorted.find((t) => t.id === taskId);
   if (!target) return null;
 
@@ -1478,7 +1478,7 @@ export function runScheduleDiagnostics(
     }
   }
 
-  return diagnostics.sort((a, b) => {
+  return diagnostics.toSorted((a, b) => {
     const rank = { high: 0, medium: 1, info: 2 };
     return rank[a.severity] - rank[b.severity];
   });
@@ -1643,7 +1643,7 @@ export function generateRecoverySuggestions(
       const a = analysisMap.get(t.id);
       return a?.isCritical && !a.isSummary && !t.isMilestone && t.durationDays >= 4;
     })
-    .sort((a, b) => b.durationDays - a.durationDays)[0];
+    .toSorted((a, b) => b.durationDays - a.durationDays)[0];
 
   if (longestCrit) {
     const targetDur = Math.max(2, Math.round(longestCrit.durationDays * 0.75));
@@ -1666,7 +1666,7 @@ export function generateRecoverySuggestions(
     }
   }
 
-  return suggestions.sort((a, b) => b.daysSaved - a.daysSaved);
+  return suggestions.toSorted((a, b) => b.daysSaved - a.daysSaved);
 }
 
 export function formatDurationSeconds(totalSec: number): string {

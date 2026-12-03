@@ -1,27 +1,50 @@
-# Totale Traxs — Firestore Security Specification (Phase 0 TDD)
+# Totale Traxs — Production Security Specification
 
-## 1. Data Invariants
+> **Architecture Scope**: Local-First Client Vault (IndexedDB + Account-Isolated OPFS + Optional OS Folder) · **`vps2`** Invite-Only Auth & Document Gateway (`traxs.totale.web.id`) · **Instabox `metal`** Stateless E2EE RAM Transit Relay (`SERVER_ROLE=transit`, port `3090`).
 
-1. **Zero-Trust Default Deny**: Every unmapped path is denied (`match /{document=**} { allow read, write: if false; }`).
-2. **Verified Identity**: All writes require `request.auth != null && request.auth.token.email_verified == true`.
-3. **PII Isolation**: `/users/{userId}` contains `email` and is readable/writable strictly by `request.auth.uid == userId`. No blanket `isSignedIn()` reads exist.
-4. **Master Gate Relational Integrity**: Every task under `/projects/{projectId}/tasks/{taskId}` can only be created, read (`get`), updated, or deleted if its parent `/projects/{projectId}` exists and has `ownerId == request.auth.uid`.
-5. **Query Enforcer (Cost-Optimized List)**: Every `allow list` verifies `resource.data.ownerId == request.auth.uid` directly without calling `get()` or `exists()`.
-6. **Immutability & Temporal Integrity**: `ownerId`, `projectId`, `id`, and `createdAt` are immutable on update. `createdAt == request.time` on create; `updatedAt == request.time` on update.
-7. **Strict Schema & Bounded Collections**: Every entity validates exact allowed keys (`hasAll` + `hasOnly`), string `.size()` limits matching `firebase-blueprint.json`, bounded arrays (`.size() <= MAX`), and regex-validated IDs (`^[a-zA-Z0-9_\-]+$`).
-8. **Terminal Archive Locking**: Once a project or task reaches `status == 'archived'`, only an explicit unarchive action (`status` transition back to active/not_started) or deletion is allowed; arbitrary field edits on archived items are blocked.
+---
 
-## 2. The "Dirty Dozen" Attack Payloads (All Must Return PERMISSION_DENIED)
+## 1. Core Security & Privacy Invariants
 
-1. **Identity Spoofing on Create**: Creating `/projects/p1` with `ownerId: "victim_uid"` while authenticated as `"attacker_uid"`.
-2. **Unverified Email Write**: Creating `/projects/p1` with `request.auth.token.email_verified == false`.
-3. **Shadow / Ghost Field Injection**: Creating or updating `/projects/p1` with an extra key `isAdmin: true`.
-4. **Cross-User PII Leak**: Reading `/users/victim_uid` as `"attacker_uid"`.
-5. **Orphaned Subcollection Task**: Creating `/projects/nonexistent/tasks/t1` when parent project does not exist.
-6. **Cross-Tenant Task Injection**: Creating `/projects/victim_project/tasks/t1` with `ownerId: "attacker_uid"`.
-7. **ID Poisoning / Resource Exhaustion**: Writing to `/projects/` with a 1.5KB junk document ID containing spaces/symbols.
-8. **Timestamp Forgery**: Creating a project with client-supplied `createdAt` in 2020 instead of `request.time`.
-9. **Immutable Field Hijack**: Updating a project's `ownerId` or `createdAt` field.
-10. **Unbounded Array / Payload DoS**: Creating a task with 60 checklist items or a 10KB task name.
-11. **Value Poisoning on Allowed Update Key**: Updating task `progress` to `"100%"` (string instead of number 0..100) or `status` to `"hacked"`.
-12. **Blanket List Query Scraping**: Listing `/projects` or `/timeEntries` without scoping to `ownerId == request.auth.uid`.
+1. **Zero Server Project Storage**: User schedules, tasks, notes, baselines, and time entries live exclusively in each user's local browser vault and are never written to a VPS database or disk.
+   - **Browser OPFS Isolation**: Origin Private File System folders are keyed strictly by immutable `account.id` (`Traxs-Vault-<accountId>`), preventing cross-account file collisions on shared browsers.
+   - **Stateless Server Processing**: Authenticated document imports/exports (`/api/documents/*`) and optional Gemini natural-language commands (`/api/assistant/command`) execute in memory only on `vps2` with zero disk writes.
+2. **CLI-Only Production Super Admin Bootstrap**:
+   - In `NODE_ENV=production`, public HTTP first-run setup (`POST /api/auth/admin/setup`) is permanently rejected with HTTP `403`.
+   - Initial Super Admin creation on `vps2` requires local container shell access via `npm run admin:bootstrap` (`server/bootstrapAdminCli.ts`) with a password of at least 10 characters.
+   - `GET /api/auth/bootstrap-status` exposes only a masked email hint (`superAdminEmailHint`) and `cliBootstrapRequired` — never raw configured admin emails.
+3. **Domain-Separated Cryptographic Key Derivation**:
+   - `SESSION_SECRET` (or auto-generated `/app/data/.session-secret`, mode `0600`) acts as a master root secret deriving 4 independent subkeys via HMAC-SHA256: `session_sign`, `code_hmac`, `fp_hmac`, and `code_enc`.
+   - Admin passwords use `crypto.scryptSync` with random per-credential salts and constant-time comparison (`crypto.timingSafeEqual`).
+   - Invite codes and device fingerprints are stored as HMAC-SHA256 digests (with legacy v1 fallback under the same secret). Rotating `SESSION_SECRET` without migration invalidates existing sessions, device bindings, and invite codes.
+4. **Immediate Session & Device Revocation**:
+   - **Logout Revocation**: `POST /api/auth/logout` records the active Bearer token's `sid` inside `revokedSessionIds` immediately; replaying a logged-out token returns HTTP `401`.
+   - **Non-Resurrectable Revoked Devices**: Revoking a bound device via Admin Panel increments `device.sessionVersion` (invalidating all tokens immediately) and retains `usedDeviceIds` on invite codes so revoked member devices cannot be resurrected using older invite codes.
+5. **Fail-Closed Auth Registry Persistence**:
+   - `$AUTH_DATA_DIR/auth-registry.json` is written atomically (`*.tmp` → `fs.renameSync`) with mode `0600` (`0700` directory).
+   - If `auth-registry.json` is corrupted or truncated, the server copies the damaged file to `auth-registry.json.corrupt.<timestamp>`, refuses to reset to an empty install, and fails closed with HTTP `503`.
+6. **Authenticated API Surface & Reverse Proxy IP Integrity**:
+   - Every `/api/documents/*`, `/api/assistant/command`, `/api/transit/*`, and `/api/admin/*` route requires a valid live Bearer session verified against `auth-registry.json`.
+   - Express `trust proxy` (`TRUST_PROXY=1` behind Traefik/Caddy/Nginx) governs `req.ip` for all rate limiters — raw spoofable `X-Forwarded-For` headers are never parsed manually.
+7. **End-to-End Encrypted RAM Transit Sync (`Instabox metal:3090`)**:
+   - Workspace snapshots are encrypted inside the browser with `PBKDF2-SHA256` (250,000 iterations, random 16-byte salt) → `AES-256-GCM` (random 12-byte IV) using a personal Sync Passphrase (**min. 10 characters**).
+   - Minimal non-content envelope metadata (`projectCount`, `taskCount`, `payloadBytes`, `snapshotIso`, `senderDeviceLabel`, TTL) remains readable to the relay for status display and memory ceilings.
+   - Internal relay routes (`/internal/transit/*`) enforce `X-Transit-Secret` via constant-time comparison (`401` on mismatch, `503` if misconfigured).
+   - Drops auto-expire in 15 minutes (or after 6 failed pull attempts) and are burned immediately after successful client decryption, with explicit UI confirmation and a one-click retry action if burn confirmation fails.
+
+---
+
+## 2. Production Hardening Verification Matrix
+
+All controls below are enforced by server code and verified via automated smoke/PoC checks before release:
+
+| Control | Attack / Failure Scenario | Expected Production Behavior |
+| :--- | :--- | :--- |
+| **First-Run Takeover Lock** | Unauthenticated `POST /api/auth/admin/setup` in `NODE_ENV=production` | Rejected with HTTP `403`; requires `npm run admin:bootstrap` locally on `vps2` |
+| **Admin Email Privacy** | Public `GET /api/auth/bootstrap-status` | Returns masked `superAdminEmailHint` only; omits raw configured email |
+| **Token Replay After Logout** | Reusing Bearer token after `POST /api/auth/logout` | Rejected immediately with HTTP `401` via `revokedSessionIds` |
+| **Revoked Device Resurrection** | Re-activating revoked `deviceId` with original invite code | Old token returns `401`; re-activation returns `400` |
+| **Unauthenticated Compute / AI Abuse** | Calling `/api/documents/*` or `/api/assistant/command` without valid Bearer token | Rejected immediately with HTTP `401` |
+| **Corrupt Registry Reset Prevention** | Truncated/malformed `auth-registry.json` on disk | Preserves `.corrupt.<timestamp>` backup and fails closed with HTTP `503` |
+| **Unauthorized Relay Access** | Calling Instabox `/internal/transit/*` without `X-Transit-Secret` | Rejected with HTTP `401` |
+| **Public Artifact Leak Prevention** | Stray uploads in `public/assets/aistudio/` | Blocked by `.gitignore`, `.dockerignore`, and CI build check |

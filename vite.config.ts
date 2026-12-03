@@ -95,7 +95,6 @@ export default defineConfig(() => {
         output: {
           manualChunks(id) {
             if (!id.includes('node_modules')) return undefined;
-            if (id.includes('firebase')) return 'vendor-firebase';
             if (id.includes('xlsx')) return 'vendor-xlsx';
             if (id.includes('lucide-react')) return 'vendor-icons';
             if (id.includes('motion') || id.includes('framer-motion')) return 'vendor-motion';

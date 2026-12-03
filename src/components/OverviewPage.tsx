@@ -188,7 +188,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
           task.endDate <= nextWeek
         );
       })
-      .sort((a, b) => {
+      .toSorted((a, b) => {
         const aUrg = (a.analysis?.isDelayed ? 0 : 1) + (a.analysis?.isBlocked ? 0 : 1);
         const bUrg = (b.analysis?.isDelayed ? 0 : 1) + (b.analysis?.isBlocked ? 0 : 1);
         if (aUrg !== bUrg) return aUrg - bUrg;
@@ -200,7 +200,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
   const upcomingMilestones = useMemo(() => {
     return enrichedLeafTasks
       .filter(({ task }) => task.isMilestone && task.status !== 'completed')
-      .sort((a, b) => a.task.endDate.localeCompare(b.task.endDate))
+      .toSorted((a, b) => a.task.endDate.localeCompare(b.task.endDate))
       .slice(0, 5);
   }, [enrichedLeafTasks]);
 

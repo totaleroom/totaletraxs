@@ -115,7 +115,7 @@ function openIdentityDb(): Promise<IDBDatabase | null> {
         }
       };
       req.onsuccess = () => resolve(req.result);
-      req.onerror = () => resolve(null);
+      req.addEventListener('error', () => resolve(null));
     } catch {
       resolve(null);
     }
@@ -130,7 +130,7 @@ async function readIdbDeviceRecord(): Promise<StoredDeviceRecord | null> {
       const tx = db.transaction(IDB_STORE, 'readonly');
       const req = tx.objectStore(IDB_STORE).get(IDB_DEVICE_KEY);
       req.onsuccess = () => resolve((req.result as StoredDeviceRecord | undefined) ?? null);
-      req.onerror = () => resolve(null);
+      req.addEventListener('error', () => resolve(null));
     } catch {
       resolve(null);
     }
@@ -145,7 +145,7 @@ async function writeIdbDeviceRecord(rec: StoredDeviceRecord): Promise<void> {
       const tx = db.transaction(IDB_STORE, 'readwrite');
       tx.objectStore(IDB_STORE).put(rec, IDB_DEVICE_KEY);
       tx.oncomplete = () => resolve();
-      tx.onerror = () => resolve();
+      tx.addEventListener('error', () => resolve());
     } catch {
       resolve();
     }

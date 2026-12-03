@@ -415,6 +415,12 @@ interface WorkspaceContextValue {
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
+function computeLiveSeconds(entry: TimeEntry, atMs: number): number {
+  if (!entry.isRunning) return entry.durationSeconds;
+  const elapsed = Math.max(0, Math.floor((atMs - new Date(entry.startTimeIso).getTime()) / 1000));
+  return entry.durationSeconds + elapsed;
+}
+
 export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { account, deviceIdentity } = useAuth();
   const activeAccountId = account?.id ?? null;
@@ -711,7 +717,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return () => {
       cancelled = true;
     };
-  }, [activeAccountId, account?.email, account?.displayName, account?.workspaceLabel, account?.createdAtIso]);
+  }, [activeAccountId, account]);
 
   // Track browser online/offline state for honest SaveStatus
   useEffect(() => {
@@ -800,13 +806,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   }, [
     authReady,
     activeAccountId,
-    projects,
-    tasks,
-    timeEntries,
-    activityLogs,
-    preferences,
-    checkpoints,
-    recentProjectIds,
     vaultMeta,
     vaultPermissionState,
     currentPayload,
@@ -981,6 +980,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       };
     },
     [
+      activeAccountId,
       buildProfileRecord,
       vaultMeta,
       preferences,
@@ -991,6 +991,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       activityLogs,
       checkpoints,
       recentProjectIds,
+      syncRevision,
       pushToast,
     ]
   );
@@ -2001,12 +2002,6 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   );
 
   // === Time Tracking ===
-  const computeLiveSeconds = (entry: TimeEntry, atMs: number): number => {
-    if (!entry.isRunning) return entry.durationSeconds;
-    const elapsed = Math.max(0, Math.floor((atMs - new Date(entry.startTimeIso).getTime()) / 1000));
-    return entry.durationSeconds + elapsed;
-  };
-
   const pauseTimer = useCallback(
     async (entryId: string) => {
       const entry = timeEntries.find((e) => e.id === entryId);
