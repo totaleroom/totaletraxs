@@ -26,6 +26,7 @@ import {
   simulateWhatIf,
 } from '../lib/scheduler';
 import { useWorkspace } from '../context/WorkspaceContext';
+import { useAuth } from '../context/AuthContext';
 
 interface AssistantDrawerProps {
   isOpen: boolean;
@@ -45,6 +46,7 @@ export const AssistantDrawer: React.FC<AssistantDrawerProps> = ({
   onSelectTask,
 }) => {
   const { applyProjectTasksBatch, createTask, addDependency, pushToast } = useWorkspace();
+  const { sessionToken } = useAuth();
   const [tab, setTab] = useState<'audit' | 'whatif' | 'recovery' | 'command'>('audit');
 
   // What-If state
@@ -117,7 +119,10 @@ export const AssistantDrawer: React.FC<AssistantDrawerProps> = ({
     try {
       const resp = await fetch('/api/assistant/command', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(sessionToken ? { Authorization: `Bearer ${sessionToken}` } : {}),
+        },
         body: JSON.stringify({ command: cmdInput.trim(), project, tasks: activeTasks }),
       });
       const data = await resp.json();

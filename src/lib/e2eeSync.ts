@@ -68,6 +68,7 @@ export interface SyncComparisonReport {
 }
 
 const PBKDF2_ITERATIONS = 250_000;
+export const MIN_SYNC_PASSPHRASE_LENGTH = 10;
 
 function uint8ToBase64(bytes: Uint8Array): string {
   let binary = '';
@@ -126,8 +127,8 @@ export async function encryptWorkspaceForTransit(
   passphrase: string
 ): Promise<TransitEnvelopePayload> {
   const cleaned = passphrase.trim();
-  if (cleaned.length < 6) {
-    throw new Error('Passphrase Sync pribadi minimal 6 karakter.');
+  if (cleaned.length < MIN_SYNC_PASSPHRASE_LENGTH) {
+    throw new Error(`Passphrase Sync pribadi minimal ${MIN_SYNC_PASSPHRASE_LENGTH} karakter.`);
   }
   if (typeof crypto === 'undefined' || !crypto.subtle) {
     throw new Error('Web Crypto API tidak tersedia pada origin ini (gunakan HTTPS atau localhost).');
@@ -166,8 +167,8 @@ export async function decryptWorkspaceFromTransit(
   passphrase: string
 ): Promise<SyncWorkspaceSnapshot> {
   const cleaned = passphrase.trim();
-  if (cleaned.length < 6) {
-    throw new Error('Masukkan Passphrase Sync pribadi Anda.');
+  if (cleaned.length < MIN_SYNC_PASSPHRASE_LENGTH) {
+    throw new Error(`Masukkan Passphrase Sync pribadi Anda (minimal ${MIN_SYNC_PASSPHRASE_LENGTH} karakter).`);
   }
   if (typeof crypto === 'undefined' || !crypto.subtle) {
     throw new Error('Web Crypto API tidak tersedia di browser ini.');

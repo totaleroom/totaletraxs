@@ -1,25 +1,32 @@
 # ==============================================================================
 # Totale Traxs — Production Docker Compose Stack
-# Calibrated for VPS #1 Debian 13 (2 vCPU · 4 GB RAM) · Dokploy Compatible
-# Supports Split-Node Instabox E2EE RAM Transit Relay via TRANSIT_BRIDGE_URL
+# Target Production Fleet:
+#   - vps2 (traxs.totale.web.id · App + Auth + Docs · persistent /app/data volume)
+#   - Instabox `metal` (Dedicated E2EE RAM Transit Relay · PORT=3090 · profile: transit)
+#
+# IMPORTANT FOR vps2 TRAEFIK DEPLOYMENTS:
+#   Do NOT blindly overwrite an existing Traefik/Dokploy production compose file.
+#   Merge the environment variables, persistent `/app/data` volume mount, and
+#   SHA-tagged image pinning cleanly into your live vps2 stack definition.
 # ==============================================================================
 
 services:
   totale-traxs:
+    image: ${TRAXS_IMAGE:-totale-traxs:latest}
     build:
       context: .
       dockerfile: Dockerfile
     container_name: totale-traxs
     restart: unless-stopped
     ports:
-      - "${HOST_PORT:-3000}:3000"
+      - "${HOST_PORT:-3000}:${PORT:-3000}"
     environment:
       NODE_ENV: production
-      PORT: 3000
-      SERVER_ROLE: ${SERVER_ROLE:-full}
-      APP_URL: ${APP_URL:-http://localhost:3000}
+      PORT: ${PORT:-3000}
+      SERVER_ROLE: ${SERVER_ROLE:-app}
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      APP_URL: ${APP_URL:-https://traxs.totale.web.id}
       SUPER_ADMIN_EMAIL: ${SUPER_ADMIN_EMAIL:-seseruan8@gmail.com}
-      ADMIN_BOOTSTRAP_SECRET: ${ADMIN_BOOTSTRAP_SECRET:-}
       SESSION_SECRET: ${SESSION_SECRET:-}
       AUTH_DATA_DIR: /app/data
       TRANSIT_BRIDGE_URL: ${TRANSIT_BRIDGE_URL:-}
@@ -28,9 +35,9 @@ services:
       TRANSIT_MAX_GLOBAL_MB: ${TRANSIT_MAX_GLOBAL_MB:-128}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       MPP_SIDECAR_URL: ${MPP_SIDECAR_URL:-}
-      NODE_OPTIONS: "--max-old-space-size=1024"
+      NODE_OPTIONS: ${NODE_OPTIONS:---max-old-space-size=1024}
     volumes:
-      # Persists lightweight auth-registry.json & .session-secret across redeploys (0 bytes project data)
+      # CRITICAL: Persists auth-registry.json & .session-secret across redeploys (0 bytes project data)
       - traxs_auth_data:/app/data
     healthcheck:
       test:
@@ -38,7 +45,7 @@ services:
           "CMD",
           "node",
           "-e",
-          "fetch('http://127.0.0.1:3000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+          "fetch('http://127.0.0.1:' + (process.env.PORT || 3000) + '/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
         ]
       interval: 30s
       timeout: 5s
@@ -52,6 +59,56 @@ services:
         reservations:
           cpus: "0.25"
           memory: 384M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    security_opt:
+      - no-new-privileges:true
+
+  # Optional dedicated stateless RAM Transit Relay for Instabox `metal`
+  # Start with: docker compose --profile transit up -d transit-relay
+  # Dedicated port 3090 avoids occupied Instabox ports (3000, 3001, 8088).
+  transit-relay:
+    profiles: ["transit"]
+    image: ${TRAXS_IMAGE:-totale-traxs:latest}
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: totale-traxs-transit
+    restart: unless-stopped
+    ports:
+      - "${TRANSIT_HOST_PORT:-3090}:${TRANSIT_PORT:-3090}"
+    environment:
+      NODE_ENV: production
+      PORT: ${TRANSIT_PORT:-3090}
+      SERVER_ROLE: transit
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      TRANSIT_SHARED_SECRET: ${TRANSIT_SHARED_SECRET:-}
+      TRANSIT_MAX_DROP_MB: ${TRANSIT_MAX_DROP_MB:-16}
+      TRANSIT_MAX_GLOBAL_MB: ${TRANSIT_MAX_GLOBAL_MB:-256}
+      NODE_OPTIONS: ${TRANSIT_NODE_OPTIONS:---max-old-space-size=512}
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:' + (process.env.PORT || 3090) + '/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.00"
+          memory: 768M
+        reservations:
+          cpus: "0.15"
+          memory: 128M
     logging:
       driver: "json-file"
       options:

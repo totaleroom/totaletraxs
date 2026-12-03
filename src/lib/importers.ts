@@ -35,6 +35,14 @@ import {
   parseScheduleDuration,
   reconcileImportedSchedule,
 } from './scheduleParser';
+import { loadPersistedAuthSession } from './deviceIdentity';
+
+function getAuthJsonHeaders(): Record<string, string> {
+  const token = loadPersistedAuthSession()?.token;
+  return token
+    ? { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }
+    : { 'Content-Type': 'application/json' };
+}
 
 export type SupportedImportKind =
   | 'msproject_xml'
@@ -381,7 +389,7 @@ export async function analyzeUploadedFile(
     try {
       const resp = await fetch('/api/documents/inspect', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthJsonHeaders(),
         body: JSON.stringify({ fileName: file.name, base64Content, projectId, ownerId }),
       });
       const data = await resp.json();
@@ -475,7 +483,7 @@ export async function analyzeUploadedFile(
       const base64Content = arrayBufferToBase64(buf);
       const resp = await fetch('/api/documents/inspect', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthJsonHeaders(),
         body: JSON.stringify({ fileName: file.name, base64Content, projectId, ownerId }),
       });
       if (resp.ok) {
@@ -647,7 +655,7 @@ export async function analyzeUploadedFile(
     try {
       const resp = await fetch('/api/documents/inspect', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthJsonHeaders(),
         body: JSON.stringify({ fileName: file.name, xmlContent: xmlText, projectId, ownerId }),
       });
       if (resp.ok) {
@@ -869,7 +877,7 @@ export async function runMppDiagnostics(
 
   const resp = await fetch('/api/documents/mpp-diagnostics', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: getAuthJsonHeaders(),
     body: JSON.stringify({
       fileName: mppFile?.name || '',
       base64Content,
@@ -948,7 +956,7 @@ export async function validateAndExportMsProjectXml(
   try {
     const resp = await fetch('/api/documents/export-xml', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthJsonHeaders(),
       body: JSON.stringify({ project, tasks }),
     });
     if (resp.ok) {
@@ -973,7 +981,7 @@ export async function requestNativeMppExport(
   try {
     const resp = await fetch('/api/documents/export-mpp', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: getAuthJsonHeaders(),
       body: JSON.stringify({ project, tasks }),
     });
     if (resp.ok) {
@@ -1004,7 +1012,7 @@ export async function runBackendRoundTripCheck(
 ): Promise<{ report: RoundTripComparisonReport; xmlBytes: number }> {
   const resp = await fetch('/api/documents/roundtrip-compare', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: getAuthJsonHeaders(),
     body: JSON.stringify({ testXmlRoundTrip: true, project, sourceTasks: tasks }),
   });
   if (!resp.ok) {

@@ -622,8 +622,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           setLastDiskSyncIso(syncedMeta.lastDiskSyncIso || '');
           if (syncedMeta.mode === 'browser_vault') {
             setVaultPermissionState('browser_vault');
+            const accountOpfsSlug = `Traxs-Vault-${(activeAccountId || 'default').replace(/[^a-zA-Z0-9_-]/g, '')}`;
             const opfsDir = await getOrCreateOpfsVaultDirectory(
-              syncedMeta.folderName || `Traxs-${activeAccountId || 'Vault'}`
+              syncedMeta.folderName || accountOpfsSlug
             );
             if (!cancelled && opfsDir) {
               dirHandleRef.current = opfsDir;
@@ -666,7 +667,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         } else if (account) {
           // Auto-provision instant Browser Vault (OPFS + IndexedDB) for authenticated account; OS folder stays optional
           const nowIso = new Date().toISOString();
-          const folderSlug = `Traxs-${account.email.split('@')[0].replace(/[^a-zA-Z0-9_-]/g, '') || 'Vault'}`;
+          const folderSlug = `Traxs-Vault-${account.id.replace(/[^a-zA-Z0-9_-]/g, '') || 'default'}`;
           const autoMeta: VaultMetaRecord = {
             configured: true,
             mode: 'browser_vault',
@@ -1003,8 +1004,12 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         email?: string;
       }
     ) => {
+      const defaultAccountFolder = `Traxs-Vault-${(activeAccountId || 'default').replace(/[^a-zA-Z0-9_-]/g, '')}`;
+      const sanitizedInput = folderNameInput.trim().replace(/[^a-zA-Z0-9._ -]/g, '');
       const folderName =
-        folderNameInput.trim().replace(/[^a-zA-Z0-9._ -]/g, '') || 'TotaleTraxs-Vault';
+        !sanitizedInput || sanitizedInput === 'TotaleTraxs-Vault'
+          ? defaultAccountFolder
+          : sanitizedInput;
       const nowIso = new Date().toISOString();
       const resolvedProfile = profileOverride
         ? buildProfileRecord(profileOverride)
@@ -1071,8 +1076,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
 
     if (vaultMeta.mode === 'browser_vault') {
+      const defaultAccountFolder = `Traxs-Vault-${(activeAccountId || 'default').replace(/[^a-zA-Z0-9_-]/g, '')}`;
       const opfsDir = await getOrCreateOpfsVaultDirectory(
-        vaultMeta.folderName || 'TotaleTraxs-Vault'
+        vaultMeta.folderName || defaultAccountFolder
       );
       dirHandleRef.current = opfsDir;
       setVaultPermissionState('browser_vault');

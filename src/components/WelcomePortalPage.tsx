@@ -95,10 +95,7 @@ export const WelcomePortalPage: React.FC<WelcomePortalPageProps> = ({
   const [adminPassword, setAdminPassword] = useState('');
   const [adminConfirmPassword, setAdminConfirmPassword] = useState('');
 
-  const adminEmail =
-    adminEmailInput !== null
-      ? adminEmailInput
-      : bootstrapStatus?.superAdminConfiguredEmail || '';
+  const adminEmail = adminEmailInput !== null ? adminEmailInput : '';
 
   const cycleTheme = () => {
     const idx = THEME_CYCLE.indexOf(themeMode);
@@ -258,12 +255,12 @@ export const WelcomePortalPage: React.FC<WelcomePortalPageProps> = ({
     }
 
     if (needsInitialSetup) {
-      if (adminPassword.length < 8) {
+      if (adminPassword.length < 10) {
         setPortalNotice({
           tone: 'error',
           text: isId
-            ? 'Kata sandi Administrator minimal 8 karakter.'
-            : 'Administrator password must be at least 8 characters.',
+            ? 'Kata sandi Administrator minimal 10 karakter.'
+            : 'Administrator password must be at least 10 characters.',
         });
         return;
       }
@@ -308,7 +305,12 @@ export const WelcomePortalPage: React.FC<WelcomePortalPageProps> = ({
     onEnterWorkspace();
   };
 
-  const needsAdminSetup = Boolean(bootstrapStatus && !bootstrapStatus.adminInitialized);
+  const cliBootstrapLocked = Boolean(
+    bootstrapStatus && !bootstrapStatus.adminInitialized && bootstrapStatus.cliBootstrapRequired
+  );
+  const needsAdminSetup = Boolean(
+    bootstrapStatus && !bootstrapStatus.adminInitialized && !bootstrapStatus.cliBootstrapRequired
+  );
 
   return (
     <div className="relative min-h-[100dvh] w-full overflow-x-hidden overflow-y-auto bg-[var(--bg-canvas)] text-[var(--text-primary)] flex flex-col">
@@ -993,7 +995,35 @@ export const WelcomePortalPage: React.FC<WelcomePortalPageProps> = ({
                 )}
 
                 {/* === TAB 3: SUPER ADMINISTRATOR === */}
-                {activeTab === 'admin' && (
+                {activeTab === 'admin' && cliBootstrapLocked && (
+                  <div className="space-y-3.5">
+                    <div className="space-y-1">
+                      <h2 className="font-display text-xl tracking-tight text-[var(--text-primary)]">
+                        {isId ? 'Setup Super Admin via CLI Server' : 'Server CLI Bootstrap Required'}
+                      </h2>
+                      <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                        {isId
+                          ? 'Untuk mencegah pengambilalihan akun awal di server produksi, inisialisasi Super Admin pertama kali dikunci hanya melalui terminal lokal VPS.'
+                          : 'To prevent first-run takeover in production, initial Super Admin setup is locked to the local VPS terminal.'}
+                      </p>
+                    </div>
+                    <div className="p-3 rounded-[8px] border border-[var(--border-strong)] bg-[var(--bg-surface-subtle)] space-y-2 text-xs">
+                      <p className="font-medium text-[var(--text-primary)]">
+                        {isId ? 'Jalankan perintah berikut di container VPS2:' : 'Run inside the VPS2 container:'}
+                      </p>
+                      <code className="block px-2.5 py-2 rounded-[6px] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] font-mono text-[11px] text-[var(--text-primary)] select-all break-all">
+                        npm run admin:bootstrap -- --email admin@domain.com
+                      </code>
+                      <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
+                        {isId
+                          ? 'Setelah selesai di terminal, muat ulang halaman ini untuk masuk menggunakan email dan kata sandi Super Admin Anda.'
+                          : 'Once completed in the terminal, reload this page to sign in with your Super Admin credentials.'}
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {activeTab === 'admin' && !cliBootstrapLocked && (
                   <form onSubmit={handleAdminSubmit} className="space-y-3.5">
                     <div className="space-y-1">
                       <h2 className="font-display text-xl tracking-tight text-[var(--text-primary)]">
@@ -1008,8 +1038,8 @@ export const WelcomePortalPage: React.FC<WelcomePortalPageProps> = ({
                       <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
                         {needsAdminSetup
                           ? isId
-                            ? 'Tetapkan kata sandi awal untuk akun Super Administrator utama guna mengelola undangan dan perangkat pengguna.'
-                            : 'Set the initial password for your primary Super Administrator account to approve members and issue Unique Codes.'
+                            ? 'Tetapkan kata sandi awal (min. 10 karakter) untuk akun Super Administrator utama guna mengelola undangan dan perangkat pengguna.'
+                            : 'Set the initial password (min. 10 characters) for your primary Super Administrator account to approve members and issue Unique Codes.'
                           : isId
                           ? 'Kelola permintaan akses pengguna, terbitkan Kode Unik, dan pantau perangkat aktif.'
                           : 'Manage member access requests, issue Unique Codes, and monitor active devices.'}

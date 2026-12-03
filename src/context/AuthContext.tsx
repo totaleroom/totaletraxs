@@ -40,8 +40,8 @@ export interface AuthAccountSummary {
 export interface BootstrapStatus {
   adminInitialized: boolean;
   superAdminEmailHint: string;
-  superAdminConfiguredEmail: string;
   inviteOnly: boolean;
+  cliBootstrapRequired: boolean;
 }
 
 interface AuthContextValue {
@@ -424,8 +424,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   const logout = useCallback(async () => {
+    const activeToken = sessionToken || loadPersistedAuthSession()?.token || null;
     try {
-      await fetch('/api/auth/logout', { method: 'POST' });
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: activeToken ? { Authorization: `Bearer ${activeToken}` } : undefined,
+      });
     } catch {
       // ignore network errors on logout
     }
@@ -434,7 +438,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setAccount(null);
     setCurrentDevice(null);
     setPendingAccessRequestsCount(0);
-  }, []);
+  }, [sessionToken]);
 
   return (
     <AuthContext.Provider

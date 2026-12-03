@@ -21,6 +21,7 @@ import {
   compareWorkspaceSnapshots,
   decryptWorkspaceFromTransit,
   encryptWorkspaceForTransit,
+  MIN_SYNC_PASSPHRASE_LENGTH,
   SyncComparisonReport,
   SyncWorkspaceSnapshot,
   TransitEnvelopePayload,
@@ -35,6 +36,7 @@ interface PendingDropInfo {
   createdAtIso: string;
   expiresAtIso: string;
   remainingSeconds: number;
+  remainingPulls?: number;
   summary: {
     projectCount: number;
     taskCount: number;
@@ -78,6 +80,10 @@ export const CrossDeviceSyncCard: React.FC = () => {
   const [decryptedIncoming, setDecryptedIncoming] = useState<SyncWorkspaceSnapshot | null>(null);
   const [comparison, setComparison] = useState<SyncComparisonReport | null>(null);
   const [conflictChoices, setConflictChoices] = useState<Record<string, 'incoming' | 'local'>>({});
+  const [pendingBurnRetry, setPendingBurnRetry] = useState<{
+    dropId: string;
+    burnToken: string;
+  } | null>(null);
 
   const refreshTransitStatus = useCallback(async () => {
     if (!sessionToken) return;
@@ -145,12 +151,12 @@ export const CrossDeviceSyncCard: React.FC = () => {
   const handlePushToRamBridge = async () => {
     if (!sessionToken) return;
     setStatusNotice(null);
-    if (passphrase.trim().length < 6) {
+    if (passphrase.trim().length < MIN_SYNC_PASSPHRASE_LENGTH) {
       setStatusNotice({
         tone: 'error',
         text: isId
-          ? 'Masukkan Passphrase Sync pribadi (minimal 6 karakter) untuk mengenkripsi proyek Anda sebelum dikirim ke RAM VPS.'
-          : 'Enter your personal Sync Passphrase (min. 6 characters) to encrypt your projects before transit.',
+          ? `Masukkan Passphrase Sync pribadi (minimal ${MIN_SYNC_PASSPHRASE_LENGTH} karakter) untuk mengenkripsi proyek Anda sebelum dikirim ke RAM relay.`
+          : `Enter your personal Sync Passphrase (min. ${MIN_SYNC_PASSPHRASE_LENGTH} characters) to encrypt your projects before transit.`,
       });
       return;
     }
@@ -201,12 +207,12 @@ export const CrossDeviceSyncCard: React.FC = () => {
   const handlePullFromRamBridge = async () => {
     if (!sessionToken) return;
     setStatusNotice(null);
-    if (passphrase.trim().length < 6) {
+    if (passphrase.trim().length < MIN_SYNC_PASSPHRASE_LENGTH) {
       setStatusNotice({
         tone: 'error',
         text: isId
-          ? 'Masukkan Passphrase Sync pribadi yang sama dengan perangkat pengirim untuk membuka paket.'
-          : 'Enter the same personal Sync Passphrase used on the sending device.',
+          ? `Masukkan Passphrase Sync pribadi (minimal ${MIN_SYNC_PASSPHRASE_LENGTH} karakter) yang sama dengan perangkat pengirim untuk membuka paket.`
+          : `Enter the same personal Sync Passphrase (min. ${MIN_SYNC_PASSPHRASE_LENGTH} characters) used on the sending device.`,
       });
       return;
     }
@@ -233,7 +239,7 @@ export const CrossDeviceSyncCard: React.FC = () => {
           tone: 'error',
           text:
             data.error ||
-            (isId ? 'Tidak ada paket menunggu di RAM VPS.' : 'No pending transit bundle in VPS RAM.'),
+            (isId ? 'Tidak ada paket menunggu di RAM relay.' : 'No pending transit bundle in relay RAM.'),
         });
         await refreshTransitStatus();
         return;
@@ -241,18 +247,36 @@ export const CrossDeviceSyncCard: React.FC = () => {
 
       const incoming = await decryptWorkspaceFromTransit(data.envelope, passphrase);
 
-      // Burn-after-read immediately once AES-GCM decryption succeeds
-      await fetch('/api/transit/burn', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${sessionToken}`,
-        },
-        body: JSON.stringify({ dropId: data.dropId, burnToken: data.burnToken }),
-      }).catch(() => undefined);
+      // Burn-after-read immediately once AES-GCM decryption succeeds, and verify server confirmation
+      let burnConfirmed = false;
+      if (data.dropId && data.burnToken) {
+        try {
+          const burnRes = await fetch('/api/transit/burn', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${sessionToken}`,
+            },
+            body: JSON.stringify({ dropId: data.dropId, burnToken: data.burnToken }),
+          });
+          const burnData = (await burnRes.json().catch(() => ({}))) as {
+            ok?: boolean;
+            burned?: boolean;
+          };
+          burnConfirmed = Boolean(burnRes.ok && burnData.burned);
+        } catch {
+          burnConfirmed = false;
+        }
+      }
 
-      setPendingDrop(null);
-      setRemainingSec(0);
+      if (burnConfirmed) {
+        setPendingBurnRetry(null);
+        setPendingDrop(null);
+        setRemainingSec(0);
+      } else if (data.dropId && data.burnToken) {
+        setPendingBurnRetry({ dropId: data.dropId, burnToken: data.burnToken });
+        void refreshTransitStatus();
+      }
 
       const report = compareWorkspaceSnapshots({ projects, tasks, savedAtIso: lastSavedIso }, incoming);
       const initialChoices: Record<string, 'incoming' | 'local'> = {};
@@ -263,16 +287,71 @@ export const CrossDeviceSyncCard: React.FC = () => {
       setDecryptedIncoming(incoming);
       setComparison(report);
       setConflictChoices(initialChoices);
-      setStatusNotice({
-        tone: 'info',
-        text: isId
-          ? 'Paket berhasil didekripsi & langsung dimusnahkan dari RAM VPS (Burn-After-Read). Pilih cara penerapan di bawah.'
-          : 'Package decrypted & burned from VPS RAM immediately. Choose how to apply below.',
-      });
+      setStatusNotice(
+        burnConfirmed
+          ? {
+              tone: 'info',
+              text: isId
+                ? 'Paket berhasil didekripsi & terkonfirmasi dimusnahkan dari RAM relay (Burn-After-Read). Pilih cara penerapan di bawah.'
+                : 'Package decrypted & confirmed burned from relay RAM immediately. Choose how to apply below.',
+            }
+          : {
+              tone: 'error',
+              text: isId
+                ? 'Paket berhasil didekripsi, tetapi konfirmasi penghapusan di RAM relay belum diterima. Klik "Hapus Paket dari RAM Sekarang" agar tidak menunggu TTL 15 menit.'
+                : 'Package decrypted, but relay RAM burn confirmation failed. Click "Retry RAM Burn Now" below instead of waiting for the 15-minute TTL.',
+            }
+      );
     } catch (err) {
       setStatusNotice({
         tone: 'error',
         text: err instanceof Error ? err.message : 'Gagal mendekripsi paket.',
+      });
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleRetryBurn = async () => {
+    if (!sessionToken || !pendingBurnRetry) return;
+    setBusyAction('burn');
+    try {
+      const burnRes = await fetch('/api/transit/burn', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${sessionToken}`,
+        },
+        body: JSON.stringify(pendingBurnRetry),
+      });
+      const burnData = (await burnRes.json().catch(() => ({}))) as {
+        ok?: boolean;
+        burned?: boolean;
+      };
+      if (burnRes.ok && (burnData.burned || burnData.ok)) {
+        setPendingBurnRetry(null);
+        setPendingDrop(null);
+        setRemainingSec(0);
+        setStatusNotice({
+          tone: 'success',
+          text: isId
+            ? 'Paket terenkripsi berhasil dimusnahkan dari RAM relay.'
+            : 'Encrypted bundle confirmed burned from relay RAM.',
+        });
+      } else {
+        setStatusNotice({
+          tone: 'error',
+          text: isId
+            ? 'Masih gagal menghubungi relay untuk burn paket. Anda juga bisa memakai tombol "Hanguskan Sekarang".'
+            : 'Still unable to confirm RAM burn. You can retry or click "Burn Now".',
+        });
+      }
+    } catch {
+      setStatusNotice({
+        tone: 'error',
+        text: isId
+          ? 'Koneksi ke server relay terganggu saat mencoba burn paket.'
+          : 'Network error while retrying RAM burn.',
       });
     } finally {
       setBusyAction(null);
@@ -333,8 +412,8 @@ export const CrossDeviceSyncCard: React.FC = () => {
             </div>
             <p className="text-xs text-[var(--text-secondary)] mt-1 leading-relaxed">
               {isId
-                ? 'Proyek Anda dienkripsi penuh di browser menggunakan Passphrase Sync pribadi sebelum lewat ke VPS. Server hanya menitipkan paket terenkripsi di RAM selama maks. 15 menit dan langsung menghancurkannya begitu diterima (0 byte disimpan di disk VPS).'
-                : 'Your workspace is encrypted inside your browser with your personal Sync Passphrase before transit. The VPS stages ciphertext in RAM only for up to 15 minutes and burns it immediately upon pull (0 bytes ever written to VPS disk).'}
+                ? 'Isi snapshot proyek dienkripsi penuh (AES-256-GCM) di browser memakai Passphrase Sync pribadi Anda (min. 10 karakter). Relay hanya menitipkan ciphertext di RAM maks. 15 menit (~12 MiB plaintext standar) dengan metadata amplop minimal (jumlah proyek/tugas, ukuran, label perangkat, TTL) dan memusnahkannya setelah diambil.'
+                : 'Workspace snapshots are encrypted end-to-end (AES-256-GCM) in your browser using your personal Sync Passphrase (min. 10 chars). The relay holds ciphertext in RAM for up to 15 minutes (~12 MiB default plaintext budget) with minimal routing metadata (counts, size, device label, TTL) and burns it after pull.'}
             </p>
           </div>
         </div>
@@ -419,7 +498,11 @@ export const CrossDeviceSyncCard: React.FC = () => {
               type={showPassphrase ? 'text' : 'password'}
               value={passphrase}
               onChange={(e) => setPassphrase(e.target.value)}
-              placeholder={isId ? 'Minimal 6 karakter rahasia Anda…' : 'Min. 6 secret characters…'}
+              placeholder={
+                isId
+                  ? `Minimal ${MIN_SYNC_PASSPHRASE_LENGTH} karakter rahasia Anda…`
+                  : `Min. ${MIN_SYNC_PASSPHRASE_LENGTH} secret characters…`
+              }
               autoComplete="off"
               className={`w-full h-10 pl-8 pr-9 text-xs ${TACTILE_WELL_INPUT}`}
             />
@@ -480,7 +563,7 @@ export const CrossDeviceSyncCard: React.FC = () => {
       {/* Notice */}
       {statusNotice && (
         <div
-          className={`p-3 rounded-[8px] border text-xs flex items-start gap-2 ${
+          className={`p-3 rounded-[8px] border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
             statusNotice.tone === 'error'
               ? 'border-[var(--red-6)] bg-[var(--red-2)]/60 text-[var(--red-11)]'
               : statusNotice.tone === 'success'
@@ -488,12 +571,27 @@ export const CrossDeviceSyncCard: React.FC = () => {
               : 'border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-[var(--text-secondary)]'
           }`}
         >
-          {statusNotice.tone === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-          ) : (
-            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+          <div className="flex items-start gap-2">
+            {statusNotice.tone === 'success' ? (
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+            ) : (
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+            )}
+            <p className="leading-relaxed">{statusNotice.text}</p>
+          </div>
+          {pendingBurnRetry && (
+            <button
+              type="button"
+              disabled={busyAction !== null}
+              onClick={() => {
+                void handleRetryBurn();
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[7px] border border-[var(--red-6)] bg-[var(--bg-surface)] text-[var(--red-11)] hover:bg-[var(--red-2)] text-xs font-semibold shrink-0"
+            >
+              <Flame className="w-3.5 h-3.5" />
+              <span>{isId ? 'Hapus Paket dari RAM Sekarang' : 'Retry RAM Burn Now'}</span>
+            </button>
           )}
-          <p className="leading-relaxed">{statusNotice.text}</p>
         </div>
       )}
 

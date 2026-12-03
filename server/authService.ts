@@ -14,6 +14,7 @@ export interface DeviceBindingRecord {
   boundAtIso: string;
   lastSeenIso: string;
   revokedAtIso?: string | null;
+  sessionVersion?: number;
 }
 
 export interface AccountRecord {
@@ -59,6 +60,7 @@ interface AuthRegistryFile {
   adminCredential: AdminCredentialRecord | null;
   accounts: AccountRecord[];
   codes: UniqueCodeRecord[];
+  revokedSessionIds?: Record<string, number>;
 }
 
 export interface SessionTokenPayload {
@@ -67,6 +69,7 @@ export interface SessionTokenPayload {
   role: AccountRole;
   deviceId: string;
   fpHash: string;
+  sv?: number;
   iat: number;
 }
 
@@ -152,27 +155,45 @@ function ensureDataDir(): void {
   }
 }
 
-let cachedSecret: Buffer | null = null;
+let cachedMasterSecret: Buffer | null = null;
+const derivedKeyCache = new Map<string, Buffer>();
 
-function getServerSecret(): Buffer {
-  if (cachedSecret) return cachedSecret;
+type SecretPurpose = 'session_sign' | 'code_hmac' | 'fp_hmac' | 'code_enc';
+
+function getMasterSecret(): Buffer {
+  if (cachedMasterSecret) return cachedMasterSecret;
   const envSecret = process.env.SESSION_SECRET?.trim();
   if (envSecret && envSecret.length >= 16) {
-    cachedSecret = crypto.createHash('sha256').update(envSecret).digest();
-    return cachedSecret;
+    cachedMasterSecret = crypto.createHash('sha256').update(envSecret).digest();
+    return cachedMasterSecret;
   }
   ensureDataDir();
   if (fs.existsSync(SECRET_FILE)) {
     const raw = fs.readFileSync(SECRET_FILE, 'utf8').trim();
     if (raw.length >= 32) {
-      cachedSecret = Buffer.from(raw, 'hex');
-      if (cachedSecret.length === 32) return cachedSecret;
+      cachedMasterSecret = Buffer.from(raw, 'hex');
+      if (cachedMasterSecret.length === 32) return cachedMasterSecret;
     }
   }
   const generated = crypto.randomBytes(32);
   fs.writeFileSync(SECRET_FILE, generated.toString('hex'), { mode: 0o600 });
-  cachedSecret = generated;
-  return cachedSecret;
+  cachedMasterSecret = generated;
+  return cachedMasterSecret;
+}
+
+/**
+ * Domain-separated subkey derivation so session signing, invite code hashing,
+ * device fingerprint hashing, and admin code encryption never reuse the same raw key.
+ */
+function getPurposeKey(purpose: SecretPurpose): Buffer {
+  const cached = derivedKeyCache.get(purpose);
+  if (cached) return cached;
+  const derived = crypto
+    .createHmac('sha256', getMasterSecret())
+    .update(`traxs:kdf:v2:${purpose}`)
+    .digest();
+  derivedKeyCache.set(purpose, derived);
+  return derived;
 }
 
 function hashPasswordScrypt(password: string): string {
@@ -207,32 +228,64 @@ export function normalizeUniqueCode(raw: string | undefined): string {
 
 function hashUniqueCode(normalizedCode: string): string {
   return crypto
-    .createHmac('sha256', getServerSecret())
+    .createHmac('sha256', getPurposeKey('code_hmac'))
+    .update(`code:${normalizedCode}`)
+    .digest('hex');
+}
+
+function hashUniqueCodeLegacy(normalizedCode: string): string {
+  return crypto
+    .createHmac('sha256', getMasterSecret())
     .update(`code:${normalizedCode}`)
     .digest('hex');
 }
 
 export function hashDeviceFingerprint(deviceId: string, rawFingerprint: string): string {
   return crypto
-    .createHmac('sha256', getServerSecret())
+    .createHmac('sha256', getPurposeKey('fp_hmac'))
     .update(`fp:${deviceId.trim()}:${rawFingerprint.trim()}`)
     .digest('hex');
 }
 
+function hashDeviceFingerprintLegacy(deviceId: string, rawFingerprint: string): string {
+  return crypto
+    .createHmac('sha256', getMasterSecret())
+    .update(`fp:${deviceId.trim()}:${rawFingerprint.trim()}`)
+    .digest('hex');
+}
+
+function timingSafeHexEqual(aHex: string, bHex: string): boolean {
+  const a = Buffer.from(aHex, 'utf8');
+  const b = Buffer.from(bHex, 'utf8');
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
 function encryptCodeForAdmin(plainCode: string): string {
-  const key = getServerSecret();
+  const key = getPurposeKey('code_enc');
   const iv = crypto.randomBytes(12);
   const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
   const encrypted = Buffer.concat([cipher.update(plainCode, 'utf8'), cipher.final()]);
   const tag = cipher.getAuthTag();
-  return `${iv.toString('base64')}.${tag.toString('base64')}.${encrypted.toString('base64')}`;
+  return `v2.${iv.toString('base64')}.${tag.toString('base64')}.${encrypted.toString('base64')}`;
 }
 
 function decryptCodeForAdmin(packed: string): string | null {
   try {
-    const [ivB64, tagB64, dataB64] = packed.split('.');
-    if (!ivB64 || !tagB64 || !dataB64) return null;
-    const key = getServerSecret();
+    const parts = packed.split('.');
+    let key: Buffer;
+    let ivB64: string;
+    let tagB64: string;
+    let dataB64: string;
+    if (parts.length === 4 && parts[0] === 'v2') {
+      key = getPurposeKey('code_enc');
+      [, ivB64, tagB64, dataB64] = parts;
+    } else if (parts.length === 3) {
+      // Backward compatibility for v1 persisted codes
+      key = getMasterSecret();
+      [ivB64, tagB64, dataB64] = parts;
+    } else {
+      return null;
+    }
     const decipher = crypto.createDecipheriv(
       'aes-256-gcm',
       key,
@@ -266,13 +319,33 @@ function buildCodePreview(plainCode: string): string {
   return `${plainCode.slice(0, 6)}••••`;
 }
 
+export class AuthRegistryCorruptionError extends Error {
+  backupPath: string;
+  constructor(message: string, backupPath: string) {
+    super(message);
+    this.name = 'AuthRegistryCorruptionError';
+    this.backupPath = backupPath;
+  }
+}
+
 function createEmptyRegistry(): AuthRegistryFile {
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
     adminCredential: null,
     accounts: [],
     codes: [],
+    revokedSessionIds: {},
   };
+}
+
+function pruneRevokedSessions(map: Record<string, number>): Record<string, number> {
+  const now = Date.now();
+  const maxAgeMs = 90 * 24 * 60 * 60 * 1000;
+  const entries = Object.entries(map)
+    .filter(([, ts]) => typeof ts === 'number' && now - ts < maxAgeMs)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 2000);
+  return Object.fromEntries(entries);
 }
 
 function loadRegistry(): AuthRegistryFile {
@@ -281,15 +354,38 @@ function loadRegistry(): AuthRegistryFile {
   if (fs.existsSync(REGISTRY_FILE)) {
     try {
       const raw = fs.readFileSync(REGISTRY_FILE, 'utf8');
-      const parsed = JSON.parse(raw) as Partial<AuthRegistryFile>;
+      const parsed = JSON.parse(raw) as Partial<AuthRegistryFile> | null;
+      if (
+        !parsed ||
+        typeof parsed !== 'object' ||
+        !Array.isArray(parsed.accounts) ||
+        !Array.isArray(parsed.codes)
+      ) {
+        throw new Error('Invalid auth-registry.json schema structure');
+      }
       data = {
-        schemaVersion: 1,
+        schemaVersion: Number(parsed.schemaVersion) || 1,
         adminCredential: parsed.adminCredential ?? null,
-        accounts: Array.isArray(parsed.accounts) ? parsed.accounts : [],
-        codes: Array.isArray(parsed.codes) ? parsed.codes : [],
+        accounts: parsed.accounts,
+        codes: parsed.codes,
+        revokedSessionIds:
+          parsed.revokedSessionIds && typeof parsed.revokedSessionIds === 'object'
+            ? parsed.revokedSessionIds
+            : {},
       };
-    } catch {
-      data = createEmptyRegistry();
+    } catch (err) {
+      // Fail closed: NEVER silently wipe a corrupted registry into a blank fresh-install state.
+      const backupPath = `${REGISTRY_FILE}.corrupt.${Date.now()}`;
+      try {
+        fs.copyFileSync(REGISTRY_FILE, backupPath);
+      } catch {
+        // best-effort forensic copy
+      }
+      const detail = err instanceof Error ? err.message : String(err);
+      throw new AuthRegistryCorruptionError(
+        `auth-registry.json rusak atau tidak valid (${detail}). Salinan forensik disimpan di ${backupPath}. Server menolak reset ke fresh install demi keamanan.`,
+        backupPath
+      );
     }
   }
 
@@ -297,7 +393,7 @@ function loadRegistry(): AuthRegistryFile {
   const bootstrapSecret = process.env.ADMIN_BOOTSTRAP_SECRET?.trim();
   let dirty = false;
 
-  if (bootstrapSecret && bootstrapSecret.length >= 8 && !data.adminCredential) {
+  if (bootstrapSecret && bootstrapSecret.length >= 10 && !data.adminCredential) {
     data.adminCredential = {
       email: DEFAULT_SUPER_ADMIN_EMAIL,
       passwordHash: hashPasswordScrypt(bootstrapSecret),
@@ -342,6 +438,10 @@ function loadRegistry(): AuthRegistryFile {
 
 function saveRegistry(data: AuthRegistryFile): void {
   ensureDataDir();
+  data.schemaVersion = 2;
+  if (data.revokedSessionIds) {
+    data.revokedSessionIds = pruneRevokedSessions(data.revokedSessionIds);
+  }
   const tmpFile = `${REGISTRY_FILE}.${process.pid}.${Date.now()}.tmp`;
   fs.writeFileSync(tmpFile, JSON.stringify(data, null, 2), { mode: 0o600 });
   fs.renameSync(tmpFile, REGISTRY_FILE);
@@ -350,7 +450,7 @@ function saveRegistry(data: AuthRegistryFile): void {
 export function signSessionToken(payload: SessionTokenPayload): string {
   const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
   const sig = crypto
-    .createHmac('sha256', getServerSecret())
+    .createHmac('sha256', getPurposeKey('session_sign'))
     .update(encoded)
     .digest('base64url');
   return `${encoded}.${sig}`;
@@ -362,7 +462,7 @@ export function verifySessionTokenRaw(token: string | undefined): SessionTokenPa
   if (parts.length !== 2) return null;
   const [encoded, sig] = parts;
   const expectedSig = crypto
-    .createHmac('sha256', getServerSecret())
+    .createHmac('sha256', getPurposeKey('session_sign'))
     .update(encoded)
     .digest('base64url');
   const sigBuf = Buffer.from(sig);
@@ -374,13 +474,23 @@ export function verifySessionTokenRaw(token: string | undefined): SessionTokenPa
     const parsed = JSON.parse(
       Buffer.from(encoded, 'base64url').toString('utf8')
     ) as SessionTokenPayload;
-    if (!parsed.accountId || !parsed.deviceId || !parsed.fpHash || !parsed.role) {
+    if (!parsed.sid || !parsed.accountId || !parsed.deviceId || !parsed.fpHash || !parsed.role) {
       return null;
     }
     return parsed;
   } catch {
     return null;
   }
+}
+
+export function revokeAuthenticatedSession(token: string | undefined): { revoked: boolean } {
+  const payload = verifySessionTokenRaw(token);
+  if (!payload) return { revoked: false };
+  const reg = loadRegistry();
+  if (!reg.revokedSessionIds) reg.revokedSessionIds = {};
+  reg.revokedSessionIds[payload.sid] = Date.now();
+  saveRegistry(reg);
+  return { revoked: true };
 }
 
 export function toPublicAccount(acc: AccountRecord): PublicAccountSummary {
@@ -445,16 +555,16 @@ function maskEmail(email: string): string {
 export function getBootstrapStatus(): {
   adminInitialized: boolean;
   superAdminEmailHint: string;
-  superAdminConfiguredEmail: string;
   inviteOnly: boolean;
+  cliBootstrapRequired: boolean;
 } {
   const reg = loadRegistry();
   const configuredEmail = reg.adminCredential?.email || DEFAULT_SUPER_ADMIN_EMAIL;
   return {
     adminInitialized: Boolean(reg.adminCredential),
     superAdminEmailHint: maskEmail(configuredEmail),
-    superAdminConfiguredEmail: configuredEmail,
     inviteOnly: true,
+    cliBootstrapRequired: process.env.NODE_ENV === 'production',
   };
 }
 
@@ -463,14 +573,21 @@ function upsertDeviceOnAccount(
   input: {
     deviceId: string;
     fingerprintHash: string;
+    legacyFingerprintHash?: string;
     deviceLabel: string;
     platform: string;
   },
-  effectiveMaxDevices: number
+  effectiveMaxDevices: number,
+  options?: { allowRevokedReactivation?: boolean }
 ): { ok: true; device: DeviceBindingRecord } | { ok: false; error: string } {
   const nowIso = new Date().toISOString();
   const existing = acc.devices.find(
-    (d) => d.deviceId === input.deviceId || d.fingerprintHash === input.fingerprintHash
+    (d) =>
+      d.deviceId === input.deviceId ||
+      timingSafeHexEqual(d.fingerprintHash, input.fingerprintHash) ||
+      (input.legacyFingerprintHash
+        ? timingSafeHexEqual(d.fingerprintHash, input.legacyFingerprintHash)
+        : false)
   );
 
   if (existing && !existing.revokedAtIso) {
@@ -479,6 +596,34 @@ function upsertDeviceOnAccount(
     existing.label = input.deviceLabel || existing.label;
     existing.platform = input.platform || existing.platform;
     existing.lastSeenIso = nowIso;
+    if (typeof existing.sessionVersion !== 'number') existing.sessionVersion = 1;
+    return { ok: true, device: existing };
+  }
+
+  if (existing && existing.revokedAtIso) {
+    if (!options?.allowRevokedReactivation) {
+      return {
+        ok: false,
+        error:
+          'Perangkat ini telah dicabut oleh Administrator dan tidak dapat diaktifkan ulang memakai kode lama. Hubungi Administrator.',
+      };
+    }
+    const activeDevices = acc.devices.filter((d) => !d.revokedAtIso);
+    if (activeDevices.length >= effectiveMaxDevices) {
+      return {
+        ok: false,
+        error: `Batas perangkat untuk akun ini sudah penuh (${activeDevices.length}/${effectiveMaxDevices} perangkat aktif).`,
+      };
+    }
+    existing.revokedAtIso = null;
+    existing.deviceId = input.deviceId;
+    existing.fingerprintHash = input.fingerprintHash;
+    existing.label = input.deviceLabel || existing.label;
+    existing.platform = input.platform || existing.platform;
+    existing.boundAtIso = nowIso;
+    existing.lastSeenIso = nowIso;
+    // Always bump sessionVersion so tokens minted before revocation stay permanently invalid
+    existing.sessionVersion = (existing.sessionVersion ?? 1) + 1;
     return { ok: true, device: existing };
   }
 
@@ -490,17 +635,6 @@ function upsertDeviceOnAccount(
     };
   }
 
-  if (existing && existing.revokedAtIso) {
-    existing.revokedAtIso = null;
-    existing.deviceId = input.deviceId;
-    existing.fingerprintHash = input.fingerprintHash;
-    existing.label = input.deviceLabel || existing.label;
-    existing.platform = input.platform || existing.platform;
-    existing.boundAtIso = nowIso;
-    existing.lastSeenIso = nowIso;
-    return { ok: true, device: existing };
-  }
-
   const created: DeviceBindingRecord = {
     deviceId: input.deviceId,
     fingerprintHash: input.fingerprintHash,
@@ -509,6 +643,7 @@ function upsertDeviceOnAccount(
     boundAtIso: nowIso,
     lastSeenIso: nowIso,
     revokedAtIso: null,
+    sessionVersion: 1,
   };
   acc.devices.push(created);
   return { ok: true, device: created };
@@ -618,11 +753,12 @@ export function activateDeviceWithUniqueCode(input: {
 
   const reg = loadRegistry();
   const targetHash = hashUniqueCode(normalizedCode);
-  const codeRec = reg.codes.find((c) => {
-    const a = Buffer.from(c.codeHash);
-    const b = Buffer.from(targetHash);
-    return a.length === b.length && crypto.timingSafeEqual(a, b);
-  });
+  const legacyTargetHash = hashUniqueCodeLegacy(normalizedCode);
+  const codeRec = reg.codes.find(
+    (c) =>
+      timingSafeHexEqual(c.codeHash, targetHash) ||
+      timingSafeHexEqual(c.codeHash, legacyTargetHash)
+  );
 
   if (!codeRec) {
     return { ok: false, error: 'Kode Unik tidak ditemukan atau salah ketik.' };
@@ -700,6 +836,7 @@ export function activateDeviceWithUniqueCode(input: {
   }
 
   const fpHash = hashDeviceFingerprint(deviceId, rawFp);
+  const legacyFpHash = hashDeviceFingerprintLegacy(deviceId, rawFp);
   const alreadyUsedOnCode = codeRec.usedDeviceIds.includes(deviceId);
   if (!alreadyUsedOnCode && codeRec.usedDeviceIds.length >= codeRec.maxDevices) {
     return {
@@ -714,10 +851,12 @@ export function activateDeviceWithUniqueCode(input: {
     {
       deviceId,
       fingerprintHash: fpHash,
+      legacyFingerprintHash: legacyFpHash,
       deviceLabel: (input.deviceLabel || 'Browser Device').trim().slice(0, 80),
       platform: (input.platform || 'Web').trim().slice(0, 48),
     },
-    effectiveMaxDevices
+    effectiveMaxDevices,
+    { allowRevokedReactivation: false }
   );
 
   if (!bindRes.ok) {
@@ -755,6 +894,7 @@ export function activateDeviceWithUniqueCode(input: {
     role: account.role,
     deviceId,
     fpHash,
+    sv: bindRes.device.sessionVersion ?? 1,
     iat: Date.now(),
   });
 
@@ -782,12 +922,18 @@ export function loginByDeviceFingerprint(input: {
   }
 
   const fpHash = hashDeviceFingerprint(deviceId, rawFp);
+  const legacyFpHash = hashDeviceFingerprintLegacy(deviceId, rawFp);
   const targetEmail = normalizeEmail(input.email);
   const reg = loadRegistry();
 
   const matches = reg.accounts.filter((acc) => {
     if (targetEmail && acc.email !== targetEmail) return false;
-    return acc.devices.some((d) => !d.revokedAtIso && d.fingerprintHash === fpHash);
+    return acc.devices.some(
+      (d) =>
+        !d.revokedAtIso &&
+        (timingSafeHexEqual(d.fingerprintHash, fpHash) ||
+          timingSafeHexEqual(d.fingerprintHash, legacyFpHash))
+    );
   });
 
   if (matches.length === 0) {
@@ -809,10 +955,19 @@ export function loginByDeviceFingerprint(input: {
     };
   }
 
-  const device = account.devices.find((d) => !d.revokedAtIso && d.fingerprintHash === fpHash);
+  const device = account.devices.find(
+    (d) =>
+      !d.revokedAtIso &&
+      (timingSafeHexEqual(d.fingerprintHash, fpHash) ||
+        timingSafeHexEqual(d.fingerprintHash, legacyFpHash))
+  );
   if (!device) {
     return { ok: false, error: 'Izin perangkat ini telah dicabut oleh Administrator.' };
   }
+
+  // Transparently migrate legacy v1 fingerprint hash to domain-separated v2 hash on login
+  device.fingerprintHash = fpHash;
+  if (typeof device.sessionVersion !== 'number') device.sessionVersion = 1;
 
   const nowIso = new Date().toISOString();
   device.lastSeenIso = nowIso;
@@ -825,6 +980,7 @@ export function loginByDeviceFingerprint(input: {
     role: account.role,
     deviceId: device.deviceId,
     fpHash,
+    sv: device.sessionVersion,
     iat: Date.now(),
   });
 
@@ -851,6 +1007,14 @@ export function verifyAuthenticatedSession(
   }
 
   const reg = loadRegistry();
+  if (reg.revokedSessionIds && reg.revokedSessionIds[payload.sid]) {
+    return {
+      ok: false,
+      status: 401,
+      error: 'Sesi ini sudah diakhiri (logout). Silakan masuk kembali.',
+    };
+  }
+
   const account = reg.accounts.find((a) => a.id === payload.accountId);
   if (!account) {
     return { ok: false, status: 401, error: 'Akun tidak ditemukan.' };
@@ -877,12 +1041,17 @@ export function verifyAuthenticatedSession(
     };
   }
 
-  const storedFpBuf = Buffer.from(device.fingerprintHash);
-  const tokenFpBuf = Buffer.from(payload.fpHash);
-  if (
-    storedFpBuf.length !== tokenFpBuf.length ||
-    !crypto.timingSafeEqual(storedFpBuf, tokenFpBuf)
-  ) {
+  const expectedSv = device.sessionVersion ?? 1;
+  const tokenSv = payload.sv ?? 1;
+  if (expectedSv !== tokenSv) {
+    return {
+      ok: false,
+      status: 401,
+      error: 'Sesi perangkat ini telah dicabut. Silakan autentikasi ulang.',
+    };
+  }
+
+  if (!timingSafeHexEqual(device.fingerprintHash, payload.fpHash)) {
     return { ok: false, status: 401, error: 'Fingerprint perangkat tidak cocok.' };
   }
 
@@ -891,8 +1060,14 @@ export function verifyAuthenticatedSession(
       fingerprintCheck.deviceId,
       fingerprintCheck.deviceFingerprint
     );
-    const inBuf = Buffer.from(incomingHash);
-    if (inBuf.length !== storedFpBuf.length || !crypto.timingSafeEqual(inBuf, storedFpBuf)) {
+    const incomingLegacyHash = hashDeviceFingerprintLegacy(
+      fingerprintCheck.deviceId,
+      fingerprintCheck.deviceFingerprint
+    );
+    if (
+      !timingSafeHexEqual(incomingHash, device.fingerprintHash) &&
+      !timingSafeHexEqual(incomingLegacyHash, device.fingerprintHash)
+    ) {
       return {
         ok: false,
         status: 401,
@@ -922,6 +1097,84 @@ export function verifyAuthenticatedSession(
   };
 }
 
+/**
+ * Local CLI Super Admin initialization / password rotation for production VPS2.
+ * Never exposed over HTTP.
+ */
+export function bootstrapSuperAdminFromCli(input: {
+  email?: string;
+  password: string;
+  displayName?: string;
+  forceReset?: boolean;
+}):
+  | { ok: true; action: 'created' | 'updated'; account: PublicAccountSummary }
+  | { ok: false; error: string } {
+  const reg = loadRegistry();
+  const isUpdate = Boolean(reg.adminCredential);
+  if (isUpdate && !input.forceReset) {
+    return {
+      ok: false,
+      error: 'Super Admin sudah dikonfigurasi. Gunakan flag --force untuk memperbarui password.',
+    };
+  }
+
+  const email = normalizeEmail(input.email || reg.adminCredential?.email || DEFAULT_SUPER_ADMIN_EMAIL);
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return { ok: false, error: 'Format email Super Admin tidak valid.' };
+  }
+  const password = (input.password || '').trim();
+  if (password.length < 10) {
+    return { ok: false, error: 'Password Super Admin produksi minimal 10 karakter.' };
+  }
+
+  const nowIso = new Date().toISOString();
+  reg.adminCredential = {
+    email,
+    passwordHash: hashPasswordScrypt(password),
+    updatedAtIso: nowIso,
+  };
+
+  let adminAcc = reg.accounts.find((a) => a.role === 'super_admin' || a.email === email);
+  if (!adminAcc) {
+    adminAcc = {
+      id: 'acc_super_admin',
+      email,
+      displayName: (input.displayName || 'Super Admin').trim().slice(0, 80),
+      workspaceLabel: 'Totale Traxs HQ',
+      note: 'Primary Super Administrator (CLI Bootstrapped)',
+      role: 'super_admin',
+      status: 'active',
+      maxDevices: 10,
+      devices: [],
+      createdAtIso: nowIso,
+      activatedAtIso: nowIso,
+      lastLoginAtIso: null,
+    };
+    reg.accounts.unshift(adminAcc);
+  } else {
+    adminAcc.email = email;
+    adminAcc.role = 'super_admin';
+    adminAcc.status = 'active';
+    if (input.displayName?.trim()) {
+      adminAcc.displayName = input.displayName.trim().slice(0, 80);
+    }
+    adminAcc.activatedAtIso = adminAcc.activatedAtIso || nowIso;
+    // Rotate session versions on password force-reset to invalidate prior sessions
+    if (isUpdate) {
+      for (const dev of adminAcc.devices) {
+        dev.sessionVersion = (dev.sessionVersion ?? 1) + 1;
+      }
+    }
+  }
+
+  saveRegistry(reg);
+  return {
+    ok: true,
+    action: isUpdate ? 'updated' : 'created',
+    account: toPublicAccount(adminAcc),
+  };
+}
+
 export function setupInitialSuperAdmin(input: {
   email: string;
   password: string;
@@ -932,11 +1185,21 @@ export function setupInitialSuperAdmin(input: {
   platform?: string;
 }):
   | { ok: true; token: string; account: PublicAccountSummary; device: PublicDeviceSummary }
-  | { ok: false; error: string } {
+  | { ok: false; status?: number; error: string } {
+  if (process.env.NODE_ENV === 'production') {
+    return {
+      ok: false,
+      status: 403,
+      error:
+        'Inisialisasi Super Admin lewat web dinonaktifkan di produksi. Jalankan "npm run admin:bootstrap" langsung via CLI lokal di VPS2.',
+    };
+  }
+
   const reg = loadRegistry();
   if (reg.adminCredential) {
     return {
       ok: false,
+      status: 400,
       error: 'Kredensial Super Admin sudah dikonfigurasi. Gunakan tab Masuk Admin.',
     };
   }
@@ -945,17 +1208,18 @@ export function setupInitialSuperAdmin(input: {
   if (email !== DEFAULT_SUPER_ADMIN_EMAIL) {
     return {
       ok: false,
-      error: `Email Super Admin harus sesuai konfigurasi server (${DEFAULT_SUPER_ADMIN_EMAIL}).`,
+      status: 400,
+      error: 'Email Super Admin tidak sesuai konfigurasi server.',
     };
   }
   const password = (input.password || '').trim();
-  if (password.length < 8) {
-    return { ok: false, error: 'Password Super Admin minimal 8 karakter.' };
+  if (password.length < 10) {
+    return { ok: false, status: 400, error: 'Password Super Admin minimal 10 karakter.' };
   }
   const deviceId = (input.deviceId || '').trim().slice(0, 128);
   const rawFp = (input.deviceFingerprint || '').trim().slice(0, 256);
   if (!deviceId || !rawFp) {
-    return { ok: false, error: 'Fingerprint perangkat tidak terbaca.' };
+    return { ok: false, status: 400, error: 'Fingerprint perangkat tidak terbaca.' };
   }
 
   const nowIso = new Date().toISOString();
@@ -998,9 +1262,10 @@ export function setupInitialSuperAdmin(input: {
       deviceLabel: (input.deviceLabel || 'Admin Workstation').trim().slice(0, 80),
       platform: (input.platform || 'Web').trim().slice(0, 48),
     },
-    10
+    10,
+    { allowRevokedReactivation: true }
   );
-  if (!bindRes.ok) return { ok: false, error: bindRes.error };
+  if (!bindRes.ok) return { ok: false, status: 400, error: bindRes.error };
 
   saveRegistry(reg);
 
@@ -1010,6 +1275,7 @@ export function setupInitialSuperAdmin(input: {
     role: 'super_admin',
     deviceId,
     fpHash,
+    sv: bindRes.device.sessionVersion ?? 1,
     iat: Date.now(),
   });
 
@@ -1032,7 +1298,10 @@ export function loginSuperAdmin(input: {
   if (!reg.adminCredential) {
     return {
       ok: false,
-      error: 'Password Super Admin belum disiapkan. Lakukan inisialisasi Super Admin terlebih dahulu.',
+      error:
+        process.env.NODE_ENV === 'production'
+          ? 'Super Admin belum diinisialisasi. Jalankan "npm run admin:bootstrap" langsung via CLI lokal di VPS2.'
+          : 'Password Super Admin belum disiapkan. Lakukan inisialisasi Super Admin terlebih dahulu.',
     };
   }
 
@@ -1057,15 +1326,18 @@ export function loginSuperAdmin(input: {
   }
 
   const fpHash = hashDeviceFingerprint(deviceId, rawFp);
+  const legacyFpHash = hashDeviceFingerprintLegacy(deviceId, rawFp);
   const bindRes = upsertDeviceOnAccount(
     adminAcc,
     {
       deviceId,
       fingerprintHash: fpHash,
+      legacyFingerprintHash: legacyFpHash,
       deviceLabel: (input.deviceLabel || 'Admin Workstation').trim().slice(0, 80),
       platform: (input.platform || 'Web').trim().slice(0, 48),
     },
-    Math.max(10, adminAcc.maxDevices)
+    Math.max(10, adminAcc.maxDevices),
+    { allowRevokedReactivation: true }
   );
   if (!bindRes.ok) return { ok: false, error: bindRes.error };
 
@@ -1078,6 +1350,7 @@ export function loginSuperAdmin(input: {
     role: 'super_admin',
     deviceId,
     fpHash,
+    sv: bindRes.device.sessionVersion ?? 1,
     iat: Date.now(),
   });
 
@@ -1272,12 +1545,10 @@ export function adminRevokeDevice(
   if (!dev) return { ok: false, error: 'Perangkat tidak ditemukan pada akun tersebut.' };
 
   dev.revokedAtIso = new Date().toISOString();
-  // Free the device slot on any assigned unique codes so user can re-enroll a replacement device
-  for (const code of reg.codes) {
-    if (code.usedDeviceIds.includes(deviceId)) {
-      code.usedDeviceIds = code.usedDeviceIds.filter((id) => id !== deviceId);
-    }
-  }
+  // Bump sessionVersion so any previously copied tokens for this device are permanently invalidated
+  dev.sessionVersion = (dev.sessionVersion ?? 1) + 1;
+  // Intentionally do NOT free the device slot on previously used invite codes so a revoked device
+  // cannot silently re-enroll via an old code; Admin can issue a fresh code for replacement devices.
   saveRegistry(reg);
   return { ok: true, account: toPublicAccount(acc) };
 }

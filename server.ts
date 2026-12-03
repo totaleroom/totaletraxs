@@ -28,6 +28,7 @@ import {
   adminRevokeCode,
   adminRevokeDevice,
   adminUpdateAccount,
+  AuthRegistryCorruptionError,
   checkAuthRateLimit,
   getAdminOverview,
   getBootstrapStatus,
@@ -36,6 +37,7 @@ import {
   type PublicAccountSummary,
   type PublicDeviceSummary,
   requestMemberAccess,
+  revokeAuthenticatedSession,
   type SessionTokenPayload,
   setupInitialSuperAdmin,
   verifyAuthenticatedSession,
@@ -66,11 +68,8 @@ function extractBearerToken(req: express.Request): string | undefined {
 }
 
 function getClientIp(req: express.Request): string {
-  const fwd = req.headers['x-forwarded-for'];
-  if (typeof fwd === 'string' && fwd.trim()) {
-    return fwd.split(',')[0].trim();
-  }
-  return req.socket.remoteAddress || 'unknown';
+  // Relies on Express `trust proxy` configuration rather than blindly trusting raw X-Forwarded-For[0]
+  return req.ip || req.socket.remoteAddress || 'unknown';
 }
 
 const __filename = fileURLToPath(import.meta.url);
@@ -112,6 +111,16 @@ async function startServer() {
   const serverRole = resolveServerRole();
   const remoteTransitBridgeUrl = getValidatedTransitBridgeUrl();
   const transitSharedSecret = (process.env.TRANSIT_SHARED_SECRET || '').trim();
+
+  // Configure proxy trust explicitly (default 1 hop for Traefik/Nginx in production; false in local direct dev)
+  const rawTrustProxy = (process.env.TRUST_PROXY || '').trim().toLowerCase();
+  if (rawTrustProxy === 'false' || rawTrustProxy === '0') {
+    app.set('trust proxy', false);
+  } else if (rawTrustProxy && /^\d+$/.test(rawTrustProxy)) {
+    app.set('trust proxy', Number(rawTrustProxy));
+  } else if (process.env.NODE_ENV === 'production') {
+    app.set('trust proxy', 1);
+  }
 
   app.use(express.json({ limit: '28mb' }));
 
@@ -270,12 +279,69 @@ async function startServer() {
     next();
   };
 
+  // Active split-node health probe cache (10s TTL, bypassed with ?probe=1)
+  let remoteProbeCache: {
+    checkedAt: number;
+    reachable: boolean;
+    latencyMs: number | null;
+    error?: string;
+  } | null = null;
+
+  async function probeRemoteTransitNode(forceFresh = false): Promise<{
+    reachable: boolean;
+    latencyMs: number | null;
+    status: 'healthy' | 'unreachable' | 'not_configured';
+    error?: string;
+  }> {
+    if (!remoteTransitBridgeUrl) {
+      return { reachable: false, latencyMs: null, status: 'not_configured' };
+    }
+    const now = Date.now();
+    if (!forceFresh && remoteProbeCache && now - remoteProbeCache.checkedAt < 10_000) {
+      return {
+        reachable: remoteProbeCache.reachable,
+        latencyMs: remoteProbeCache.latencyMs,
+        status: remoteProbeCache.reachable ? 'healthy' : 'unreachable',
+        error: remoteProbeCache.error,
+      };
+    }
+    const started = Date.now();
+    try {
+      const resp = await fetch(`${remoteTransitBridgeUrl}/api/health`, {
+        method: 'GET',
+        signal: AbortSignal.timeout(2500),
+      });
+      const latencyMs = Date.now() - started;
+      const payload = (await resp.json().catch(() => ({}))) as { ok?: boolean; serverRole?: string };
+      const ok = resp.ok && payload.ok === true;
+      remoteProbeCache = {
+        checkedAt: now,
+        reachable: ok,
+        latencyMs,
+        error: ok ? undefined : `HTTP ${resp.status}`,
+      };
+      return {
+        reachable: ok,
+        latencyMs,
+        status: ok ? 'healthy' : 'unreachable',
+        error: remoteProbeCache.error,
+      };
+    } catch (err) {
+      const latencyMs = Date.now() - started;
+      const msg = err instanceof Error ? err.message : 'Connection failed';
+      remoteProbeCache = { checkedAt: now, reachable: false, latencyMs, error: msg };
+      return { reachable: false, latencyMs, status: 'unreachable', error: msg };
+    }
+  }
+
   // === Core Health Route ===
 
-  app.get('/api/health', (_req, res) => {
+  app.get('/api/health', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     res.setHeader('Pragma', 'no-cache');
     res.setHeader('Expires', '0');
+    const forceProbe = req.query.probe === '1' || req.query.probe === 'true';
+    const probe = await probeRemoteTransitNode(forceProbe);
     res.json({
       ok: true,
       serverRole,
@@ -285,6 +351,10 @@ async function startServer() {
         ...getTransitBridgeStats(),
         topology: remoteTransitBridgeUrl ? 'split_remote_relay' : 'local_ram_only',
         remoteRelayConfigured: Boolean(remoteTransitBridgeUrl),
+        remoteRelayReachable: remoteTransitBridgeUrl ? probe.reachable : null,
+        remoteRelayStatus: probe.status,
+        remoteRelayLatencyMs: probe.latencyMs,
+        ...(probe.error ? { remoteRelayError: probe.error } : {}),
       },
       assistantAvailable: Boolean(
         process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY'
@@ -296,7 +366,17 @@ async function startServer() {
 
   app.get('/api/auth/bootstrap-status', (_req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    res.json(getBootstrapStatus());
+    try {
+      res.json(getBootstrapStatus());
+    } catch (err) {
+      if (err instanceof AuthRegistryCorruptionError) {
+        res.status(503).json({
+          error: 'Auth registry rusak dan ditolak reset otomatis demi keamanan. Periksa backup forensik di volume VPS2.',
+        });
+        return;
+      }
+      res.status(500).json({ error: 'Gagal memeriksa status inisialisasi auth.' });
+    }
   });
 
   app.post('/api/auth/request-access', (req, res) => {
@@ -433,7 +513,7 @@ async function startServer() {
       platform: body.platform,
     });
     if (!result.ok) {
-      res.status(400).json({ error: result.error });
+      res.status(result.status || 400).json({ error: result.error });
       return;
     }
     res.json(result);
@@ -470,9 +550,10 @@ async function startServer() {
     res.json(result);
   });
 
-  app.post('/api/auth/logout', (_req, res) => {
-    // Session token is stateless HMAC cleared on client; local vault & device fingerprint stay intact
-    res.json({ ok: true });
+  app.post('/api/auth/logout', (req, res) => {
+    const token = extractBearerToken(req);
+    const result = revokeAuthenticatedSession(token);
+    res.json({ ok: true, revoked: result.revoked });
   });
 
   // === Protected Super Administrator Routes ===
@@ -751,7 +832,13 @@ async function startServer() {
    * and automatically runs native CFBF binary extraction so tasks appear directly in Gantt.
    * For .pdf: runs deterministic coordinate-aware MS Project table extraction; falls back to reference_attachment for non-schedule PDFs.
    */
-  app.post('/api/documents/inspect', async (req, res) => {
+  app.post('/api/documents/inspect', requireAuthenticatedMember, async (req, res) => {
+    const auth = (req as AuthenticatedRequest).auth!;
+    const rl = checkAuthRateLimit(`doc_inspect:${auth.account.id}:${getClientIp(req)}`, 40);
+    if (!rl.allowed) {
+      res.status(429).json({ error: `Terlalu banyak permintaan dokumen. Coba lagi dalam ${rl.retryAfterSec} detik.` });
+      return;
+    }
     try {
       const { fileName, base64Content, xmlContent, projectId, ownerId } = req.body as {
         fileName?: string;
@@ -943,7 +1030,13 @@ async function startServer() {
     }
   });
 
-  app.post('/api/documents/mpp-diagnostics', (req, res) => {
+  app.post('/api/documents/mpp-diagnostics', requireAuthenticatedMember, (req, res) => {
+    const auth = (req as AuthenticatedRequest).auth!;
+    const rl = checkAuthRateLimit(`doc_diag:${auth.account.id}:${getClientIp(req)}`, 30);
+    if (!rl.allowed) {
+      res.status(429).json({ error: `Terlalu banyak permintaan diagnostik. Coba lagi dalam ${rl.retryAfterSec} detik.` });
+      return;
+    }
     try {
       const { fileName, base64Content, htmlContent, htmlFileName, projectId, ownerId } =
         req.body as {
@@ -1011,7 +1104,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/documents/validate-export', (req, res) => {
+  app.post('/api/documents/validate-export', requireAuthenticatedMember, (req, res) => {
     try {
       const { project, tasks, format } = req.body as {
         project?: Project;
@@ -1031,7 +1124,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/documents/export-xml', (req, res) => {
+  app.post('/api/documents/export-xml', requireAuthenticatedMember, (req, res) => {
     try {
       const { project, tasks } = req.body as { project?: Project; tasks?: Task[] };
       if (!project || !Array.isArray(tasks)) {
@@ -1052,7 +1145,7 @@ async function startServer() {
    * Native binary .mpp export endpoint.
    * Explicitly NEVER renames XML to .mpp. Requires a licensed external Aspose.Tasks sidecar via MPP_SIDECAR_URL.
    */
-  app.post('/api/documents/export-mpp', async (req, res) => {
+  app.post('/api/documents/export-mpp', requireAuthenticatedMember, async (req, res) => {
     try {
       const { project, tasks } = req.body as { project?: Project; tasks?: Task[] };
       if (!project || !Array.isArray(tasks)) {
@@ -1099,7 +1192,7 @@ async function startServer() {
     }
   });
 
-  app.post('/api/documents/roundtrip-compare', (req, res) => {
+  app.post('/api/documents/roundtrip-compare', requireAuthenticatedMember, (req, res) => {
     try {
       const { sourceTasks, targetTasks, sourceLabel, targetLabel, testXmlRoundTrip, project } =
         req.body as {
@@ -1150,7 +1243,15 @@ async function startServer() {
 
   // === Intelligent Project Assistant Route (Server-side Gemini API) ===
 
-  app.post('/api/assistant/command', async (req, res) => {
+  app.post('/api/assistant/command', requireAuthenticatedMember, async (req, res) => {
+    const auth = (req as AuthenticatedRequest).auth!;
+    const rl = checkAuthRateLimit(`assistant:${auth.account.id}:${getClientIp(req)}`, 25);
+    if (!rl.allowed) {
+      res.status(429).json({
+        error: `Batas permintaan asisten tercapai. Coba lagi dalam ${rl.retryAfterSec} detik.`,
+      });
+      return;
+    }
     try {
       const { command, project, tasks } = req.body as {
         command?: string;

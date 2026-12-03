@@ -42,10 +42,11 @@ interface RamTransitDropEntry extends TransitEnvelopePayload {
 const DEFAULT_TTL_MS = 15 * 60 * 1000; // 15 minutes
 const envSingleDropMb = Number(process.env.TRANSIT_MAX_DROP_MB);
 const envGlobalRamMb = Number(process.env.TRANSIT_MAX_GLOBAL_MB);
+// Measured on ciphertextBase64 bytes (~1.33x plaintext). Default 16 MiB base64 (~12 MiB plaintext); configurable up to 28 MiB (~21 MiB plaintext).
 const MAX_SINGLE_DROP_BYTES =
-  Math.max(2, Math.min(24, Number.isFinite(envSingleDropMb) && envSingleDropMb > 0 ? envSingleDropMb : 16)) *
+  Math.max(2, Math.min(28, Number.isFinite(envSingleDropMb) && envSingleDropMb > 0 ? envSingleDropMb : 16)) *
   1024 *
-  1024; // Default 16 MB ciphertext ceiling
+  1024;
 const MAX_GLOBAL_RAM_BYTES =
   Math.max(
     16,
@@ -53,7 +54,7 @@ const MAX_GLOBAL_RAM_BYTES =
   ) *
   1024 *
   1024; // Default 128 MB global transit ceiling (scalable on Instabox)
-const MAX_PULL_ATTEMPTS = 4; // Allows retry if user mistypes sync passphrase, then auto-burns
+const MAX_PULL_ATTEMPTS = 6; // Safety ceiling across pull retries before auto-eviction
 
 // Keyed by accountId -> single active ephemeral drop per account
 const ramDropBox = new Map<string, RamTransitDropEntry>();
@@ -187,6 +188,7 @@ export function getTransitDropStatus(accountId: string): {
     createdAtIso: string;
     expiresAtIso: string;
     remainingSeconds: number;
+    remainingPulls: number;
     summary: TransitDropSummary;
   } | null;
 } {
@@ -202,6 +204,7 @@ export function getTransitDropStatus(accountId: string): {
       createdAtIso: entry.createdAtIso,
       expiresAtIso: entry.expiresAtIso,
       remainingSeconds: Math.max(0, Math.round((entry.expiresAtMs - Date.now()) / 1000)),
+      remainingPulls: entry.remainingPulls,
       summary: entry.summary,
     },
   };
@@ -216,6 +219,7 @@ export function pullEncryptedTransitDrop(
       dropId: string;
       burnToken: string;
       burned: boolean;
+      remainingPulls: number;
       senderDeviceId: string;
       senderDeviceLabel: string;
       createdAtIso: string;
@@ -253,7 +257,7 @@ export function pullEncryptedTransitDrop(
     envelope,
   };
 
-  entry.remainingPulls -= 1;
+  entry.remainingPulls = Math.max(0, entry.remainingPulls - 1);
   const shouldBurnNow = burnImmediately || entry.remainingPulls <= 0;
   if (shouldBurnNow) {
     deleteDropInternal(accountId);
@@ -262,6 +266,7 @@ export function pullEncryptedTransitDrop(
   return {
     ...responseBase,
     burned: shouldBurnNow,
+    remainingPulls: shouldBurnNow ? 0 : entry.remainingPulls,
   };
 }
 
@@ -269,12 +274,12 @@ export function burnTransitDrop(
   accountId: string,
   dropId?: string,
   burnToken?: string
-): { burned: boolean } {
+): { ok: true; burned: boolean } {
   const existing = ramDropBox.get(accountId);
-  if (!existing) return { burned: false };
-  if (dropId && existing.dropId !== dropId) return { burned: false };
-  if (burnToken && existing.burnToken !== burnToken) return { burned: false };
-  return { burned: deleteDropInternal(accountId) };
+  if (!existing) return { ok: true, burned: false };
+  if (dropId && existing.dropId !== dropId) return { ok: true, burned: false };
+  if (burnToken && existing.burnToken !== burnToken) return { ok: true, burned: false };
+  return { ok: true, burned: deleteDropInternal(accountId) };
 }
 
 export function getTransitBridgeStats(): {
