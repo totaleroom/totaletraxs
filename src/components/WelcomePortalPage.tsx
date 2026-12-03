@@ -1,32 +1,32 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
   CheckCircle2,
   Download,
-  FolderCheck,
-  FolderOpen,
-  FolderPlus,
-  HardDrive,
+  Fingerprint,
+  KeyRound,
   Laptop,
+  Lock,
+  Mail,
   Monitor,
   Moon,
   RefreshCw,
   Share,
-  ShieldCheck,
+  Shield,
   Sun,
   User,
-  Wifi,
+  UserPlus,
   WifiOff,
   X,
 } from 'lucide-react';
 import { DitherSurface } from './ui/DitherSurface';
 import { TotaleTraxsLogo } from './ui/TotaleTraxsLogo';
 import { TACTILE_WELL_INPUT } from './ui/TactileUI';
+import { useAuth } from '../context/AuthContext';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import type { OnlineGateState } from '../hooks/useOnlineGate';
-import { formatByteSize } from '../lib/localVault';
 import type { ThemeMode } from '../types/project';
 
 interface WelcomePortalPageProps {
@@ -34,28 +34,33 @@ interface WelcomePortalPageProps {
   onEnterWorkspace: () => void;
 }
 
+type PortalTab = 'code' | 'request' | 'admin';
+
 const THEME_CYCLE: ThemeMode[] = ['light', 'dark', 'system'];
+
+function formatUniqueCodeInput(raw: string): string {
+  const cleaned = raw.toUpperCase().replace(/[^A-Z0-9-]/g, '');
+  return cleaned.slice(0, 24);
+}
 
 export const WelcomePortalPage: React.FC<WelcomePortalPageProps> = ({
   onlineGate,
   onEnterWorkspace,
 }) => {
   const {
-    user,
-    vaultMeta,
-    vaultEnv,
-    vaultStorageBytes,
-    vaultPermissionState,
-    projects,
-    tasks,
-    preferences,
-    updatePreferences,
-    updateLocalProfile,
-    connectNativeVaultFolder,
-    connectBrowserVault,
-    unlockPersistedVaultFolder,
-  } = useWorkspace();
+    deviceIdentity,
+    bootstrapStatus,
+    lastAccountHint,
+    sessionNotice,
+    clearSessionNotice,
+    loginWithFingerprint,
+    activateDeviceWithCode,
+    requestAccess,
+    setupSuperAdmin,
+    loginAdmin,
+  } = useAuth();
 
+  const { preferences, updatePreferences } = useWorkspace();
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
 
   const lang = preferences.language || 'en';
@@ -63,21 +68,7 @@ export const WelcomePortalPage: React.FC<WelcomePortalPageProps> = ({
   const themeMode: ThemeMode = preferences.themeMode || 'light';
   const ThemeIcon = themeMode === 'dark' ? Moon : themeMode === 'system' ? Monitor : Sun;
 
-  const isReturningConfigured = Boolean(vaultMeta?.configured);
-
-  const [isReconfiguring, setIsReconfiguring] = useState(false);
-  const [displayName, setDisplayName] = useState(
-    user?.displayName || preferences.displayName || 'Alex Rivera'
-  );
-  const [workspaceLabel, setWorkspaceLabel] = useState(
-    user?.workspaceLabel || 'Engineering Studio'
-  );
-  const [browserFolderName, setBrowserFolderName] = useState(
-    vaultMeta?.folderName || 'TotaleTraxs-Vault'
-  );
-  const [showBrowserVaultFallback, setShowBrowserVaultFallback] = useState(
-    !vaultEnv.canUseNativeFolderPicker
-  );
+  const [activeTab, setActiveTab] = useState<PortalTab>('code');
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [portalNotice, setPortalNotice] = useState<{
     tone: 'error' | 'info' | 'success';
@@ -85,10 +76,29 @@ export const WelcomePortalPage: React.FC<WelcomePortalPageProps> = ({
   } | null>(null);
   const [showDesktopInstallGuide, setShowDesktopInstallGuide] = useState(false);
 
-  const activeProjectsCount = useMemo(
-    () => projects.filter((p) => p.status !== 'archived').length,
-    [projects]
-  );
+  // Tab 1: Activate with Unique Code
+  const [uniqueCode, setUniqueCode] = useState('');
+  const [codeEmail, setCodeEmail] = useState(lastAccountHint?.email || '');
+  const [codeDisplayName, setCodeDisplayName] = useState('');
+  const [showOptionalCodeDetails, setShowOptionalCodeDetails] = useState(false);
+
+  // Tab 2: Request Access
+  const [reqName, setReqName] = useState('');
+  const [reqEmail, setReqEmail] = useState('');
+  const [reqWorkspace, setReqWorkspace] = useState('');
+  const [reqNote, setReqNote] = useState('');
+  const [requestSubmitted, setRequestSubmitted] = useState(false);
+
+  // Tab 3: Super Admin Login / First-time Setup
+  const [adminEmailInput, setAdminEmailInput] = useState<string | null>(null);
+  const [adminDisplayName, setAdminDisplayName] = useState('Super Administrator');
+  const [adminPassword, setAdminPassword] = useState('');
+  const [adminConfirmPassword, setAdminConfirmPassword] = useState('');
+
+  const adminEmail =
+    adminEmailInput !== null
+      ? adminEmailInput
+      : bootstrapStatus?.superAdminConfiguredEmail || '';
 
   const cycleTheme = () => {
     const idx = THEME_CYCLE.indexOf(themeMode);
@@ -100,150 +110,40 @@ export const WelcomePortalPage: React.FC<WelcomePortalPageProps> = ({
     void updatePreferences({ language: isId ? 'en' : 'id' });
   };
 
-  const handlePickOsFolder = async () => {
-    const cleanedName = displayName.trim();
-    if (!cleanedName) {
+  const ensureOnline = async (): Promise<boolean> => {
+    if (onlineGate.isOnline) return true;
+    setBusyAction('checking_online');
+    const ok = await onlineGate.checkNow();
+    setBusyAction(null);
+    if (!ok) {
       setPortalNotice({
         tone: 'error',
         text: isId
-          ? 'Masukkan Nama Operator terlebih dahulu sebelum memilih folder.'
-          : 'Please enter your Operator Name before linking a local folder.',
+          ? 'Koneksi internet diperlukan untuk memverifikasi akses Anda.'
+          : 'An active internet connection is required to verify your access.',
       });
-      return;
+      return false;
     }
+    return true;
+  };
 
-    setBusyAction('picking_folder');
+  const handleFingerprintLogin = async (hintEmail?: string) => {
     setPortalNotice(null);
+    clearSessionNotice();
+    if (!(await ensureOnline())) return;
 
-    const res = await connectNativeVaultFolder({
-      displayName: cleanedName,
-      workspaceLabel: workspaceLabel.trim() || 'Primary Studio',
-    });
-
+    setBusyAction('fingerprint');
+    const res = await loginWithFingerprint(hintEmail);
     setBusyAction(null);
 
-    if (res.cancelled) return;
-
     if (!res.ok) {
-      if (res.iframeBlocked) {
-        setShowBrowserVaultFallback(true);
-      }
       setPortalNotice({
         tone: 'error',
         text:
           res.error ||
-          (isId ? 'Gagal menautkan folder lokal.' : 'Unable to link the selected local folder.'),
-      });
-      return;
-    }
-
-    setIsReconfiguring(false);
-    setPortalNotice({
-      tone: 'success',
-      text: res.loadedExisting
-        ? isId
-          ? `Vault lama ditemukan dan dimuat dari folder "${res.folderName}".`
-          : `Existing vault detected and loaded from "${res.folderName}".`
-        : isId
-        ? `Struktur folder "${res.folderName}" berhasil dibuat (projects/, workspace/, backups/).`
-        : `Local vault structure initialized inside "${res.folderName}" (projects/, workspace/, backups/).`,
-    });
-  };
-
-  const handleInitBrowserVault = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    const cleanedName = displayName.trim();
-    if (!cleanedName) {
-      setPortalNotice({
-        tone: 'error',
-        text: isId
-          ? 'Masukkan Nama Operator terlebih dahulu.'
-          : 'Please enter your Operator Name first.',
-      });
-      return;
-    }
-
-    setBusyAction('browser_vault');
-    setPortalNotice(null);
-
-    const res = await connectBrowserVault(browserFolderName, {
-      displayName: cleanedName,
-      workspaceLabel: workspaceLabel.trim() || 'Primary Studio',
-    });
-
-    setBusyAction(null);
-
-    if (!res.ok) {
-      setPortalNotice({
-        tone: 'error',
-        text: res.error || 'Unable to initialize managed browser vault.',
-      });
-      return;
-    }
-
-    setIsReconfiguring(false);
-    setPortalNotice({
-      tone: 'success',
-      text: isId
-        ? `Managed Device Vault "${res.folderName}" siap digunakan.`
-        : `Managed Device Vault "${res.folderName}" is ready.`,
-    });
-  };
-
-  const handleUnlockAndEnter = async () => {
-    setPortalNotice(null);
-
-    if (!onlineGate.isOnline) {
-      setBusyAction('checking_online');
-      const ok = await onlineGate.checkNow();
-      setBusyAction(null);
-      if (!ok) {
-        setPortalNotice({
-          tone: 'error',
-          text: isId
-            ? 'Koneksi internet aktif diperlukan untuk masuk ke Totale Traxs.'
-            : 'An active internet connection is required to enter Totale Traxs.',
-        });
-        return;
-      }
-    }
-
-    if (!vaultMeta?.configured) {
-      setPortalNotice({
-        tone: 'error',
-        text: isId
-          ? 'Pilih atau buat folder Local Vault terlebih dahulu.'
-          : 'Please select or create a Local Vault folder first.',
-      });
-      return;
-    }
-
-    setBusyAction('entering');
-    if (
-      displayName.trim() &&
-      (displayName.trim() !== user?.displayName ||
-        workspaceLabel.trim() !== user?.workspaceLabel)
-    ) {
-      await updateLocalProfile({
-        displayName: displayName.trim(),
-        workspaceLabel: workspaceLabel.trim() || 'Primary Studio',
-      });
-    }
-
-    const unlockRes = await unlockPersistedVaultFolder();
-    setBusyAction(null);
-
-    if (!unlockRes.ok) {
-      if (unlockRes.needsRepick) {
-        setIsReconfiguring(true);
-      }
-      setPortalNotice({
-        tone: 'error',
-        text:
-          unlockRes.error ||
           (isId
-            ? 'Izin folder lokal diperlukan. Klik lagi atau pilih ulang folder Anda.'
-            : 'Folder write permission is required. Click again or re-select your folder.'),
+            ? 'Perangkat ini belum terdaftar. Masukkan Kode Unik Anda untuk aktivasi pertama kali.'
+            : 'This device is not recognized yet. Enter your Unique Code to activate it once.'),
       });
       return;
     }
@@ -251,35 +151,192 @@ export const WelcomePortalPage: React.FC<WelcomePortalPageProps> = ({
     onEnterWorkspace();
   };
 
-  const showSetupMode = !isReturningConfigured || isReconfiguring;
+  const handleActivateWithCode = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPortalNotice(null);
+    clearSessionNotice();
+
+    const cleanedCode = uniqueCode.trim().toUpperCase();
+    if (!cleanedCode) {
+      setPortalNotice({
+        tone: 'error',
+        text: isId
+          ? 'Masukkan Kode Unik undangan Anda terlebih dahulu.'
+          : 'Please enter your invitation Unique Code first.',
+      });
+      return;
+    }
+
+    if (!(await ensureOnline())) return;
+
+    setBusyAction('activate_code');
+    const res = await activateDeviceWithCode({
+      uniqueCode: cleanedCode,
+      email: codeEmail.trim() || undefined,
+      displayName: codeDisplayName.trim() || undefined,
+    });
+    setBusyAction(null);
+
+    if (!res.ok) {
+      setPortalNotice({
+        tone: 'error',
+        text:
+          res.error ||
+          (isId
+            ? 'Kode Unik tidak valid atau sudah digunakan.'
+            : 'Invalid or unavailable Unique Code.'),
+      });
+      return;
+    }
+
+    onEnterWorkspace();
+  };
+
+  const handleRequestAccess = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPortalNotice(null);
+    clearSessionNotice();
+
+    if (!reqName.trim() || !reqEmail.trim()) {
+      setPortalNotice({
+        tone: 'error',
+        text: isId
+          ? 'Nama lengkap dan alamat email wajib diisi.'
+          : 'Full name and email address are required.',
+      });
+      return;
+    }
+
+    if (!(await ensureOnline())) return;
+
+    setBusyAction('request_access');
+    const res = await requestAccess({
+      displayName: reqName.trim(),
+      email: reqEmail.trim(),
+      workspaceLabel: reqWorkspace.trim() || undefined,
+      note: reqNote.trim() || undefined,
+    });
+    setBusyAction(null);
+
+    if (!res.ok) {
+      setPortalNotice({
+        tone: 'error',
+        text:
+          res.error ||
+          (isId ? 'Gagal mengirim permintaan akses.' : 'Could not submit your access request.'),
+      });
+      return;
+    }
+
+    setRequestSubmitted(true);
+    setCodeEmail(reqEmail.trim());
+    setPortalNotice({
+      tone: 'success',
+      text:
+        res.message ||
+        (isId
+          ? 'Permintaan akses Anda telah diterima. Setelah diaktifkan oleh Administrator, Anda akan menerima Kode Unik untuk masuk.'
+          : 'Your access request has been received. Once approved by the Administrator, you will receive a Unique Code to enter.'),
+    });
+  };
+
+  const handleAdminSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPortalNotice(null);
+    clearSessionNotice();
+
+    const needsInitialSetup = Boolean(bootstrapStatus && !bootstrapStatus.adminInitialized);
+
+    if (!adminEmail.trim() || !adminPassword) {
+      setPortalNotice({
+        tone: 'error',
+        text: isId
+          ? 'Masukkan email dan kata sandi Administrator.'
+          : 'Please enter the Administrator email and password.',
+      });
+      return;
+    }
+
+    if (needsInitialSetup) {
+      if (adminPassword.length < 8) {
+        setPortalNotice({
+          tone: 'error',
+          text: isId
+            ? 'Kata sandi Administrator minimal 8 karakter.'
+            : 'Administrator password must be at least 8 characters.',
+        });
+        return;
+      }
+      if (adminPassword !== adminConfirmPassword) {
+        setPortalNotice({
+          tone: 'error',
+          text: isId
+            ? 'Konfirmasi kata sandi tidak cocok.'
+            : 'Password confirmation does not match.',
+        });
+        return;
+      }
+    }
+
+    if (!(await ensureOnline())) return;
+
+    setBusyAction('admin_auth');
+    const res = needsInitialSetup
+      ? await setupSuperAdmin({
+          email: adminEmail.trim(),
+          password: adminPassword,
+          displayName: adminDisplayName.trim() || 'Super Administrator',
+        })
+      : await loginAdmin({
+          email: adminEmail.trim(),
+          password: adminPassword,
+        });
+    setBusyAction(null);
+
+    if (!res.ok) {
+      setPortalNotice({
+        tone: 'error',
+        text:
+          res.error ||
+          (isId
+            ? 'Autentikasi Administrator gagal. Periksa email dan kata sandi.'
+            : 'Administrator authentication failed. Check email and password.'),
+      });
+      return;
+    }
+
+    onEnterWorkspace();
+  };
+
+  const needsAdminSetup = Boolean(bootstrapStatus && !bootstrapStatus.adminInitialized);
 
   return (
     <div className="relative min-h-[100dvh] w-full overflow-x-hidden overflow-y-auto bg-[var(--bg-canvas)] text-[var(--text-primary)] flex flex-col">
-      {/* Independent Full-Bleed Dramatic Full-Motion Ordered Bayer Dither Stage */}
+      {/* Full-Bleed Ordered Bayer Dither Atmospheric Canvas */}
       <div className="fixed inset-0 z-0 pointer-events-none">
         <DitherSurface
           preset="dramatic-portal"
           seed={19}
           animated
+          forceAnimate
           pixelScale={3}
           speed={1.35}
           intensity={0.92}
           interactive
           className="w-full h-full"
         />
-        {/* Editorial atmospheric scrim preserving vibrant dither movement while ensuring crisp contrast */}
         <div
-          className="absolute inset-0 bg-gradient-to-br from-[var(--bg-canvas)]/88 via-[var(--bg-canvas)]/52 to-transparent dark:from-[#0c0b0b]/86 dark:via-[#0c0b0b]/48 dark:to-transparent"
+          className="absolute inset-0 bg-gradient-to-br from-[var(--bg-canvas)]/90 via-[var(--bg-canvas)]/56 to-transparent dark:from-[#0c0b0b]/88 dark:via-[#0c0b0b]/52 dark:to-transparent"
           aria-hidden="true"
         />
         <div
-          className="absolute inset-0 bg-gradient-to-t from-[var(--bg-canvas)]/80 via-transparent to-[var(--bg-canvas)]/45 dark:from-[#0c0b0b]/85 dark:via-transparent dark:to-[#0c0b0b]/45"
+          className="absolute inset-0 bg-gradient-to-t from-[var(--bg-canvas)]/84 via-transparent to-[var(--bg-canvas)]/48 dark:from-[#0c0b0b]/86 dark:via-transparent dark:to-[#0c0b0b]/48"
           aria-hidden="true"
         />
       </div>
 
       {/* Top Portal Bar */}
-      <header className="relative z-20 w-full border-b border-[var(--border-subtle)]/75 bg-[var(--bg-canvas)]/65 backdrop-blur-md">
+      <header className="relative z-20 w-full border-b border-[var(--border-subtle)]/75 bg-[var(--bg-canvas)]/68 backdrop-blur-md">
         <div className="max-w-[1280px] mx-auto h-14 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <TotaleTraxsLogo height={16} />
@@ -292,37 +349,30 @@ export const WelcomePortalPage: React.FC<WelcomePortalPageProps> = ({
             <span className="hidden md:inline font-mono text-[11px] uppercase tracking-[0.08em] text-[var(--text-secondary)] truncate">
               {isInstalled
                 ? isId
-                  ? 'Desktop PWA · Local Vault'
-                  : 'Desktop PWA · Local Vault'
+                  ? 'Aplikasi Desktop'
+                  : 'Desktop Studio'
                 : isId
-                ? 'Portal Masuk · Penyimpanan Lokal'
-                : 'Portal Entry · Local Device Vault'}
+                ? 'Ruang Perencanaan Proyek'
+                : 'Project Planning Studio'}
             </span>
           </div>
 
           <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
-            {/* Live Core VPS Connectivity Readout */}
+            {/* Subtle Connection Indicator */}
             <button
               type="button"
               onClick={() => {
                 void onlineGate.checkNow();
               }}
               className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-[7px] border border-[var(--border-subtle)] bg-[var(--bg-surface)]/85 hover:bg-[var(--bg-surface)] text-[11px] font-mono transition-colors"
-              title={
-                isId
-                  ? 'Klik untuk verifikasi ulang koneksi Core VPS'
-                  : 'Click to re-verify Core VPS connection'
-              }
+              title={isId ? 'Periksa koneksi' : 'Check connection'}
             >
               {onlineGate.isOnline ? (
                 <>
                   <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
-                  <span className="text-[var(--text-primary)] font-semibold">ONLINE</span>
-                  {onlineGate.latencyMs !== null && (
-                    <span className="hidden sm:inline text-[var(--text-tertiary)] tabular-nums">
-                      {onlineGate.latencyMs}ms
-                    </span>
-                  )}
+                  <span className="text-[var(--text-primary)] font-semibold">
+                    {isId ? 'TERHUBUNG' : 'ONLINE'}
+                  </span>
                 </>
               ) : (
                 <>
@@ -360,112 +410,99 @@ export const WelcomePortalPage: React.FC<WelcomePortalPageProps> = ({
         </div>
       </header>
 
-      {/* Main Independent Editorial Stage */}
+      {/* Main Editorial Stage */}
       <main className="relative z-10 flex-1 flex items-center py-8 sm:py-12 px-4 sm:px-6 lg:px-8">
         <div className="max-w-[1280px] w-full mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-          {/* LEFT EDITORIAL COLUMN */}
+          {/* LEFT EDITORIAL COLUMN — Curious, Calm, Migration-Focused */}
           <div className="lg:col-span-7 space-y-6 sm:space-y-8">
             <div className="space-y-4">
               <div className="flex items-center gap-3 text-[11px] font-mono uppercase tracking-[0.12em] text-[var(--accent-primary)] font-semibold">
-                <span>01 / ZERO VENDOR LOCK-IN</span>
-                <span className="h-px flex-1 max-w-[90px] bg-[var(--accent-primary)]/45" />
+                <span>
+                  {isId ? 'BAB BARU MANAJEMEN PROYEK' : 'A NEW CHAPTER IN PLANNING'}
+                </span>
+                <span className="h-px flex-1 max-w-[84px] bg-[var(--accent-primary)]/45" />
                 <span className="text-[var(--text-secondary)]">
-                  {isId ? 'CLIENT-SPEED ENGINE' : 'CLIENT-SPEED ENGINE'}
+                  {isId ? 'AKSES UNDANGAN' : 'INVITE-ONLY'}
                 </span>
               </div>
 
-              <h1 className="font-display text-[clamp(2.35rem,5vw,4.35rem)] leading-[1.03] tracking-[-0.03em] text-[var(--text-primary)]">
+              <h1 className="font-display text-[clamp(2.35rem,5vw,4.25rem)] leading-[1.04] tracking-[-0.03em] text-[var(--text-primary)]">
                 {isId ? (
                   <>
-                    Jadwal presisi di perangkat Anda.{' '}
-                    <span className="italic text-[var(--accent-primary)]">Cepat tanpa batas.</span>
+                    Jadwal proyek yang rumit, akhirnya terasa{' '}
+                    <span className="italic text-[var(--accent-primary)]">
+                      tenang &amp; ringan.
+                    </span>
                   </>
                 ) : (
                   <>
-                    Precision scheduling.{' '}
+                    Complex schedules, finally feeling{' '}
                     <span className="italic text-[var(--accent-primary)]">
-                      Owned in your own folder.
+                      calm &amp; effortless.
                     </span>
                   </>
                 )}
               </h1>
 
-              <p className="max-w-xl text-sm sm:text-[15px] leading-relaxed text-[var(--text-secondary)]">
+              <p className="max-w-xl text-sm sm:text-[15.5px] leading-relaxed text-[var(--text-secondary)]">
                 {isId
-                  ? 'Totale Traxs mengandalkan kecepatan penuh browser dan penyimpanan folder lokal langsung di komputer Anda — tanpa database cloud berbayar, tanpa vendor lock-in, dengan verifikasi koneksi aktif ke core server.'
-                  : 'Totale Traxs runs its CPM scheduling engine directly on your device and writes every project into your own local folder — zero cloud storage lock-in, instant local responsiveness, with live core verification.'}
+                  ? 'Masih berkutat dengan Microsoft Project yang terasa berat atau spreadsheet yang mudah berantakan? Bawa jadwal lama Anda masuk ke Totale Traxs — dalam sekejap, seluruh linimasa, ketergantungan tugas, dan tenggat penting tersusun jernih dan siap Anda kendalikan.'
+                  : 'Still wrestling with heavy Microsoft Project files or fragile spreadsheets? Bring your existing schedules into Totale Traxs — within seconds, every timeline, dependency, and critical deadline comes into focus, ready to steer.'}
               </p>
             </div>
 
-            {/* Editorial Hairline Ledger (Zero-pill discipline) */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-[var(--border-strong)]/60">
+            {/* Editorial Hairline Ledger — Pure Human Benefits, Zero Technical Jargon */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-5 border-t border-[var(--border-strong)]/60">
               <div className="space-y-1">
                 <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--text-tertiary)]">
-                  {isId ? 'PENYIMPANAN LOKAL' : 'LOCAL STORAGE'}
+                  {isId ? '01 · MIGRASI MUDAH' : '01 · SEAMLESS SWITCH'}
                 </p>
                 <p className="text-xs font-semibold text-[var(--text-primary)]">
-                  {isId ? 'Folder Perangkat + IndexedDB' : 'OS Folder + IndexedDB'}
+                  {isId ? 'Pindah Tanpa Mulai dari Nol' : 'Bring Your Existing Plans'}
                 </p>
                 <p className="text-[11px] text-[var(--text-secondary)] leading-snug">
                   {isId
-                    ? 'Berkas .traxs.json portabel langsung di disk Anda.'
-                    : 'Portable .traxs.json files written straight to your drive.'}
+                    ? 'Buka file Microsoft Project (.mpp), XML, maupun Excel lama Anda dan lanjutkan bekerja seketika.'
+                    : 'Open your Microsoft Project (.mpp), XML, or Excel schedules and continue right where you left off.'}
                 </p>
               </div>
 
               <div className="space-y-1 sm:border-l sm:border-[var(--border-subtle)] sm:pl-4">
                 <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--text-tertiary)]">
-                  {isId ? 'KECEPATAN PROSES' : 'COMPUTE ENGINE'}
+                  {isId ? '02 · FOKUS PENUH' : '02 · INSTANT CLARITY'}
                 </p>
                 <p className="text-xs font-semibold text-[var(--text-primary)]">
-                  {isId ? 'Sub-Milidetik di Browser' : 'Sub-Millisecond Local CPM'}
+                  {isId ? 'Respon Sekejap Mata' : 'Move Dates Without Lag'}
                 </p>
                 <p className="text-[11px] text-[var(--text-secondary)] leading-snug">
                   {isId
-                    ? 'Gantt, WBS, Kanban & Calendar tanpa lag server.'
-                    : 'Gantt, WBS, Board & Calendar powered by your device CPU.'}
+                    ? 'Geser satu jadwal dan lihat dampaknya ke seluruh proyek secara langsung, tanpa jeda menunggu.'
+                    : 'Shift any milestone and see the ripple across hundreds of tasks instantly, without waiting.'}
                 </p>
               </div>
 
               <div className="space-y-1 sm:border-l sm:border-[var(--border-subtle)] sm:pl-4">
                 <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-[var(--text-tertiary)]">
-                  {isId ? 'GERBANG ONLINE' : 'ONLINE GATE'}
+                  {isId ? '03 · PRIVASI UTUH' : '03 · PRIVATELY YOURS'}
                 </p>
-                <p className="text-xs font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
-                  {onlineGate.isOnline ? (
-                    <>
-                      <Wifi className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                      <span>
-                        {isId ? 'Terhubung ke Core' : 'Core Connected'}
-                        {onlineGate.latencyMs ? ` (${onlineGate.latencyMs}ms)` : ''}
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <WifiOff className="w-3.5 h-3.5 text-[var(--red-9)]" />
-                      <span className="text-[var(--red-11)]">
-                        {isId ? 'Koneksi Terputus' : 'Offline'}
-                      </span>
-                    </>
-                  )}
+                <p className="text-xs font-semibold text-[var(--text-primary)]">
+                  {isId ? 'Tetap Sepenuhnya Milik Anda' : 'Always in Your Hands'}
                 </p>
                 <p className="text-[11px] text-[var(--text-secondary)] leading-snug">
                   {isId
-                    ? 'Kunci otomatis saat internet terputus tanpa hilang data.'
-                    : 'Auto-locks safely on disconnect with zero data loss.'}
+                    ? 'Proyek tersimpan aman di perangkat Anda sendiri, dan bisa disinkronkan secara pribadi saat berganti layar.'
+                    : 'Your projects stay privately on your own devices, with personal sync whenever you move between screens.'}
                 </p>
               </div>
             </div>
 
-            {/* Desktop PWA Install Row */}
+            {/* Subtle Desktop App Install Row */}
             <div className="pt-1 flex flex-wrap items-center gap-3">
               {isInstalled ? (
                 <div className="inline-flex items-center gap-2 text-xs font-mono text-[var(--text-secondary)]">
                   <Laptop className="w-4 h-4 text-[var(--accent-primary)]" />
                   <span>
-                    {isId
-                      ? 'Berjalan sebagai Aplikasi Desktop Standalone (PWA)'
-                      : 'Running as Standalone Desktop App (PWA)'}
+                    {isId ? 'Terpasang sebagai Aplikasi Desktop' : 'Installed as Desktop App'}
                   </span>
                 </div>
               ) : isInstallable ? (
@@ -474,12 +511,10 @@ export const WelcomePortalPage: React.FC<WelcomePortalPageProps> = ({
                   onClick={() => {
                     void install();
                   }}
-                  className="h-10 px-4 text-xs font-semibold tactile-btn-secondary inline-flex items-center gap-2"
+                  className="h-9 px-4 text-xs font-semibold tactile-btn-secondary inline-flex items-center gap-2"
                 >
-                  <Download className="w-4 h-4 text-[var(--accent-primary)]" />
-                  <span>
-                    {isId ? 'Install ke Desktop (PWA)' : 'Install Desktop App (PWA)'}
-                  </span>
+                  <Download className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+                  <span>{isId ? 'Pasang di Perangkat Ini' : 'Install on This Device'}</span>
                 </button>
               ) : (
                 <button
@@ -495,11 +530,11 @@ export const WelcomePortalPage: React.FC<WelcomePortalPageProps> = ({
                   <span>
                     {isIOS
                       ? isId
-                        ? 'Pasang di Layar Utama iOS'
-                        : 'Add to iOS Home Screen'
+                        ? 'Pasang di Layar Utama'
+                        : 'Add to Home Screen'
                       : isId
-                      ? 'Cara Install PWA Desktop'
-                      : 'Install as Desktop App (PWA)'}
+                      ? 'Pasang sebagai Aplikasi Desktop'
+                      : 'Install as Desktop App'}
                   </span>
                 </button>
               )}
@@ -509,11 +544,11 @@ export const WelcomePortalPage: React.FC<WelcomePortalPageProps> = ({
                   <p className="leading-relaxed">
                     {isIOS
                       ? isId
-                        ? 'Di Safari iOS, ketuk tombol Share di bawah lalu pilih "Add to Home Screen" untuk meluncurkan Totale Traxs layar penuh.'
-                        : 'In iOS Safari, tap the Share button and choose "Add to Home Screen" to launch Totale Traxs standalone.'
+                        ? 'Di Safari, ketuk tombol Share lalu pilih "Add to Home Screen" untuk membuka Totale Traxs layar penuh layaknya aplikasi.'
+                        : 'In Safari, tap Share and select "Add to Home Screen" to launch Totale Traxs full-screen like a native app.'
                       : isId
-                      ? 'Di Chrome, Edge, atau Brave Desktop, klik ikon "Install App" di sisi kanan address bar (atau menu Browser → Cast, Save, and Share → Install Totale Traxs).'
-                      : 'In Chrome, Edge, or Brave Desktop, click the Install icon in the address bar (or Browser menu → Install Totale Traxs) to launch this portal as a standalone desktop app.'}
+                      ? 'Di Chrome, Edge, atau Brave, klik ikon Install di ujung kanan bilah alamat untuk membuka Totale Traxs langsung dari desktop Anda.'
+                      : 'In Chrome, Edge, or Brave, click the Install icon in the address bar to launch Totale Traxs directly from your desktop.'}
                   </p>
                   <button
                     type="button"
@@ -528,56 +563,95 @@ export const WelcomePortalPage: React.FC<WelcomePortalPageProps> = ({
             </div>
           </div>
 
-          {/* RIGHT PORTAL ACCESS & LOCAL VAULT CARD */}
+          {/* RIGHT ACCESS PORTAL CARD */}
           <div className="lg:col-span-5">
             <section className="bg-[var(--bg-surface)]/96 backdrop-blur-md border border-[var(--border-strong)] rounded-[12px] shadow-2xl overflow-hidden">
-              {/* Card Header */}
-              <div className="px-5 py-3.5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)]/90 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <HardDrive className="w-4 h-4 text-[var(--accent-primary)] shrink-0" />
-                  <span className="text-xs font-semibold text-[var(--text-primary)]">
-                    {showSetupMode
-                      ? isId
-                        ? 'Inisialisasi Local Vault'
-                        : 'Local Vault Setup'
-                      : isId
-                      ? 'Portal Akses Workspace'
-                      : 'Workspace Access Portal'}
-                  </span>
-                </div>
-                <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text-tertiary)]">
-                  {showSetupMode
-                    ? isId
-                      ? 'LANGKAH WAJIB'
-                      : 'FIRST-RUN SETUP'
-                    : vaultMeta?.mode === 'filesystem'
-                    ? 'OS FOLDER'
-                    : 'BROWSER VAULT'}
-                </span>
+              {/* Portal Tabs */}
+              <div className="grid grid-cols-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)]/90">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('code');
+                    setPortalNotice(null);
+                  }}
+                  className={`py-3 px-2 text-xs font-semibold flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
+                    activeTab === 'code'
+                      ? 'border-[var(--accent-primary)] text-[var(--text-primary)] bg-[var(--bg-surface)]'
+                      : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <KeyRound className="w-3.5 h-3.5 shrink-0" />
+                  <span>{isId ? 'Masuk' : 'Sign In'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('request');
+                    setPortalNotice(null);
+                  }}
+                  className={`py-3 px-2 text-xs font-semibold flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
+                    activeTab === 'request'
+                      ? 'border-[var(--accent-primary)] text-[var(--text-primary)] bg-[var(--bg-surface)]'
+                      : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <UserPlus className="w-3.5 h-3.5 shrink-0" />
+                  <span>{isId ? 'Minta Akses' : 'Request'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('admin');
+                    setPortalNotice(null);
+                  }}
+                  className={`py-3 px-2 text-xs font-semibold flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
+                    activeTab === 'admin'
+                      ? 'border-[var(--accent-primary)] text-[var(--text-primary)] bg-[var(--bg-surface)]'
+                      : 'border-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <Shield className="w-3.5 h-3.5 shrink-0" />
+                  <span>Admin</span>
+                </button>
               </div>
 
-              <div className="p-5 sm:p-6 space-y-5">
-                {/* Offline Warning Banner inside Portal Card */}
+              <div className="p-5 sm:p-6 space-y-4">
+                {/* Offline Notice */}
                 {!onlineGate.isOnline && (
                   <div className="p-3 rounded-[8px] border border-[var(--red-6)] bg-[var(--red-2)]/70 flex items-start gap-2.5 text-xs">
                     <WifiOff className="w-4 h-4 text-[var(--red-11)] shrink-0 mt-0.5" />
-                    <div className="space-y-1 flex-1">
+                    <div className="space-y-0.5 flex-1">
                       <p className="font-semibold text-[var(--red-11)]">
-                        {isId
-                          ? 'Koneksi Internet Diperlukan untuk Masuk'
-                          : 'Internet Connection Required to Enter'}
+                        {isId ? 'Koneksi Internet Terputus' : 'You Are Offline'}
                       </p>
                       <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
-                        {onlineGate.failureReason ||
-                          (isId
-                            ? 'Sambungkan internet lalu tekan tombol cek ulang agar portal dapat memverifikasi Core server.'
-                            : 'Connect to the internet and retry so the portal can verify the core server.')}
+                        {isId
+                          ? 'Sambungkan internet untuk memverifikasi akses perangkat Anda.'
+                          : 'Connect to the internet to verify your device access.'}
                       </p>
                     </div>
                   </div>
                 )}
 
-                {/* Notice Alert */}
+                {/* Session Notice (e.g., revoked device / suspended account) */}
+                {sessionNotice && (
+                  <div className="p-3 rounded-[8px] border border-[var(--red-6)] bg-[var(--red-2)]/65 text-[var(--red-11)] text-xs flex items-start justify-between gap-2.5">
+                    <div className="flex items-start gap-2">
+                      <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                      <p className="leading-relaxed">{sessionNotice}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={clearSessionNotice}
+                      className="p-0.5 opacity-75 hover:opacity-100 shrink-0"
+                      aria-label="Dismiss notice"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+
+                {/* Portal Action Notice */}
                 {portalNotice && (
                   <div
                     className={`p-3 rounded-[8px] border text-xs flex items-start gap-2.5 ${
@@ -597,283 +671,470 @@ export const WelcomePortalPage: React.FC<WelcomePortalPageProps> = ({
                   </div>
                 )}
 
-                {showSetupMode ? (
-                  /* === FIRST-RUN / RECONFIGURE FLOW === */
-                  <div className="space-y-5">
-                    {/* Step 1: Local Profile */}
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between">
-                        <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--accent-primary)]">
-                          {isId ? '1. Profil Operator Lokal' : '1. Local Operator Profile'}
-                        </span>
-                        <span className="text-[11px] text-[var(--text-tertiary)]">
-                          {isId ? 'Tanpa akun cloud' : 'No cloud login'}
-                        </span>
+                {/* === TAB 1: SIGN IN / UNIQUE CODE ACTIVATION === */}
+                {activeTab === 'code' && (
+                  <div className="space-y-4">
+                    {/* Quick 1-Click Fingerprint Re-Entry when device was previously bound */}
+                    {lastAccountHint && (
+                      <div className="p-3.5 rounded-[9px] border border-[var(--accent-primary)]/40 bg-[var(--accent-primary)]/6 space-y-2.5">
+                        <div className="flex items-start gap-2.5">
+                          <Fingerprint className="w-4 h-4 text-[var(--accent-primary)] shrink-0 mt-0.5" />
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-[var(--text-primary)]">
+                              {isId ? 'Perangkat Dikenali' : 'Recognized Device'}
+                            </p>
+                            <p className="text-[11px] text-[var(--text-secondary)] truncate">
+                              {lastAccountHint.email}
+                              {deviceIdentity?.deviceLabel ? ` · ${deviceIdentity.deviceLabel}` : ''}
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={!onlineGate.isOnline || busyAction !== null}
+                          onClick={() => {
+                            void handleFingerprintLogin(lastAccountHint.email);
+                          }}
+                          className="w-full h-10 px-3.5 text-xs font-semibold tactile-btn-primary inline-flex items-center justify-center gap-2 disabled:opacity-55"
+                        >
+                          <Fingerprint className="w-4 h-4 shrink-0" />
+                          <span>
+                            {busyAction === 'fingerprint'
+                              ? isId
+                                ? 'Memverifikasi Perangkat…'
+                                : 'Verifying Device…'
+                              : isId
+                              ? 'Masuk Otomatis dengan Perangkat Ini'
+                              : 'Instant Sign-In on This Device'}
+                          </span>
+                          <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+                        </button>
+                      </div>
+                    )}
+
+                    <form onSubmit={handleActivateWithCode} className="space-y-3.5">
+                      <div className="space-y-1">
+                        <h2 className="font-display text-xl tracking-tight text-[var(--text-primary)]">
+                          {isId ? 'Aktivasi Kode Unik' : 'Enter Your Unique Code'}
+                        </h2>
+                        <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                          {isId
+                            ? 'Masukkan Kode Unik dari undangan Anda satu kali saja. Setelah aktif, perangkat ini langsung dikenali setiap kali Anda kembali.'
+                            : 'Enter your invitation Unique Code just once. After activation, this device is remembered automatically whenever you return.'}
+                        </p>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
+                          {isId ? 'Kode Unik Akses' : 'Unique Access Code'}
+                        </label>
+                        <div className="relative">
+                          <KeyRound className="w-3.5 h-3.5 text-[var(--text-tertiary)] absolute left-3 top-1/2 -translate-y-1/2" />
+                          <input
+                            type="text"
+                            value={uniqueCode}
+                            onChange={(e) => setUniqueCode(formatUniqueCodeInput(e.target.value))}
+                            placeholder="TRXS-XXXX-XXXX-XXXX"
+                            autoComplete="off"
+                            spellCheck={false}
+                            className={`w-full h-10 pl-8 pr-3 text-xs font-mono tracking-wider uppercase ${TACTILE_WELL_INPUT}`}
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="block text-[11px] font-medium text-[var(--text-secondary)]">
+                            {isId ? 'Email Anda' : 'Your Email'}
+                          </label>
+                          <span className="text-[10px] text-[var(--text-tertiary)]">
+                            {isId ? 'Opsional jika kode khusus email' : 'Optional if code is pre-assigned'}
+                          </span>
+                        </div>
+                        <div className="relative">
+                          <Mail className="w-3.5 h-3.5 text-[var(--text-tertiary)] absolute left-3 top-1/2 -translate-y-1/2" />
+                          <input
+                            type="email"
+                            value={codeEmail}
+                            onChange={(e) => setCodeEmail(e.target.value)}
+                            placeholder="nama@perusahaan.com"
+                            className={`w-full h-9 pl-8 pr-3 text-xs ${TACTILE_WELL_INPUT}`}
+                          />
+                        </div>
+                      </div>
+
+                      {showOptionalCodeDetails && (
                         <div>
                           <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
-                            {isId ? 'Nama Operator' : 'Operator Name'}
+                            {isId ? 'Nama Tampilan (Opsional)' : 'Display Name (Optional)'}
                           </label>
                           <div className="relative">
                             <User className="w-3.5 h-3.5 text-[var(--text-tertiary)] absolute left-3 top-1/2 -translate-y-1/2" />
                             <input
                               type="text"
-                              value={displayName}
-                              onChange={(e) => setDisplayName(e.target.value)}
-                              placeholder="Alex Rivera"
+                              value={codeDisplayName}
+                              onChange={(e) => setCodeDisplayName(e.target.value)}
+                              placeholder={isId ? 'Nama Anda' : 'Your Name'}
                               className={`w-full h-9 pl-8 pr-3 text-xs ${TACTILE_WELL_INPUT}`}
                             />
                           </div>
                         </div>
-
-                        <div>
-                          <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
-                            {isId ? 'Label Workspace' : 'Workspace Label'}
-                          </label>
-                          <input
-                            type="text"
-                            value={workspaceLabel}
-                            onChange={(e) => setWorkspaceLabel(e.target.value)}
-                            placeholder="Engineering Studio"
-                            className={`w-full h-9 px-3 text-xs ${TACTILE_WELL_INPUT}`}
-                          />
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Step 2: Mandatory Local Folder Selection */}
-                    <div className="space-y-3 pt-4 border-t border-[var(--border-subtle)]">
-                      <div className="flex items-center justify-between">
-                        <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--accent-primary)]">
-                          {isId
-                            ? '2. Wajib Pilih / Buat Folder Lokal'
-                            : '2. Select or Create Local Vault Folder'}
-                        </span>
-                      </div>
-
-                      <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                        {isId
-                          ? 'Pilih folder baru atau folder Totale Traxs yang sudah ada di perangkat Anda. Aplikasi akan membuat struktur otomatis: projects/, workspace/, dan backups/.'
-                          : 'Pick an empty folder or an existing Totale Traxs folder on your computer. The app automatically structures projects/, workspace/, and backups/ inside it.'}
-                      </p>
-
-                      {vaultEnv.supportsFileSystemAccess && (
-                        <button
-                          type="button"
-                          disabled={busyAction !== null}
-                          onClick={() => {
-                            void handlePickOsFolder();
-                          }}
-                          className="w-full h-11 px-4 text-xs font-semibold tactile-btn-primary inline-flex items-center justify-center gap-2 disabled:opacity-65"
-                        >
-                          <FolderPlus className="w-4 h-4 shrink-0" />
-                          <span>
-                            {busyAction === 'picking_folder'
-                              ? isId
-                                ? 'Membuka Dialog Folder OS…'
-                                : 'Opening OS Folder Picker…'
-                              : isId
-                              ? 'Pilih / Buat Folder Lokal di Perangkat'
-                              : 'Select or Create Local Folder on Device'}
-                          </span>
-                        </button>
                       )}
 
-                      {/* Graceful Managed Browser Vault Fallback for Safari / Firefox / Mobile / Embedded Iframe */}
-                      {(showBrowserVaultFallback || !vaultEnv.canUseNativeFolderPicker) && (
-                        <form
-                          onSubmit={handleInitBrowserVault}
-                          className="p-3.5 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] space-y-2.5"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-[11px] font-semibold text-[var(--text-primary)]">
-                              {isId
-                                ? 'Managed Device Vault (Browser OPFS + IndexedDB)'
-                                : 'Managed Device Vault (Browser OPFS + IndexedDB)'}
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-[var(--text-secondary)] leading-snug">
-                            {vaultEnv.isEmbeddedIframe
-                              ? isId
-                                ? 'Mode preview iframe membatasi dialog folder OS. Buat nama folder lokal terkelola di perangkat ini sekarang (bisa dialihkan ke folder OS saat dibuka di tab penuh / PWA).'
-                                : 'Embedded preview restricts OS folder dialogs. Create your managed device vault folder now (switchable to a native OS folder in full tab or Desktop PWA).'
-                              : isId
-                              ? 'Browser ini memakai penyimpanan private folder perangkat (OPFS + IndexedDB) dengan ekspor 1-klik.'
-                              : 'This browser stores your vault in private device storage (OPFS + IndexedDB) with 1-click JSON export.'}
-                          </p>
-                          <div className="flex items-center gap-2">
-                            <input
-                              type="text"
-                              value={browserFolderName}
-                              onChange={(e) => setBrowserFolderName(e.target.value)}
-                              placeholder="TotaleTraxs-Vault"
-                              className={`flex-1 h-9 px-3 text-xs font-mono ${TACTILE_WELL_INPUT}`}
-                            />
-                            <button
-                              type="submit"
-                              disabled={busyAction !== null}
-                              className="h-9 px-3.5 text-xs font-semibold tactile-btn-secondary whitespace-nowrap"
-                            >
-                              {busyAction === 'browser_vault'
-                                ? isId
-                                  ? 'Membuat…'
-                                  : 'Creating…'
-                                : isId
-                                ? 'Buat Vault'
-                                : 'Create Vault'}
-                            </button>
-                          </div>
-                        </form>
-                      )}
-
-                      {!showBrowserVaultFallback && vaultEnv.canUseNativeFolderPicker && (
-                        <button
-                          type="button"
-                          onClick={() => setShowBrowserVaultFallback(true)}
-                          className="text-[11px] text-[var(--text-tertiary)] hover:text-[var(--text-primary)] underline underline-offset-2"
-                        >
-                          {isId
-                            ? 'Atau gunakan Managed Browser Vault tanpa dialog OS'
-                            : 'Or use Managed Browser Vault instead'}
-                        </button>
-                      )}
-
-                      {isReturningConfigured && isReconfiguring && (
-                        <div className="pt-1">
-                          <button
-                            type="button"
-                            onClick={() => setIsReconfiguring(false)}
-                            className="text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-                          >
-                            ← {isId ? 'Batal, kembali ke vault tersimpan' : 'Cancel, keep existing vault'}
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                ) : (
-                  /* === RETURNING OPERATOR FAST-ENTRY FLOW === */
-                  <div className="space-y-5">
-                    <div className="space-y-1">
-                      <p className="font-mono text-[10px] uppercase tracking-[0.08em] text-[var(--text-tertiary)]">
-                        {isId ? 'SELAMAT DATANG KEMBALI' : 'WELCOME BACK'}
-                      </p>
-                      <h2 className="font-display text-2xl tracking-tight text-[var(--text-primary)]">
-                        {user?.displayName || preferences.displayName || 'Workspace Owner'}
-                      </h2>
-                      <p className="text-xs text-[var(--text-secondary)]">
-                        {user?.workspaceLabel || 'Primary Studio'}
-                      </p>
-                    </div>
-
-                    {/* Linked Local Vault Summary */}
-                    <div className="p-3.5 rounded-[9px] border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] space-y-3">
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-start gap-2.5 min-w-0">
-                          <FolderCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-                          <div className="min-w-0">
-                            <p className="text-xs font-semibold font-mono text-[var(--text-primary)] truncate">
-                              {vaultMeta?.folderName || 'TotaleTraxs-Vault'}
-                            </p>
-                            <p className="text-[11px] text-[var(--text-secondary)]">
-                              {vaultMeta?.mode === 'filesystem'
-                                ? vaultPermissionState === 'granted'
-                                  ? isId
-                                    ? 'Folder OS terhubung & siap tulis'
-                                    : 'OS folder connected & writable'
-                                  : isId
-                                  ? 'Klik tombol di bawah untuk membuka izin baca-tulis folder'
-                                  : 'Click below to unlock OS folder read/write access'
-                                : isId
-                                ? 'Managed Device Vault (OPFS + IndexedDB)'
-                                : 'Managed Device Vault (OPFS + IndexedDB)'}
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-3 gap-2 pt-2.5 border-t border-[var(--border-subtle)]/80 text-center">
-                        <div>
-                          <p className="font-mono text-sm font-semibold tabular-nums text-[var(--text-primary)]">
-                            {activeProjectsCount}
-                          </p>
-                          <p className="text-[10px] text-[var(--text-tertiary)]">
-                            {isId ? 'Proyek' : 'Projects'}
-                          </p>
-                        </div>
-                        <div className="border-x border-[var(--border-subtle)]/80">
-                          <p className="font-mono text-sm font-semibold tabular-nums text-[var(--text-primary)]">
-                            {tasks.length}
-                          </p>
-                          <p className="text-[10px] text-[var(--text-tertiary)]">
-                            {isId ? 'Aktivitas' : 'Activities'}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="font-mono text-sm font-semibold tabular-nums text-[var(--text-primary)]">
-                            {formatByteSize(vaultStorageBytes)}
-                          </p>
-                          <p className="text-[10px] text-[var(--text-tertiary)]">
-                            {isId ? 'Ukuran' : 'Footprint'}
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Primary Enter Workspace CTA */}
-                    <div className="space-y-2.5">
                       <button
-                        type="button"
+                        type="submit"
                         disabled={!onlineGate.isOnline || busyAction !== null}
-                        onClick={() => {
-                          void handleUnlockAndEnter();
-                        }}
-                        className="w-full h-11 px-4 text-xs font-semibold tactile-btn-primary inline-flex items-center justify-center gap-2 disabled:opacity-55 disabled:cursor-not-allowed"
+                        className={`w-full h-10 px-4 text-xs font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-55 ${
+                          lastAccountHint ? 'tactile-btn-secondary' : 'tactile-btn-primary'
+                        }`}
                       >
                         <span>
-                          {busyAction === 'entering'
+                          {busyAction === 'activate_code'
                             ? isId
-                              ? 'Membuka Local Vault…'
-                              : 'Unlocking Local Vault…'
-                            : !onlineGate.isOnline
-                            ? isId
-                              ? 'Offline — Sambungkan Internet'
-                              : 'Offline — Connect Internet'
-                            : vaultMeta?.mode === 'filesystem' &&
-                              vaultPermissionState !== 'granted'
-                            ? isId
-                              ? 'Buka Izin Folder & Masuk Workspace'
-                              : 'Unlock Folder & Enter Workspace'
+                              ? 'Mengaktifkan Perangkat…'
+                              : 'Activating Device…'
                             : isId
-                            ? 'Masuk ke Workspace'
-                            : 'Enter Workspace'}
+                            ? 'Aktifkan Perangkat & Masuk'
+                            : 'Activate Device & Enter'}
                         </span>
                         <ArrowRight className="w-4 h-4 shrink-0" />
                       </button>
 
                       <div className="flex items-center justify-between gap-2 pt-1 text-[11px]">
+                        {!lastAccountHint ? (
+                          <button
+                            type="button"
+                            disabled={!onlineGate.isOnline || busyAction !== null}
+                            onClick={() => {
+                              void handleFingerprintLogin(codeEmail.trim() || undefined);
+                            }}
+                            className="inline-flex items-center gap-1.5 text-[var(--accent-primary)] hover:underline font-medium disabled:opacity-50"
+                          >
+                            <Fingerprint className="w-3.5 h-3.5" />
+                            <span>
+                              {isId
+                                ? 'Sudah pernah aktif? Masuk otomatis'
+                                : 'Already activated? Instant sign-in'}
+                            </span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setShowOptionalCodeDetails((v) => !v)}
+                            className="text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
+                          >
+                            {showOptionalCodeDetails
+                              ? isId
+                                ? 'Sembunyikan nama'
+                                : 'Hide name'
+                              : isId
+                              ? '+ Tambah nama tampilan'
+                              : '+ Add display name'}
+                          </button>
+                        )}
+
                         <button
                           type="button"
                           onClick={() => {
+                            setActiveTab('request');
                             setPortalNotice(null);
-                            setIsReconfiguring(true);
                           }}
-                          className="inline-flex items-center gap-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] font-medium"
+                          className="text-[var(--text-secondary)] hover:text-[var(--text-primary)] font-medium"
                         >
-                          <FolderOpen className="w-3.5 h-3.5" />
-                          <span>
-                            {isId ? 'Ganti Folder / Edit Profil' : 'Switch Folder / Edit Profile'}
-                          </span>
+                          {isId ? 'Belum punya kode?' : 'Need an invite?'}
                         </button>
+                      </div>
+                    </form>
+                  </div>
+                )}
 
-                        <span className="inline-flex items-center gap-1 text-[var(--text-tertiary)]">
-                          <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                          <span>{isId ? '100% Lokal' : '100% Local'}</span>
-                        </span>
+                {/* === TAB 2: REQUEST ACCESS (NEW USER) === */}
+                {activeTab === 'request' && (
+                  <div className="space-y-4">
+                    <div className="space-y-1">
+                      <h2 className="font-display text-xl tracking-tight text-[var(--text-primary)]">
+                        {isId ? 'Ajukan Akses Undangan' : 'Request Your Invitation'}
+                      </h2>
+                      <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                        {isId
+                          ? 'Daftarkan diri Anda untuk mendapatkan Kode Unik. Begitu disetujui Administrator, Anda dapat langsung mulai dan membawa proyek lama Anda.'
+                          : 'Register to receive your personal Unique Code. Once approved by the Administrator, you can step right in and import your existing projects.'}
+                      </p>
+                    </div>
+
+                    {requestSubmitted ? (
+                      <div className="p-4 rounded-[9px] border border-emerald-500/35 bg-emerald-500/8 space-y-3">
+                        <div className="flex items-start gap-2.5">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                          <div className="space-y-1">
+                            <p className="text-xs font-semibold text-[var(--text-primary)]">
+                              {isId ? 'Permintaan Anda Sudah Tercatat' : 'Your Request Is In Queue'}
+                            </p>
+                            <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
+                              {isId
+                                ? `Kami telah mengirimkan notifikasi ke Administrator untuk ${reqEmail}. Setelah menerima Kode Unik, masukkan kode tersebut di tab Masuk.`
+                                : `We notified the Administrator for ${reqEmail}. Once you receive your Unique Code, enter it on the Sign In tab.`}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActiveTab('code');
+                              setPortalNotice(null);
+                            }}
+                            className="h-9 px-3.5 text-xs font-semibold tactile-btn-primary inline-flex items-center gap-1.5"
+                          >
+                            <KeyRound className="w-3.5 h-3.5" />
+                            <span>
+                              {isId ? 'Masukkan Kode Unik' : 'Enter Unique Code'}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setRequestSubmitted(false);
+                              setPortalNotice(null);
+                            }}
+                            className="h-9 px-3 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                          >
+                            {isId ? 'Daftar Email Lain' : 'Use Another Email'}
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <form onSubmit={handleRequestAccess} className="space-y-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div>
+                            <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
+                              {isId ? 'Nama Lengkap *' : 'Full Name *'}
+                            </label>
+                            <div className="relative">
+                              <User className="w-3.5 h-3.5 text-[var(--text-tertiary)] absolute left-3 top-1/2 -translate-y-1/2" />
+                              <input
+                                type="text"
+                                required
+                                value={reqName}
+                                onChange={(e) => setReqName(e.target.value)}
+                                placeholder={isId ? 'Raka Pratama' : 'Jordan Blake'}
+                                className={`w-full h-9 pl-8 pr-3 text-xs ${TACTILE_WELL_INPUT}`}
+                              />
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
+                              {isId ? 'Email *' : 'Email *'}
+                            </label>
+                            <div className="relative">
+                              <Mail className="w-3.5 h-3.5 text-[var(--text-tertiary)] absolute left-3 top-1/2 -translate-y-1/2" />
+                              <input
+                                type="email"
+                                required
+                                value={reqEmail}
+                                onChange={(e) => setReqEmail(e.target.value)}
+                                placeholder="nama@perusahaan.com"
+                                className={`w-full h-9 pl-8 pr-3 text-xs ${TACTILE_WELL_INPUT}`}
+                              />
+                            </div>
+                          </div>
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
+                            {isId ? 'Nama Tim / Perusahaan' : 'Team or Company'}
+                          </label>
+                          <input
+                            type="text"
+                            value={reqWorkspace}
+                            onChange={(e) => setReqWorkspace(e.target.value)}
+                            placeholder={isId ? 'Studio Konstruksi / Tim Produk' : 'Architecture / Product Studio'}
+                            className={`w-full h-9 px-3 text-xs ${TACTILE_WELL_INPUT}`}
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
+                            {isId ? 'Catatan Singkat (Opsional)' : 'Short Note (Optional)'}
+                          </label>
+                          <textarea
+                            rows={2}
+                            value={reqNote}
+                            onChange={(e) => setReqNote(e.target.value)}
+                            placeholder={
+                              isId
+                                ? 'Misal: Ingin memindahkan jadwal proyek dari Microsoft Project.'
+                                : 'e.g. Planning to move our schedules over from Microsoft Project.'
+                            }
+                            className={`w-full p-2.5 text-xs resize-none ${TACTILE_WELL_INPUT}`}
+                          />
+                        </div>
+
+                        <button
+                          type="submit"
+                          disabled={!onlineGate.isOnline || busyAction !== null}
+                          className="w-full h-10 px-4 text-xs font-semibold tactile-btn-primary inline-flex items-center justify-center gap-2 disabled:opacity-55"
+                        >
+                          <span>
+                            {busyAction === 'request_access'
+                              ? isId
+                                ? 'Mengirim Permintaan…'
+                                : 'Submitting Request…'
+                              : isId
+                              ? 'Kirim Permintaan Akses'
+                              : 'Submit Access Request'}
+                          </span>
+                          <ArrowRight className="w-4 h-4 shrink-0" />
+                        </button>
+                      </form>
+                    )}
+                  </div>
+                )}
+
+                {/* === TAB 3: SUPER ADMINISTRATOR === */}
+                {activeTab === 'admin' && (
+                  <form onSubmit={handleAdminSubmit} className="space-y-3.5">
+                    <div className="space-y-1">
+                      <h2 className="font-display text-xl tracking-tight text-[var(--text-primary)]">
+                        {needsAdminSetup
+                          ? isId
+                            ? 'Aktifkan Super Admin'
+                            : 'Initialize Super Admin'
+                          : isId
+                          ? 'Masuk Administrator'
+                          : 'Administrator Sign-In'}
+                      </h2>
+                      <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                        {needsAdminSetup
+                          ? isId
+                            ? 'Tetapkan kata sandi awal untuk akun Super Administrator utama guna mengelola undangan dan perangkat pengguna.'
+                            : 'Set the initial password for your primary Super Administrator account to approve members and issue Unique Codes.'
+                          : isId
+                          ? 'Kelola permintaan akses pengguna, terbitkan Kode Unik, dan pantau perangkat aktif.'
+                          : 'Manage member access requests, issue Unique Codes, and monitor active devices.'}
+                      </p>
+                    </div>
+
+                    {needsAdminSetup && (
+                      <div>
+                        <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
+                          {isId ? 'Nama Administrator' : 'Administrator Name'}
+                        </label>
+                        <div className="relative">
+                          <User className="w-3.5 h-3.5 text-[var(--text-tertiary)] absolute left-3 top-1/2 -translate-y-1/2" />
+                          <input
+                            type="text"
+                            value={adminDisplayName}
+                            onChange={(e) => setAdminDisplayName(e.target.value)}
+                            placeholder="Super Administrator"
+                            className={`w-full h-9 pl-8 pr-3 text-xs ${TACTILE_WELL_INPUT}`}
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    <div>
+                      <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
+                        {isId ? 'Email Super Admin' : 'Super Admin Email'}
+                      </label>
+                      <div className="relative">
+                        <Mail className="w-3.5 h-3.5 text-[var(--text-tertiary)] absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="email"
+                          required
+                          value={adminEmail}
+                          onChange={(e) => setAdminEmailInput(e.target.value)}
+                          placeholder={bootstrapStatus?.superAdminEmailHint || 'admin@domain.com'}
+                          className={`w-full h-9 pl-8 pr-3 text-xs ${TACTILE_WELL_INPUT}`}
+                        />
                       </div>
                     </div>
+
+                    <div>
+                      <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
+                        {isId ? 'Kata Sandi' : 'Password'}
+                      </label>
+                      <div className="relative">
+                        <Lock className="w-3.5 h-3.5 text-[var(--text-tertiary)] absolute left-3 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="password"
+                          required
+                          value={adminPassword}
+                          onChange={(e) => setAdminPassword(e.target.value)}
+                          placeholder="••••••••••••"
+                          className={`w-full h-9 pl-8 pr-3 text-xs ${TACTILE_WELL_INPUT}`}
+                        />
+                      </div>
+                    </div>
+
+                    {needsAdminSetup && (
+                      <div>
+                        <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
+                          {isId ? 'Konfirmasi Kata Sandi' : 'Confirm Password'}
+                        </label>
+                        <div className="relative">
+                          <Lock className="w-3.5 h-3.5 text-[var(--text-tertiary)] absolute left-3 top-1/2 -translate-y-1/2" />
+                          <input
+                            type="password"
+                            required
+                            value={adminConfirmPassword}
+                            onChange={(e) => setAdminConfirmPassword(e.target.value)}
+                            placeholder="••••••••••••"
+                            className={`w-full h-9 pl-8 pr-3 text-xs ${TACTILE_WELL_INPUT}`}
+                          />
+                        </div>
+                      </div>
+                    )}
+
+                    <button
+                      type="submit"
+                      disabled={!onlineGate.isOnline || busyAction !== null}
+                      className="w-full h-10 px-4 text-xs font-semibold tactile-btn-primary inline-flex items-center justify-center gap-2 disabled:opacity-55"
+                    >
+                      <Shield className="w-4 h-4 shrink-0" />
+                      <span>
+                        {busyAction === 'admin_auth'
+                          ? isId
+                            ? 'Memverifikasi…'
+                            : 'Verifying…'
+                          : needsAdminSetup
+                          ? isId
+                            ? 'Simpan & Masuk sebagai Admin'
+                            : 'Initialize & Enter as Admin'
+                          : isId
+                          ? 'Masuk Panel Administrator'
+                          : 'Sign In as Administrator'}
+                      </span>
+                    </button>
+
+                    {!needsAdminSetup && lastAccountHint?.role === 'super_admin' && (
+                      <button
+                        type="button"
+                        disabled={!onlineGate.isOnline || busyAction !== null}
+                        onClick={() => {
+                          void handleFingerprintLogin(lastAccountHint.email);
+                        }}
+                        className="w-full h-9 px-3 text-xs font-medium tactile-btn-secondary inline-flex items-center justify-center gap-1.5"
+                      >
+                        <Fingerprint className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+                        <span>
+                          {isId
+                            ? 'Masuk Instan dengan Perangkat Admin Ini'
+                            : 'Instant Sign-In on This Admin Device'}
+                        </span>
+                      </button>
+                    )}
+                  </form>
+                )}
+
+                {/* Calm Device Footer */}
+                {deviceIdentity && (
+                  <div className="pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2 text-[10px] text-[var(--text-tertiary)] font-mono">
+                    <span className="truncate">{deviceIdentity.deviceLabel}</span>
+                    <span className="shrink-0">
+                      {isId ? 'Akses Terlindungi' : 'Protected Access'}
+                    </span>
                   </div>
                 )}
               </div>

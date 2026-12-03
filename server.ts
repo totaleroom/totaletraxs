@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import crypto from 'crypto';
 import express from 'express';
 import http from 'http';
 import path from 'path';
@@ -17,20 +18,259 @@ import {
   validateProjectForExport,
 } from './server/documentEngine.ts';
 import { interpretNaturalLanguageCommand } from './server/assistantService.ts';
+import {
+  type AccountStatus,
+  activateDeviceWithUniqueCode,
+  adminActivateMemberAndIssueCode,
+  adminCreateUniqueCode,
+  adminDeleteAccount,
+  adminRevealCode,
+  adminRevokeCode,
+  adminRevokeDevice,
+  adminUpdateAccount,
+  checkAuthRateLimit,
+  getAdminOverview,
+  getBootstrapStatus,
+  loginByDeviceFingerprint,
+  loginSuperAdmin,
+  type PublicAccountSummary,
+  type PublicDeviceSummary,
+  requestMemberAccess,
+  type SessionTokenPayload,
+  setupInitialSuperAdmin,
+  verifyAuthenticatedSession,
+} from './server/authService.ts';
+import {
+  burnTransitDrop,
+  getTransitBridgeStats,
+  getTransitDropStatus,
+  pullEncryptedTransitDrop,
+  pushEncryptedTransitDrop,
+  type TransitEnvelopePayload,
+} from './server/transitBridgeService.ts';
 import type { Project, Task } from './src/types/project.ts';
+
+interface AuthenticatedRequest extends express.Request {
+  auth?: {
+    session: SessionTokenPayload;
+    account: PublicAccountSummary;
+    device: PublicDeviceSummary;
+    pendingAccessRequestsCount: number;
+  };
+}
+
+function extractBearerToken(req: express.Request): string | undefined {
+  const header = req.headers.authorization;
+  if (!header || !header.startsWith('Bearer ')) return undefined;
+  return header.slice(7).trim();
+}
+
+function getClientIp(req: express.Request): string {
+  const fwd = req.headers['x-forwarded-for'];
+  if (typeof fwd === 'string' && fwd.trim()) {
+    return fwd.split(',')[0].trim();
+  }
+  return req.socket.remoteAddress || 'unknown';
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const MAX_UPLOAD_BUFFER_BYTES = 20 * 1024 * 1024;
 
+type ServerRole = 'full' | 'app' | 'transit';
+
+function resolveServerRole(): ServerRole {
+  const raw = (process.env.SERVER_ROLE || 'full').trim().toLowerCase();
+  if (raw === 'transit' || raw === 'app') return raw;
+  return 'full';
+}
+
+function getValidatedTransitBridgeUrl(): string | null {
+  const raw = (process.env.TRANSIT_BRIDGE_URL || '').trim();
+  if (!raw) return null;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    return parsed.toString().replace(/\/+$/, '');
+  } catch {
+    return null;
+  }
+}
+
+function constantTimeSecretEqual(candidate: string, expected: string): boolean {
+  if (!candidate || !expected) return false;
+  const a = Buffer.from(candidate, 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
 async function startServer() {
   const app = express();
   const httpServer = http.createServer(app);
   const PORT = Number(process.env.PORT) || 3000;
+  const serverRole = resolveServerRole();
+  const remoteTransitBridgeUrl = getValidatedTransitBridgeUrl();
+  const transitSharedSecret = (process.env.TRANSIT_SHARED_SECRET || '').trim();
 
   app.use(express.json({ limit: '28mb' }));
 
-  // === Layer 3 Document-Processing API Routes ===
+  // === Dedicated Instabox Transit Node Mode (SERVER_ROLE=transit) ===
+  // Stateless, 100% RAM-only E2EE ciphertext drop-box; exposes zero SPA or auth storage.
+  if (serverRole === 'transit') {
+    const requireTransitSharedSecret: express.RequestHandler = (req, res, next) => {
+      if (!transitSharedSecret || transitSharedSecret.length < 16) {
+        res.status(503).json({
+          error:
+            'TRANSIT_SHARED_SECRET (>= 16 chars) belum dikonfigurasi pada node Instabox Transit.',
+        });
+        return;
+      }
+      const incoming = String(req.headers['x-transit-secret'] || '');
+      if (!constantTimeSecretEqual(incoming, transitSharedSecret)) {
+        res.status(401).json({ error: 'Unauthorized transit relay request.' });
+        return;
+      }
+      next();
+    };
+
+    app.get('/api/health', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+      res.json({
+        ok: true,
+        serverRole: 'transit',
+        serverTimeIso: new Date().toISOString(),
+        transitBridge: {
+          ...getTransitBridgeStats(),
+          topology: 'dedicated_transit_node',
+          secretConfigured: transitSharedSecret.length >= 16,
+        },
+      });
+    });
+
+    app.get('/internal/transit/status', requireTransitSharedSecret, (req, res) => {
+      res.setHeader('Cache-Control', 'no-store');
+      const accountId = String(req.headers['x-traxs-account-id'] || '').trim();
+      if (!accountId) {
+        res.status(400).json({ error: 'Missing X-Traxs-Account-Id header.' });
+        return;
+      }
+      res.json(getTransitDropStatus(accountId));
+    });
+
+    app.post('/internal/transit/push', requireTransitSharedSecret, (req, res) => {
+      const accountId = String(req.headers['x-traxs-account-id'] || '').trim();
+      const senderDeviceId = String(req.headers['x-traxs-device-id'] || 'unknown').trim();
+      const senderDeviceLabel = String(
+        req.headers['x-traxs-device-label'] || 'Perangkat Terdaftar'
+      ).trim();
+      if (!accountId) {
+        res.status(400).json({ error: 'Missing X-Traxs-Account-Id header.' });
+        return;
+      }
+      const { envelope, ttlMinutes } = (req.body || {}) as {
+        envelope?: TransitEnvelopePayload;
+        ttlMinutes?: number;
+      };
+      if (!envelope) {
+        res.status(400).json({ error: 'Paket terenkripsi diperlukan.' });
+        return;
+      }
+      const result = pushEncryptedTransitDrop({
+        accountId,
+        senderDeviceId,
+        senderDeviceLabel,
+        envelope,
+        ttlMinutes,
+      });
+      if (!result.ok) {
+        res.status(result.status).json({ error: result.error });
+        return;
+      }
+      res.json(result);
+    });
+
+    app.post('/internal/transit/pull', requireTransitSharedSecret, (req, res) => {
+      const accountId = String(req.headers['x-traxs-account-id'] || '').trim();
+      if (!accountId) {
+        res.status(400).json({ error: 'Missing X-Traxs-Account-Id header.' });
+        return;
+      }
+      const { burnImmediately } = (req.body || {}) as { burnImmediately?: boolean };
+      const result = pullEncryptedTransitDrop(accountId, Boolean(burnImmediately));
+      if (!result.ok) {
+        res.status(result.status).json({ error: result.error });
+        return;
+      }
+      res.json(result);
+    });
+
+    app.post('/internal/transit/burn', requireTransitSharedSecret, (req, res) => {
+      const accountId = String(req.headers['x-traxs-account-id'] || '').trim();
+      if (!accountId) {
+        res.status(400).json({ error: 'Missing X-Traxs-Account-Id header.' });
+        return;
+      }
+      const { dropId, burnToken } = (req.body || {}) as { dropId?: string; burnToken?: string };
+      res.json(burnTransitDrop(accountId, dropId, burnToken));
+    });
+
+    app.delete('/internal/transit/drop', requireTransitSharedSecret, (req, res) => {
+      const accountId = String(req.headers['x-traxs-account-id'] || '').trim();
+      if (!accountId) {
+        res.status(400).json({ error: 'Missing X-Traxs-Account-Id header.' });
+        return;
+      }
+      res.json(burnTransitDrop(accountId));
+    });
+
+    app.use((_req, res) => {
+      res.status(404).json({ error: 'Instabox transit node serves /api/health and /internal/transit/* only.' });
+    });
+
+    httpServer.listen(PORT, '0.0.0.0', () => {
+      console.log(`Totale Traxs Instabox RAM Transit Node listening on http://0.0.0.0:${PORT}`);
+    });
+    return;
+  }
+
+  const requireAuthenticatedMember: express.RequestHandler = (req, res, next) => {
+    const token = extractBearerToken(req);
+    const verified = verifyAuthenticatedSession(token);
+    if (!verified.ok) {
+      res.status(verified.status).json({ error: verified.error });
+      return;
+    }
+    (req as AuthenticatedRequest).auth = {
+      session: verified.session,
+      account: verified.account,
+      device: verified.device,
+      pendingAccessRequestsCount: verified.pendingAccessRequestsCount,
+    };
+    next();
+  };
+
+  const requireSuperAdmin: express.RequestHandler = (req, res, next) => {
+    const token = extractBearerToken(req);
+    const verified = verifyAuthenticatedSession(token);
+    if (!verified.ok) {
+      res.status(verified.status).json({ error: verified.error });
+      return;
+    }
+    if (verified.account.role !== 'super_admin') {
+      res.status(403).json({ error: 'Akses ditolak. Hanya Super Administrator yang diizinkan.' });
+      return;
+    }
+    (req as AuthenticatedRequest).auth = {
+      session: verified.session,
+      account: verified.account,
+      device: verified.device,
+      pendingAccessRequestsCount: verified.pendingAccessRequestsCount,
+    };
+    next();
+  };
+
+  // === Core Health Route ===
 
   app.get('/api/health', (_req, res) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
@@ -38,13 +278,472 @@ async function startServer() {
     res.setHeader('Expires', '0');
     res.json({
       ok: true,
+      serverRole,
       serverTimeIso: new Date().toISOString(),
       engine: getDocumentEngineStatus(),
+      transitBridge: {
+        ...getTransitBridgeStats(),
+        topology: remoteTransitBridgeUrl ? 'split_remote_relay' : 'local_ram_only',
+        remoteRelayConfigured: Boolean(remoteTransitBridgeUrl),
+      },
       assistantAvailable: Boolean(
         process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY'
       ),
     });
   });
+
+  // === Auth, Unique Code & Device Fingerprint Routes ===
+
+  app.get('/api/auth/bootstrap-status', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(getBootstrapStatus());
+  });
+
+  app.post('/api/auth/request-access', (req, res) => {
+    const rl = checkAuthRateLimit(`req:${getClientIp(req)}`, 15);
+    if (!rl.allowed) {
+      res.status(429).json({
+        error: `Terlalu banyak percobaan. Coba lagi dalam ${rl.retryAfterSec} detik.`,
+      });
+      return;
+    }
+    const { displayName, email, workspaceLabel, note } = (req.body || {}) as {
+      displayName?: string;
+      email?: string;
+      workspaceLabel?: string;
+      note?: string;
+    };
+    const result = requestMemberAccess({
+      displayName: displayName || '',
+      email: email || '',
+      workspaceLabel,
+      note,
+    });
+    if (!result.ok) {
+      res.status(400).json({ error: result.error, status: result.status });
+      return;
+    }
+    res.json(result);
+  });
+
+  app.post('/api/auth/activate-device', (req, res) => {
+    const rl = checkAuthRateLimit(`act:${getClientIp(req)}`, 20);
+    if (!rl.allowed) {
+      res.status(429).json({
+        error: `Terlalu banyak percobaan kode. Coba lagi dalam ${rl.retryAfterSec} detik.`,
+      });
+      return;
+    }
+    const body = (req.body || {}) as {
+      uniqueCode?: string;
+      email?: string;
+      displayName?: string;
+      workspaceLabel?: string;
+      deviceId?: string;
+      deviceFingerprint?: string;
+      deviceLabel?: string;
+      platform?: string;
+    };
+    const result = activateDeviceWithUniqueCode({
+      uniqueCode: body.uniqueCode || '',
+      email: body.email,
+      displayName: body.displayName,
+      workspaceLabel: body.workspaceLabel,
+      deviceId: body.deviceId || '',
+      deviceFingerprint: body.deviceFingerprint || '',
+      deviceLabel: body.deviceLabel,
+      platform: body.platform,
+    });
+    if (!result.ok) {
+      res.status(400).json({ error: result.error });
+      return;
+    }
+    res.json(result);
+  });
+
+  app.post('/api/auth/fingerprint-login', (req, res) => {
+    const rl = checkAuthRateLimit(`fp:${getClientIp(req)}`, 25);
+    if (!rl.allowed) {
+      res.status(429).json({
+        error: `Terlalu banyak percobaan login. Coba lagi dalam ${rl.retryAfterSec} detik.`,
+      });
+      return;
+    }
+    const body = (req.body || {}) as {
+      deviceId?: string;
+      deviceFingerprint?: string;
+      email?: string;
+    };
+    const result = loginByDeviceFingerprint({
+      deviceId: body.deviceId || '',
+      deviceFingerprint: body.deviceFingerprint || '',
+      email: body.email,
+    });
+    if (!result.ok) {
+      res.status(401).json({ error: result.error });
+      return;
+    }
+    res.json(result);
+  });
+
+  app.post('/api/auth/verify-session', (req, res) => {
+    const token = extractBearerToken(req);
+    const body = (req.body || {}) as {
+      deviceId?: string;
+      deviceFingerprint?: string;
+    };
+    const verified = verifyAuthenticatedSession(token, {
+      deviceId: body.deviceId,
+      deviceFingerprint: body.deviceFingerprint,
+    });
+    if (!verified.ok) {
+      res.status(verified.status).json({ ok: false, error: verified.error });
+      return;
+    }
+    res.json({
+      ok: true,
+      account: verified.account,
+      device: verified.device,
+      pendingAccessRequestsCount: verified.pendingAccessRequestsCount,
+    });
+  });
+
+  app.post('/api/auth/admin/setup', (req, res) => {
+    const rl = checkAuthRateLimit(`adm_setup:${getClientIp(req)}`, 10);
+    if (!rl.allowed) {
+      res.status(429).json({ error: `Coba lagi dalam ${rl.retryAfterSec} detik.` });
+      return;
+    }
+    const body = (req.body || {}) as {
+      email?: string;
+      password?: string;
+      displayName?: string;
+      deviceId?: string;
+      deviceFingerprint?: string;
+      deviceLabel?: string;
+      platform?: string;
+    };
+    const result = setupInitialSuperAdmin({
+      email: body.email || '',
+      password: body.password || '',
+      displayName: body.displayName,
+      deviceId: body.deviceId || '',
+      deviceFingerprint: body.deviceFingerprint || '',
+      deviceLabel: body.deviceLabel,
+      platform: body.platform,
+    });
+    if (!result.ok) {
+      res.status(400).json({ error: result.error });
+      return;
+    }
+    res.json(result);
+  });
+
+  app.post('/api/auth/admin/login', (req, res) => {
+    const rl = checkAuthRateLimit(`adm_login:${getClientIp(req)}`, 15);
+    if (!rl.allowed) {
+      res.status(429).json({
+        error: `Terlalu banyak percobaan login Admin. Coba lagi dalam ${rl.retryAfterSec} detik.`,
+      });
+      return;
+    }
+    const body = (req.body || {}) as {
+      email?: string;
+      password?: string;
+      deviceId?: string;
+      deviceFingerprint?: string;
+      deviceLabel?: string;
+      platform?: string;
+    };
+    const result = loginSuperAdmin({
+      email: body.email || '',
+      password: body.password || '',
+      deviceId: body.deviceId || '',
+      deviceFingerprint: body.deviceFingerprint || '',
+      deviceLabel: body.deviceLabel,
+      platform: body.platform,
+    });
+    if (!result.ok) {
+      res.status(401).json({ error: result.error });
+      return;
+    }
+    res.json(result);
+  });
+
+  app.post('/api/auth/logout', (_req, res) => {
+    // Session token is stateless HMAC cleared on client; local vault & device fingerprint stay intact
+    res.json({ ok: true });
+  });
+
+  // === Protected Super Administrator Routes ===
+
+  app.get('/api/admin/overview', requireSuperAdmin, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(getAdminOverview());
+  });
+
+  app.post('/api/admin/accounts/:accountId/activate', requireSuperAdmin, (req, res) => {
+    const auth = (req as AuthenticatedRequest).auth!;
+    const { maxDevices, expiresInDays, issueCode } = (req.body || {}) as {
+      maxDevices?: number;
+      expiresInDays?: number | null;
+      issueCode?: boolean;
+    };
+    const result = adminActivateMemberAndIssueCode({
+      accountId: req.params.accountId,
+      createdBy: auth.account.email,
+      maxDevices,
+      expiresInDays,
+      issueCode,
+    });
+    if (!result.ok) {
+      res.status(400).json({ error: result.error });
+      return;
+    }
+    res.json(result);
+  });
+
+  app.patch('/api/admin/accounts/:accountId', requireSuperAdmin, (req, res) => {
+    const { status, maxDevices, displayName, workspaceLabel } = (req.body || {}) as {
+      status?: AccountStatus;
+      maxDevices?: number;
+      displayName?: string;
+      workspaceLabel?: string;
+    };
+    const result = adminUpdateAccount(req.params.accountId, {
+      status,
+      maxDevices,
+      displayName,
+      workspaceLabel,
+    });
+    if (!result.ok) {
+      res.status(400).json({ error: result.error });
+      return;
+    }
+    res.json(result);
+  });
+
+  app.delete('/api/admin/accounts/:accountId', requireSuperAdmin, async (req, res) => {
+    const accountId = String(req.params.accountId || '').trim();
+    if (!accountId) {
+      res.status(400).json({ error: 'Account ID diperlukan.' });
+      return;
+    }
+    const result = adminDeleteAccount(accountId);
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+
+    // Burn any active ephemeral RAM drop for this account locally and on Instabox if split-node is active
+    let transitDropBurned = burnTransitDrop(accountId).burned;
+    if (remoteTransitBridgeUrl && transitSharedSecret.length >= 16) {
+      try {
+        const upstream = await fetch(`${remoteTransitBridgeUrl}/internal/transit/drop`, {
+          method: 'DELETE',
+          headers: {
+            'X-Transit-Secret': transitSharedSecret,
+            'X-Traxs-Account-Id': accountId,
+          },
+          signal: AbortSignal.timeout(5_000),
+        });
+        if (upstream.ok) {
+          const body = (await upstream.json().catch(() => ({}))) as { burned?: boolean };
+          if (body.burned) transitDropBurned = true;
+        }
+      } catch {
+        // Non-blocking: Instabox drops auto-expire in RAM regardless
+      }
+    }
+
+    res.json({
+      ...result,
+      transitDropBurned,
+    });
+  });
+
+  app.delete('/api/admin/accounts/:accountId/devices/:deviceId', requireSuperAdmin, (req, res) => {
+    const result = adminRevokeDevice(req.params.accountId, req.params.deviceId);
+    if (!result.ok) {
+      res.status(400).json({ error: result.error });
+      return;
+    }
+    res.json(result);
+  });
+
+  app.post('/api/admin/codes', requireSuperAdmin, (req, res) => {
+    const auth = (req as AuthenticatedRequest).auth!;
+    const { label, assignedAccountId, assignedEmail, maxDevices, expiresInDays } = (req.body ||
+      {}) as {
+      label?: string;
+      assignedAccountId?: string | null;
+      assignedEmail?: string | null;
+      maxDevices?: number;
+      expiresInDays?: number | null;
+    };
+    const result = adminCreateUniqueCode({
+      createdBy: auth.account.email,
+      label,
+      assignedAccountId,
+      assignedEmail,
+      maxDevices,
+      expiresInDays,
+    });
+    if (!result.ok) {
+      res.status(400).json({ error: result.error });
+      return;
+    }
+    res.json(result);
+  });
+
+  app.post('/api/admin/codes/:codeId/revoke', requireSuperAdmin, (req, res) => {
+    const result = adminRevokeCode(req.params.codeId);
+    if (!result.ok) {
+      res.status(400).json({ error: result.error });
+      return;
+    }
+    res.json(result);
+  });
+
+  app.get('/api/admin/codes/:codeId/reveal', requireSuperAdmin, (req, res) => {
+    const result = adminRevealCode(req.params.codeId);
+    if (!result.ok) {
+      res.status(404).json({ error: result.error });
+      return;
+    }
+    res.json(result);
+  });
+
+  // === Zero-Storage Ephemeral RAM Drop-Box Transit Bridge (E2EE Cross-Device Sync) ===
+  // When TRANSIT_BRIDGE_URL is configured (VPS #2 Instabox), VPS #1 verifies the member session
+  // first and transparently forwards the encrypted payload over an authenticated server-to-server hop.
+
+  async function proxyToRemoteTransitNode(
+    res: express.Response,
+    method: 'GET' | 'POST' | 'DELETE',
+    internalPath: string,
+    auth: NonNullable<AuthenticatedRequest['auth']>,
+    body?: unknown
+  ): Promise<boolean> {
+    if (!remoteTransitBridgeUrl) return false;
+    if (!transitSharedSecret || transitSharedSecret.length < 16) {
+      res.status(503).json({
+        error: 'TRANSIT_SHARED_SECRET (>= 16 chars) wajib diisi saat TRANSIT_BRIDGE_URL aktif.',
+      });
+      return true;
+    }
+
+    try {
+      const headers: Record<string, string> = {
+        'X-Transit-Secret': transitSharedSecret,
+        'X-Traxs-Account-Id': auth.account.id,
+        'X-Traxs-Device-Id': auth.device.deviceId,
+        'X-Traxs-Device-Label': auth.device.label,
+      };
+      if (body !== undefined) {
+        headers['Content-Type'] = 'application/json';
+      }
+
+      const upstream = await fetch(`${remoteTransitBridgeUrl}${internalPath}`, {
+        method,
+        headers,
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+        signal: AbortSignal.timeout(15_000),
+      });
+
+      const payload = await upstream.json().catch(() => ({
+        error: 'Respon tidak valid dari node Instabox Transit.',
+      }));
+      res.status(upstream.status).json(payload);
+    } catch (err) {
+      const isTimeout = err instanceof Error && err.name === 'TimeoutError';
+      res.status(isTimeout ? 504 : 502).json({
+        error: isTimeout
+          ? 'Node Instabox Transit timeout saat memproses paket sync.'
+          : 'Node Instabox Transit tidak dapat dijangkau dari VPS utama.',
+      });
+    }
+    return true;
+  }
+
+  app.get('/api/transit/status', requireAuthenticatedMember, async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const auth = (req as AuthenticatedRequest).auth!;
+    if (await proxyToRemoteTransitNode(res, 'GET', '/internal/transit/status', auth)) return;
+    res.json(getTransitDropStatus(auth.account.id));
+  });
+
+  app.post('/api/transit/push', requireAuthenticatedMember, async (req, res) => {
+    const auth = (req as AuthenticatedRequest).auth!;
+    const { envelope, ttlMinutes } = (req.body || {}) as {
+      envelope?: TransitEnvelopePayload;
+      ttlMinutes?: number;
+    };
+    if (!envelope) {
+      res.status(400).json({ error: 'Paket terenkripsi diperlukan.' });
+      return;
+    }
+    if (
+      await proxyToRemoteTransitNode(res, 'POST', '/internal/transit/push', auth, {
+        envelope,
+        ttlMinutes,
+      })
+    ) {
+      return;
+    }
+    const result = pushEncryptedTransitDrop({
+      accountId: auth.account.id,
+      senderDeviceId: auth.device.deviceId,
+      senderDeviceLabel: auth.device.label,
+      envelope,
+      ttlMinutes,
+    });
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    res.json(result);
+  });
+
+  app.post('/api/transit/pull', requireAuthenticatedMember, async (req, res) => {
+    const auth = (req as AuthenticatedRequest).auth!;
+    const { burnImmediately } = (req.body || {}) as { burnImmediately?: boolean };
+    if (
+      await proxyToRemoteTransitNode(res, 'POST', '/internal/transit/pull', auth, {
+        burnImmediately: Boolean(burnImmediately),
+      })
+    ) {
+      return;
+    }
+    const result = pullEncryptedTransitDrop(auth.account.id, Boolean(burnImmediately));
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.error });
+      return;
+    }
+    res.json(result);
+  });
+
+  app.post('/api/transit/burn', requireAuthenticatedMember, async (req, res) => {
+    const auth = (req as AuthenticatedRequest).auth!;
+    const { dropId, burnToken } = (req.body || {}) as { dropId?: string; burnToken?: string };
+    if (
+      await proxyToRemoteTransitNode(res, 'POST', '/internal/transit/burn', auth, {
+        dropId,
+        burnToken,
+      })
+    ) {
+      return;
+    }
+    res.json(burnTransitDrop(auth.account.id, dropId, burnToken));
+  });
+
+  app.delete('/api/transit/drop', requireAuthenticatedMember, async (req, res) => {
+    const auth = (req as AuthenticatedRequest).auth!;
+    if (await proxyToRemoteTransitNode(res, 'DELETE', '/internal/transit/drop', auth)) return;
+    res.json(burnTransitDrop(auth.account.id));
+  });
+
+  // === Layer 3 Document-Processing API Routes ===
 
   /**
    * Inspect uploaded .mpp (base64), .pdf (base64), or .xml (text) via Layer 3 Document Engine.

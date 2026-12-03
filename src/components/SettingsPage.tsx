@@ -26,6 +26,7 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Smartphone,
+  Sparkles,
   Square,
   Sun,
   Trash2,
@@ -60,6 +61,8 @@ import { BUILTIN_RESOURCE_COLUMNS } from './views/ResourceSheetView';
 import { VisualStudioPanel } from './ui/VisualStudioPanel';
 import { LiquidDitherNavHighlight } from './ui/LiquidDitherNavHighlight';
 import { formatByteSize } from '../lib/localVault';
+import { CrossDeviceSyncCard } from './CrossDeviceSyncCard';
+import { useAuth } from '../context/AuthContext';
 
 type SettingsSectionId =
   | 'general'
@@ -111,9 +114,15 @@ const TAB_LABEL_KEYS: Record<string, string> = {
 interface SettingsPageProps {
   onOpenImport: () => void;
   onLockToPortal?: () => void;
+  initialSection?: SettingsSectionId;
 }
 
-export const SettingsPage: React.FC<SettingsPageProps> = ({ onOpenImport, onLockToPortal }) => {
+export const SettingsPage: React.FC<SettingsPageProps> = ({
+  onOpenImport,
+  onLockToPortal,
+  initialSection,
+}) => {
+  const { account, currentDevice, logout } = useAuth();
   const {
     user,
     vaultMeta,
@@ -121,6 +130,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onOpenImport, onLock
     vaultEnv,
     vaultStorageBytes,
     lastDiskSyncIso,
+    storagePersistence,
+    refreshStoragePersistence,
     projects,
     tasks,
     timeEntries,
@@ -132,6 +143,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onOpenImport, onLock
     syncVaultFolderNow,
     createDiskBackupSnapshot,
     updatePreferences,
+    loadShowcaseTemplate,
     resetDemoWorkspace,
     clearAllWorkspaceData,
     pushToast,
@@ -140,7 +152,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onOpenImport, onLock
   const lang = preferences.language || 'en';
   const t = (key: string) => translate(lang, key);
 
-  const [activeSection, setActiveSection] = useState<SettingsSectionId>('general');
+  const [activeSection, setActiveSection] = useState<SettingsSectionId>(
+    initialSection || 'general'
+  );
   const [newDefType, setNewDefType] = useState('');
   const [newDefColLabel, setNewDefColLabel] = useState('');
   const [newDefColType, setNewDefColType] = useState<'text' | 'number' | 'currency'>('text');
@@ -154,6 +168,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onOpenImport, onLock
   const [vaultBusy, setVaultBusy] = useState(false);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
   const [clearingData, setClearingData] = useState(false);
+  const [confirmResetTemplate, setConfirmResetTemplate] = useState(false);
+  const [loadingTemplate, setLoadingTemplate] = useState(false);
 
   const ganttColors = useMemo(
     () => resolveGanttColors(preferences.ganttThemeId, preferences.ganttCustomColors),
@@ -1143,9 +1159,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onOpenImport, onLock
             </section>
           )}
 
-          {/* 8. LOCAL DEVICE VAULT & OPERATOR PROFILE */}
+          {/* 8. CROSS-DEVICE E2EE SYNC, LOCAL VAULT & ACCOUNT */}
           {activeSection === 'sync' && (
             <div className="space-y-6">
+              {/* Zero-Storage VPS RAM Drop-Box Cross-Device Sync */}
+              <CrossDeviceSyncCard />
+
               {/* Local Device Vault Folder Card */}
               <section className="tactile-card p-6 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-4 border-b border-[var(--border-subtle)]">
@@ -1155,12 +1174,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onOpenImport, onLock
                       <h2 className="text-sm font-semibold text-[var(--text-primary)]">
                         {vaultMeta?.mode === 'filesystem'
                           ? `Local Device Folder Vault · ${vaultMeta.folderName}`
-                          : `Managed Browser Vault · ${vaultMeta?.folderName || 'TotaleTraxs-Vault'}`}
+                          : `Isolated Account Vault · ${vaultMeta?.folderName || 'TotaleTraxs-Vault'}`}
                       </h2>
                       <p className="text-xs text-[var(--text-secondary)] mt-0.5 leading-relaxed">
-                        {vaultMeta?.mode === 'filesystem'
-                          ? 'Zero-vendor-lock-in storage active. Projects, WBS schedules, baselines, and workspace logs sync directly to your device folder plus high-speed IndexedDB.'
-                          : 'Zero-vendor-lock-in browser storage active (IndexedDB + OPFS). Switch to a native OS folder anytime on Chrome, Edge, Brave, or Desktop PWA.'}
+                        {lang === 'id'
+                          ? 'Penyimpanan lokal terisolasi per akun dengan perlindungan Persistent Storage. Anda juga dapat menautkan Folder OS opsional kapan saja untuk salinan berkas proyek langsung di komputer.'
+                          : 'Per-account isolated browser storage with Persistent Storage protection. Optionally link a native OS folder anytime for direct project files on your drive.'}
                       </p>
                     </div>
                   </div>
@@ -1177,7 +1196,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onOpenImport, onLock
                       className="tactile-btn-secondary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs whitespace-nowrap"
                     >
                       <FolderSync className="w-3.5 h-3.5" />
-                      <span>Sync Now</span>
+                      <span>{lang === 'id' ? 'Simpan Sekarang' : 'Save Now'}</span>
                     </button>
                     {vaultEnv.supportsFileSystemAccess && (
                       <button
@@ -1194,7 +1213,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onOpenImport, onLock
                         className="tactile-btn-primary inline-flex items-center gap-1.5 px-3 py-1.5 text-xs whitespace-nowrap"
                       >
                         <FolderCog className="w-3.5 h-3.5" />
-                        <span>Switch OS Folder</span>
+                        <span>
+                          {lang === 'id' ? 'Tautkan Folder OS (Opsional)' : 'Link OS Folder (Optional)'}
+                        </span>
                       </button>
                     )}
                     {!vaultEnv.canUseNativeFolderPicker && (
@@ -1215,23 +1236,59 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onOpenImport, onLock
                   </div>
                 </div>
 
-                {/* Telemetry Readout */}
+                {/* Storage & Persistence Readout */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                   <div className="p-3 rounded-[7px] bg-[var(--bg-surface-subtle)] border border-[var(--border-subtle)]">
                     <p className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-tertiary)]">
-                      Vault Folder
+                      {lang === 'id' ? 'Isolasi Vault Akun' : 'Account Vault'}
                     </p>
                     <p className="mt-1 font-mono font-semibold text-[var(--text-primary)] truncate">
-                      {vaultMeta?.folderName || 'TotaleTraxs-Vault'}
+                      {account?.email || vaultMeta?.folderName || 'TotaleTraxs-Vault'}
                     </p>
                   </div>
                   <div className="p-3 rounded-[7px] bg-[var(--bg-surface-subtle)] border border-[var(--border-subtle)]">
                     <p className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-tertiary)]">
-                      Disk Sync
+                      Persistent Storage
                     </p>
-                    <p className="mt-1 font-semibold text-[var(--text-primary)] capitalize">
-                      {vaultSyncState === 'needs_permission' ? 'Needs Unlock' : vaultSyncState}
-                    </p>
+                    <div className="mt-1 flex items-center justify-between gap-1">
+                      <span
+                        className={`font-semibold ${
+                          storagePersistence.persisted
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {storagePersistence.persisted
+                          ? lang === 'id'
+                            ? 'Dilindungi'
+                            : 'Protected'
+                          : lang === 'id'
+                          ? 'Standar'
+                          : 'Standard'}
+                      </span>
+                      {!storagePersistence.persisted && storagePersistence.supported && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const res = await refreshStoragePersistence();
+                            pushToast(
+                              res.persisted
+                                ? lang === 'id'
+                                  ? 'Persistent Storage aktif'
+                                  : 'Persistent Storage enabled'
+                                : lang === 'id'
+                                ? 'Browser memakai mode standar'
+                                : 'Browser kept standard storage',
+                              undefined,
+                              res.persisted ? 'accent' : 'neutral'
+                            );
+                          }}
+                          className="text-[10px] font-mono text-[var(--accent-primary)] hover:underline"
+                        >
+                          {lang === 'id' ? 'Aktifkan' : 'Enable'}
+                        </button>
+                      )}
+                    </div>
                   </div>
                   <div className="p-3 rounded-[7px] bg-[var(--bg-surface-subtle)] border border-[var(--border-subtle)]">
                     <p className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-tertiary)]">
@@ -1243,15 +1300,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onOpenImport, onLock
                   </div>
                   <div className="p-3 rounded-[7px] bg-[var(--bg-surface-subtle)] border border-[var(--border-subtle)]">
                     <p className="text-[10px] font-mono uppercase tracking-wider text-[var(--text-tertiary)]">
-                      Last Disk Write
+                      {lang === 'id' ? 'Status Perangkat' : 'Device Status'}
                     </p>
-                    <p className="mt-1 font-mono text-[11px] tabular-nums text-[var(--text-primary)]">
-                      {lastDiskSyncIso
-                        ? new Date(lastDiskSyncIso).toLocaleTimeString([], {
-                            hour: '2-digit',
-                            minute: '2-digit',
-                          })
-                        : 'Pending'}
+                    <p className="mt-1 font-mono text-[11px] truncate text-[var(--text-primary)]">
+                      {currentDevice?.label ||
+                        (vaultSyncState === 'needs_permission' ? 'Needs Unlock' : vaultSyncState)}
                     </p>
                   </div>
                 </div>
@@ -1315,16 +1368,21 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onOpenImport, onLock
                       <Save className="w-3.5 h-3.5" />
                       <span>Save Local Profile</span>
                     </button>
-                    {onLockToPortal && (
-                      <button
-                        type="button"
-                        onClick={onLockToPortal}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[7px] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors"
-                      >
-                        <Lock className="w-3.5 h-3.5" />
-                        <span>Lock &amp; Return to Welcome Portal</span>
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await logout();
+                        onLockToPortal?.();
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[7px] text-xs font-medium text-[var(--red-11)] hover:bg-[var(--red-2)] transition-colors"
+                    >
+                      <Lock className="w-3.5 h-3.5" />
+                      <span>
+                        {lang === 'id'
+                          ? 'Logout (Data Lokal Tetap Tersimpan)'
+                          : 'Logout (Local Data Kept)'}
+                      </span>
+                    </button>
                   </div>
                 </form>
               </section>
@@ -1371,15 +1429,132 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({ onOpenImport, onLock
                     <Upload className="w-3.5 h-3.5" />
                     <span>Restore Backup / Import Project</span>
                   </button>
+                </div>
+              </section>
 
-                  <button
-                    type="button"
-                    onClick={resetDemoWorkspace}
-                    className="inline-flex items-center gap-2 px-3.5 py-2 rounded-[7px] text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] transition-colors tactile-press"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" />
-                    <span>Reset Sample Data</span>
-                  </button>
+              {/* FMCG Showcase Template Reload */}
+              <section className="tactile-card p-6 space-y-4">
+                <div className="flex items-start gap-3 pb-3 border-b border-[var(--border-subtle)]">
+                  <Sparkles className="w-4 h-4 text-[var(--accent-primary)] mt-0.5 shrink-0" />
+                  <div>
+                    <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+                      {lang === 'id'
+                        ? 'Proyek Template Contoh — Peluncuran Produk Baru FMCG'
+                        : 'Showcase Template — FMCG New Product Launch'}
+                    </h2>
+                    <p className="text-xs text-[var(--text-secondary)] mt-0.5 leading-relaxed">
+                      {lang === 'id'
+                        ? 'Muat ulang proyek referensi lengkap Botanica Sparkling Tea 250ml (5 fase Stage-Gate: Project Brief, R&D Lab Trial, Packaging & Artwork, BPOM/Halal, Procurement, Pilot Trial Line-2 hingga 1st Commercial Production) lengkap dengan PIC lintas departemen, dependensi FS/SS/FF, Baseline 0, Resource Workload, dan 1 alert kritis.'
+                        : 'Reload the complete Botanica Sparkling Tea 250ml showcase project (5 Stage-Gate phases: Project Brief, R&D Trial, Packaging & Artwork, BPOM/Halal, Sourcing, Line-2 Pilot Trial through 1st Production) with cross-department PICs, FS/SS/FF dependencies, Baseline 0, Resource Workload, and critical alerts.'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="text-[11px] font-mono tabular-nums text-[var(--text-secondary)]">
+                    {lang === 'id'
+                      ? '5 Fase · 28 WBS Item · 8 PIC & Tooling · Baseline 0 + Checkpoint'
+                      : '5 Phases · 28 WBS Items · 8 PICs & Tooling · Baseline 0 + Checkpoint'}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    {projects.length > 0 && (
+                      <button
+                        type="button"
+                        disabled={loadingTemplate}
+                        onClick={async () => {
+                          setLoadingTemplate(true);
+                          await loadShowcaseTemplate('add');
+                          setLoadingTemplate(false);
+                        }}
+                        className="tactile-btn-secondary inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium disabled:opacity-50"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>
+                          {loadingTemplate
+                            ? lang === 'id'
+                              ? 'Memuat…'
+                              : 'Loading…'
+                            : lang === 'id'
+                            ? 'Tambahkan Proyek Template FMCG'
+                            : 'Add FMCG Template Project'}
+                        </span>
+                      </button>
+                    )}
+
+                    {projects.length === 0 ? (
+                      <button
+                        type="button"
+                        disabled={loadingTemplate}
+                        onClick={async () => {
+                          setLoadingTemplate(true);
+                          await loadShowcaseTemplate('replace');
+                          setLoadingTemplate(false);
+                        }}
+                        className="tactile-btn-primary inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold disabled:opacity-50"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>
+                          {loadingTemplate
+                            ? lang === 'id'
+                              ? 'Memuat…'
+                              : 'Loading…'
+                            : lang === 'id'
+                            ? 'Muat Proyek Template FMCG'
+                            : 'Load FMCG Showcase Template'}
+                        </span>
+                      </button>
+                    ) : !confirmResetTemplate ? (
+                      <button
+                        type="button"
+                        disabled={loadingTemplate}
+                        onClick={() => setConfirmResetTemplate(true)}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-[7px] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] border border-[var(--border-subtle)] transition-colors tactile-press"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" />
+                        <span>
+                          {lang === 'id'
+                            ? 'Reset Workspace ke Template FMCG'
+                            : 'Reset Workspace to FMCG Template'}
+                        </span>
+                      </button>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-2 p-1.5 px-2.5 rounded-[8px] border border-[var(--amber-6)] bg-[var(--amber-3)]/70">
+                        <span className="text-[11px] font-medium text-[var(--text-primary)]">
+                          {lang === 'id'
+                            ? 'Ganti semua proyek dengan 1 Template FMCG?'
+                            : 'Replace all projects with the FMCG Template?'}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={loadingTemplate}
+                          onClick={() => setConfirmResetTemplate(false)}
+                          className="tactile-btn-secondary px-2 py-1 text-[11px]"
+                        >
+                          {lang === 'id' ? 'Batal' : 'Cancel'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={loadingTemplate}
+                          onClick={async () => {
+                            setLoadingTemplate(true);
+                            await resetDemoWorkspace();
+                            setLoadingTemplate(false);
+                            setConfirmResetTemplate(false);
+                          }}
+                          className="tactile-btn-primary px-2.5 py-1 text-[11px] font-semibold"
+                        >
+                          {loadingTemplate
+                            ? lang === 'id'
+                              ? 'Memuat…'
+                              : 'Resetting…'
+                            : lang === 'id'
+                            ? 'Ya, Reset'
+                            : 'Confirm Reset'}
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </section>
 

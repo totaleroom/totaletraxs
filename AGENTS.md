@@ -1,7 +1,8 @@
 # AGENTS.md — AI Agent Operations & Deployment Runbook
 
 > **Target Agents**: **Antigravity CLI**, **Hermes**, and any autonomous/assisted coding or DevOps CLI agent operating on **Totale Traxs**.  
-> **Host Profile**: Debian 13 (Trixie) · 2 vCPU · 8 GB RAM · Dokploy or Manual `systemd`.
+> **Host Profile**: **VPS #1** Debian 13 (Trixie) · 2 vCPU · 4 GB RAM (+ 2 GB Swap) · **VPS #2** Instabox Dedicated E2EE RAM Transit Relay (`SERVER_ROLE=transit`).  
+> **Multi-VPS Audit Spec**: [`HERMES_INFRA_AND_SCHEMA_AUDIT.md`](./HERMES_INFRA_AND_SCHEMA_AUDIT.md)
 
 Read this file first before modifying code, opening Pull Requests, or executing deployments.
 
@@ -11,18 +12,20 @@ Read this file first before modifying code, opening Pull Requests, or executing 
 
 | Layer | Responsibility | Key Entry Points |
 | :--- | :--- | :--- |
-| **Layer 1 (Frontend UI)** | 10 synchronized project views, Inkpress Editorial UI, Work Items drag/notes/columns/tooltips, Real-Date Aurora Red alerts & ticker, Stipple-Bleed Liquid Ink Cover Studio, Contextual Right-Click Menus, Local Vault + Go-Live Clear Data, Self-Hosted `.woff2` Fonts | `src/App.tsx`, `src/context/WorkspaceContext.tsx`, `src/components/views/*`, `src/components/SettingsPage.tsx`, `src/components/ui/CoverIdentityStudio.tsx`, `src/components/ui/ProductivityContextMenu.tsx`, `src/index.css`, `public/fonts/*` |
-| **Layer 2 (Scheduling Engine)** | Deterministic calendar-aware CPM pass, 8 constraints, WBS tree ordering & drag-nesting, row `#` predecessor parser, dependency cycle detection | `src/lib/scheduler.ts`, `src/types/project.ts` |
-| **Layer 3 (Express Server & Docs)** | Native OLE2 CFBF `.mpp` parser, MPP Diagnostics fact-checker, MS Project `.pdf` extractor, MSPDI `.xml` round-trip, Gemini NL proxy | `server.ts`, `server/documentEngine.ts`, `server/assistantService.ts` |
-| **Design & Security Specs** | Inkpress Print & Dither tokens, zero-pill rules, security boundaries, optional Firestore rules | `DESIGN.md`, `security_spec.md`, `firestore.rules` |
+| **Layer 1 (Frontend UI)** | 10 synchronized project views, Inkpress Editorial UI, Welcome Portal, Admin Panel, Cross-Device E2EE Sync UI, Header Live Clock & `+ New` CTA, Stipple-Bleed Liquid Ink Cover Studio, Local Vault + Go-Live Clear Data, Self-Hosted `.woff2` Fonts | `src/App.tsx`, `src/context/AuthContext.tsx`, `src/context/WorkspaceContext.tsx`, `src/components/WelcomePortalPage.tsx`, `src/components/AdminPanelPage.tsx`, `src/components/CrossDeviceSyncCard.tsx`, `src/components/SettingsPage.tsx`, `src/index.css`, `public/fonts/*` |
+| **Layer 2 (Scheduling & Local Vault)** | Deterministic calendar-aware CPM pass, per-account IndexedDB/OPFS Vault, cryptographic device fingerprint identity, client-side AES-256-GCM sync & conflict merge engine | `src/lib/scheduler.ts`, `src/lib/localVault.ts`, `src/lib/deviceIdentity.ts`, `src/lib/e2eeSync.ts`, `src/types/project.ts` |
+| **Layer 3 (Express Server & Relay)** | Invite-only Auth/Admin registry (`auth-registry.json`), Instabox split-node RAM transit relay (`SERVER_ROLE=transit`), native OLE2 `.mpp`/`.pdf`/`.xml` engine, Gemini NL proxy | `server.ts`, `server/authService.ts`, `server/transitBridgeService.ts`, `server/documentEngine.ts`, `server/assistantService.ts` |
+| **Design, Audit & Security Specs** | Inkpress Print & Dither tokens, Multi-VPS Hermes compatibility & schema audit handbook, deployment runbook, security boundaries | `DESIGN.md`, `HERMES_INFRA_AND_SCHEMA_AUDIT.md`, `DEPLOYMENT.md`, `security_spec.md`, `firestore.rules` |
 
 ### Hard Invariants (NEVER Violate)
-1. **Never fake `.mpp` support**: Never export `.xml` or `.json` with a `.mpp` extension. Binary `.mpp` writing requires `MPP_SIDECAR_URL` and must return HTTP `501` if unconfigured.
-2. **Preserve server-side secret isolation**: `GEMINI_API_KEY` and `MPP_SIDECAR_URL` belong exclusively in server `process.env` (`.env` / Dokploy env). Never expose secrets in `VITE_*` variables, client bundles, or Git commits.
-3. **Preserve Inkpress design system & self-hosted fonts**: Maintain both Light (`:root`) and Dark (`.dark`) CSS custom properties in `src/index.css` and `DESIGN.md`. Keep all 7 core font families self-hosted under `public/fonts/*.woff2` with local `@font-face` rules in `src/index.css` — never re-introduce external Google Fonts `<link>` tags in `index.html`.
-4. **Preserve Go-Live Clear Data semantics**: Respect `totale_traxs_cleared_empty_v1` in `WorkspaceContext.tsx` so workspaces cleared for production never auto-reseed demo placeholder data on reload.
-5. **Never force-push or push directly to `main`**: Always work on a short-lived branch (`feat/*`, `fix/*`, `docs/*`, `chore/*`) and merge via Pull Request (**Squash & Merge**) unless the operator explicitly authorizes an emergency hotfix.
-6. **Never skip verification gates**: Every code change must pass `npm run lint` (TypeScript + Oxlint) and `npm run build` (including verifying `dist/fonts/*.woff2`) before opening a PR or deploying.
+1. **Never store user project data on any VPS**: VPS #1 stores ONLY lightweight auth/device/code metadata (`$AUTH_DATA_DIR/auth-registry.json`). VPS #2 (Instabox) stores ONLY ephemeral AES-256-GCM ciphertext in RAM (`burn-after-read`, 15-min TTL, 0 bytes on disk).
+2. **Protect `/app/data` persistence on VPS #1**: Never deploy Docker/Dokploy containers on VPS #1 without a persistent volume mounted to `/app/data`, otherwise member accounts, unique codes, and device fingerprints will be lost on redeploy.
+3. **Never fake `.mpp` support**: Never export `.xml` or `.json` with a `.mpp` extension. Binary `.mpp` writing requires `MPP_SIDECAR_URL` and must return HTTP `501` if unconfigured.
+4. **Preserve server-side secret isolation**: `GEMINI_API_KEY`, `SESSION_SECRET`, `ADMIN_BOOTSTRAP_SECRET`, `TRANSIT_SHARED_SECRET`, and `MPP_SIDECAR_URL` belong exclusively in server `process.env` (`.env` / Dokploy env). Never expose secrets in `VITE_*` variables, client bundles, or Git commits.
+5. **Preserve Inkpress design system & self-hosted fonts**: Maintain both Light (`:root`) and Dark (`.dark`) CSS custom properties in `src/index.css` and `DESIGN.md`. Keep all 7 core font families self-hosted under `public/fonts/*.woff2` with local `@font-face` rules in `src/index.css` — never re-introduce external Google Fonts `<link>` tags in `index.html`.
+6. **Preserve Go-Live Clear Data semantics**: Respect per-account cleared-empty flags in `WorkspaceContext.tsx` so workspaces cleared for production never auto-reseed demo placeholder data on reload.
+7. **Never force-push or push directly to `main`**: Always work on a short-lived branch (`feat/*`, `fix/*`, `docs/*`, `chore/*`) and merge via Pull Request (**Squash & Merge**) unless the operator explicitly authorizes an emergency hotfix.
+8. **Never skip verification gates**: Every code change must pass `npm run lint` (TypeScript + Oxlint) and `npm run build` (including verifying `dist/fonts/*.woff2`) before opening a PR or deploying.
 
 ---
 
@@ -150,17 +153,30 @@ When an operator reports a `.mpp` or `.pdf` import issue:
 
 ---
 
+### Playbook E — Hermes Multi-VPS Compatibility & Schema Audit (VPS #1 + Instabox)
+
+When asked to evaluate compatibility between **VPS #1 (Debian 13 · 2 vCPU / 4 GB RAM)** and **VPS #2 (Instabox)**:
+
+1. Read [`HERMES_INFRA_AND_SCHEMA_AUDIT.md`](./HERMES_INFRA_AND_SCHEMA_AUDIT.md) in full.
+2. Run Stages 1–4 of the audit protocol (Node 22+ check, 4 GB RAM + 2 GB Swap check, Instabox RTT/32 MB body check, `X-Transit-Secret` 401 enforcement, persistent `/app/data` volume verification, and burn-after-read RAM proof).
+3. Recommend exact `NODE_OPTIONS` and `TRANSIT_MAX_GLOBAL_MB` values based on measured free RAM on Instabox, and output the filled **Go / No-Go Verdict Table**.
+
+---
+
 ## 4. Safety Guardrails & Escalation Rules
 
 An AI agent **MUST STOP and ask the human operator** before executing any of the following:
-- Modifying or rotating production `.env` secrets (`GEMINI_API_KEY`, Firebase configs).
-- Deploying changes to `firestore.rules` or deleting/migrating production Firestore collections.
+- Modifying or rotating production `.env` secrets (`GEMINI_API_KEY`, `SESSION_SECRET`, `TRANSIT_SHARED_SECRET`, Firebase configs).
+- Deleting or wiping `$AUTH_DATA_DIR/auth-registry.json` on VPS #1 or migrating production Firestore collections.
 - Changing VPS firewall rules (`ufw`), reverse proxy TLS certificates, or resizing swap/partitions.
 - Force-pushing, rewriting Git history, or deleting remote branches other than a merged feature branch.
 
 ---
 
 ## 5. Ready-to-Use Prompts for Antigravity CLI & Hermes
+
+**Hermes Multi-VPS Compatibility Audit (VPS #1 + Instabox)**:
+> *"Follow `AGENTS.md` Playbook E and `HERMES_INFRA_AND_SCHEMA_AUDIT.md`: audit my VPS #1 (Debian 13 2vCPU/4GB) and VPS #2 (Instabox) for split-node App+Auth + dedicated `SERVER_ROLE=transit` E2EE RAM Sync compatibility, verify all schemas and persistent `/app/data` volume safety, and report the Go / No-Go Verdict Table."*
 
 **Release & Verify via Dokploy**:
 > *"Follow `AGENTS.md` Playbook A & B: create a branch from `main`, apply the fix, run `npm run lint` and `npm run build`, open a PR with the template, and after I approve Squash & Merge, verify `https://traxs.yourdomain.com/api/health`."*
@@ -169,4 +185,4 @@ An AI agent **MUST STOP and ask the human operator** before executing any of the
 > *"Follow `AGENTS.md` Playbook C on my Debian 13 VPS at `/opt/totale-traxs`: verify free RAM/disk first, record `PREV_SHA`, pull `main` fast-forward, rebuild and restart `totale-traxs`, verify `/api/health`, and automatically roll back to `PREV_SHA` if health fails."*
 
 **Pre-Merge PR Audit**:
-> *"Review the current PR diff against `AGENTS.md`, `CONTRIBUTING.md`, `DESIGN.md`, and `security_spec.md`. Verify typecheck, oxlint, Vite build, Light/Dark token parity, and zero leaked secrets."*
+> *"Review the current PR diff against `AGENTS.md`, `HERMES_INFRA_AND_SCHEMA_AUDIT.md`, `CONTRIBUTING.md`, `DESIGN.md`, and `security_spec.md`. Verify typecheck, oxlint, Vite build, Light/Dark token parity, and zero leaked secrets."*

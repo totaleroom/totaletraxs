@@ -60,9 +60,11 @@ import {
   pickNativeVaultFolder,
   readLegacyLocalStoragePayload,
   readVaultFromDirectory,
+  requestPersistentStorage,
   savePersistedDirectoryHandle,
   saveVaultMeta,
   saveWorkspaceToIdb,
+  StoragePersistenceInfo,
   VaultEnvironmentInfo,
   VaultMetaRecord,
   VaultSyncState,
@@ -71,6 +73,11 @@ import {
   writeSnapshotBackupToDirectory,
   writeVaultToDirectory,
 } from '../lib/localVault';
+import {
+  mergeWorkspaceSnapshots,
+  SyncWorkspaceSnapshot,
+} from '../lib/e2eeSync';
+import { useAuth } from './AuthContext';
 import { TimerClockProvider } from './TimerClockContext';
 
 interface HistoryEntry {
@@ -165,9 +172,15 @@ const WORKSPACE_CLEARED_KEY = 'totale_traxs_cleared_empty_v1';
 const CALENDAR_EVENTS_KEY = 'totale_traxs_calendar_events_v2';
 const LEGACY_CALENDAR_REMINDERS_KEY = 'totale_traxs_reminders_v1';
 
-function isWorkspaceExplicitlyCleared(): boolean {
+function clearedFlagKey(accountId?: string | null): string {
+  return accountId && accountId !== 'local_owner'
+    ? `${WORKSPACE_CLEARED_KEY}_${accountId}`
+    : WORKSPACE_CLEARED_KEY;
+}
+
+function isWorkspaceExplicitlyCleared(accountId?: string | null): boolean {
   try {
-    return localStorage.getItem(WORKSPACE_CLEARED_KEY) === '1';
+    return localStorage.getItem(clearedFlagKey(accountId)) === '1';
   } catch {
     return false;
   }
@@ -206,8 +219,8 @@ function createInitialSeedSnapshot(): VaultWorkspacePayload {
     timeEntries: seeded.timeEntries,
     activityLogs: seeded.activityLogs,
     preferences: DEFAULT_PREFS('local_owner', 'Alex Rivera', 'local@totaletraxs.app', ''),
-    checkpoints: [],
-    recentProjectIds: [],
+    checkpoints: seeded.checkpoints,
+    recentProjectIds: seeded.projects[0] ? [seeded.projects[0].id] : [],
     savedAtIso: new Date().toISOString(),
   };
 }
@@ -255,6 +268,15 @@ interface WorkspaceContextValue {
   vaultStorageBytes: number;
   lastDiskSyncIso: string;
   vaultPermissionState: 'granted' | 'prompt' | 'denied' | 'browser_vault';
+  storagePersistence: StoragePersistenceInfo;
+  syncRevision: number;
+  refreshStoragePersistence: () => Promise<StoragePersistenceInfo>;
+  buildSyncSnapshot: () => SyncWorkspaceSnapshot;
+  applySyncedWorkspaceSnapshot: (
+    incoming: SyncWorkspaceSnapshot,
+    mode: 'smart_merge' | 'overwrite_local',
+    conflictChoices?: Record<string, 'incoming' | 'local'>
+  ) => Promise<void>;
   // Workspace data
   projects: Project[];
   tasks: Task[];
@@ -386,6 +408,7 @@ interface WorkspaceContextValue {
   markActivityRead: (logId: string) => Promise<void>;
   markAllActivitiesRead: () => Promise<void>;
   restoreFromBackup: (backup: PortableWorkspaceBackup) => Promise<void>;
+  loadShowcaseTemplate: (mode?: 'replace' | 'add') => Promise<void>;
   resetDemoWorkspace: () => Promise<void>;
   clearAllWorkspaceData: () => Promise<void>;
 }
@@ -393,6 +416,8 @@ interface WorkspaceContextValue {
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
 export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { account, deviceIdentity } = useAuth();
+  const activeAccountId = account?.id ?? null;
   const initialSeed = useMemo(() => createInitialSeedSnapshot(), []);
   const vaultEnv = useMemo(() => getVaultEnvironmentInfo(), []);
 
@@ -400,6 +425,13 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [isLoading, setIsLoading] = useState(true);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('saved');
   const [lastSavedIso, setLastSavedIso] = useState<string>(initialSeed.savedAtIso);
+  const [syncRevision, setSyncRevision] = useState<number>(1);
+  const [storagePersistence, setStoragePersistence] = useState<StoragePersistenceInfo>({
+    supported: false,
+    persisted: false,
+    usageBytes: null,
+    quotaBytes: null,
+  });
 
   // Local Vault & Operator Profile State
   const [vaultMeta, setVaultMeta] = useState<VaultMetaRecord | null>(null);
@@ -407,7 +439,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [lastDiskSyncIso, setLastDiskSyncIso] = useState<string>('');
   const [vaultPermissionState, setVaultPermissionState] = useState<
     'granted' | 'prompt' | 'denied' | 'browser_vault'
-  >('prompt');
+  >('browser_vault');
 
   const [projects, setProjects] = useState<Project[]>(initialSeed.projects);
   const [tasks, setTasks] = useState<Task[]>(initialSeed.tasks);
@@ -423,6 +455,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const dirHandleRef = useRef<FileSystemDirectoryHandle | null>(null);
   const hydratedRef = useRef(false);
+  const hydratedAccountIdRef = useRef<string | null | undefined>(undefined);
   const lastCommittedRef = useRef<{ projects: Project[]; tasks: Task[] }>({
     projects: initialSeed.projects,
     tasks: initialSeed.tasks,
@@ -440,8 +473,20 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       checkpoints: overrides?.checkpoints ?? checkpoints,
       recentProjectIds: overrides?.recentProjectIds ?? recentProjectIds,
       savedAtIso: overrides?.savedAtIso ?? new Date().toISOString(),
+      syncRevision: overrides?.syncRevision ?? syncRevision,
+      lastDeviceId: deviceIdentity?.deviceId || 'local',
     }),
-    [projects, tasks, timeEntries, activityLogs, preferences, checkpoints, recentProjectIds]
+    [
+      projects,
+      tasks,
+      timeEntries,
+      activityLogs,
+      preferences,
+      checkpoints,
+      recentProjectIds,
+      syncRevision,
+      deviceIdentity?.deviceId,
+    ]
   );
 
   const vaultStorageBytes = useMemo(
@@ -480,21 +525,42 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  // Hydrate Local Vault metadata, persisted FileSystemDirectoryHandle, and IndexedDB workspace on boot
+  const refreshStoragePersistence = useCallback(async (): Promise<StoragePersistenceInfo> => {
+    const info = await requestPersistentStorage();
+    setStoragePersistence(info);
+    return info;
+  }, []);
+
+  // Hydrate per-account Local Vault metadata, Persistent Storage, DirectoryHandle, and IndexedDB workspace
   useEffect(() => {
     let cancelled = false;
+    hydratedRef.current = false;
+    dirHandleRef.current = null;
+
     async function hydrateVault() {
+      setIsLoading(true);
       try {
-        const [storedMeta, storedWorkspace, storedHandle] = await Promise.all([
-          loadVaultMeta(),
-          loadWorkspaceFromIdb(),
-          loadPersistedDirectoryHandle(),
+        const [storedMeta, storedWorkspace, storedHandle, persistInfo] = await Promise.all([
+          loadVaultMeta(activeAccountId),
+          loadWorkspaceFromIdb(activeAccountId),
+          loadPersistedDirectoryHandle(activeAccountId),
+          requestPersistentStorage(),
         ]);
 
         if (cancelled) return;
+        setStoragePersistence(persistInfo);
+
+        const defaultName = account?.displayName || 'Workspace Owner';
+        const defaultWorkspaceLabel = account?.workspaceLabel || 'Primary Studio';
+        const defaultEmail = account?.email || 'local@totaletraxs.app';
 
         if (storedWorkspace && Array.isArray(storedWorkspace.projects)) {
-          const mergedPrefs = mergeWithDefaultPrefs(storedWorkspace.preferences);
+          const mergedPrefs = mergeWithDefaultPrefs({
+            ...storedWorkspace.preferences,
+            uid: activeAccountId || storedWorkspace.preferences?.uid || 'local_owner',
+            displayName: storedWorkspace.preferences?.displayName || defaultName,
+            email: account?.email || storedWorkspace.preferences?.email || defaultEmail,
+          });
           setProjects(storedWorkspace.projects);
           setTasks(Array.isArray(storedWorkspace.tasks) ? storedWorkspace.tasks : []);
           setTimeEntries(
@@ -513,31 +579,62 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               : []
           );
           setLastSavedIso(storedWorkspace.savedAtIso || new Date().toISOString());
+          setSyncRevision(storedWorkspace.syncRevision || 1);
           lastCommittedRef.current = {
             projects: storedWorkspace.projects,
             tasks: Array.isArray(storedWorkspace.tasks) ? storedWorkspace.tasks : [],
           };
+        } else if (activeAccountId) {
+          // Brand-new isolated vault for this account
+          const cleared = isWorkspaceExplicitlyCleared(activeAccountId);
+          const freshSeed = cleared
+            ? { projects: [], tasks: [], timeEntries: [], activityLogs: [], checkpoints: [] }
+            : createSampleWorkspaceData(activeAccountId, defaultName);
+          const freshPrefs = DEFAULT_PREFS(activeAccountId, defaultName, defaultEmail, '');
+          const nowIso = new Date().toISOString();
+          setProjects(freshSeed.projects);
+          setTasks(freshSeed.tasks);
+          setTimeEntries(freshSeed.timeEntries);
+          setActivityLogs(freshSeed.activityLogs);
+          setPreferences(freshPrefs);
+          setCheckpoints(freshSeed.checkpoints);
+          setRecentProjectIds(freshSeed.projects[0] ? [freshSeed.projects[0].id] : []);
+          setLastSavedIso(nowIso);
+          setSyncRevision(1);
+          lastCommittedRef.current = { projects: freshSeed.projects, tasks: freshSeed.tasks };
         }
 
         if (storedMeta) {
-          setVaultMeta(storedMeta);
-          setLastDiskSyncIso(storedMeta.lastDiskSyncIso || '');
-          if (storedMeta.mode === 'browser_vault') {
+          const syncedMeta: VaultMetaRecord = account
+            ? {
+                ...storedMeta,
+                profile: {
+                  uid: account.id,
+                  displayName: storedMeta.profile?.displayName || account.displayName,
+                  workspaceLabel: storedMeta.profile?.workspaceLabel || account.workspaceLabel,
+                  email: account.email,
+                  createdAtIso: storedMeta.profile?.createdAtIso || account.createdAtIso,
+                  lastEnteredIso: new Date().toISOString(),
+                },
+              }
+            : storedMeta;
+          setVaultMeta(syncedMeta);
+          setLastDiskSyncIso(syncedMeta.lastDiskSyncIso || '');
+          if (syncedMeta.mode === 'browser_vault') {
             setVaultPermissionState('browser_vault');
             const opfsDir = await getOrCreateOpfsVaultDirectory(
-              storedMeta.folderName || 'TotaleTraxs-Vault'
+              syncedMeta.folderName || `Traxs-${activeAccountId || 'Vault'}`
             );
             if (!cancelled && opfsDir) {
               dirHandleRef.current = opfsDir;
               setVaultSyncState('synced');
             }
-          } else if (storedMeta.mode === 'filesystem' && storedHandle) {
+          } else if (syncedMeta.mode === 'filesystem' && storedHandle) {
             dirHandleRef.current = storedHandle;
             const perm = await verifyDirectoryPermission(storedHandle, false);
             if (!cancelled) {
               setVaultPermissionState(perm);
               setVaultSyncState(perm === 'granted' ? 'synced' : 'needs_permission');
-              // If already granted (e.g. same-session reload), hydrate latest disk changes if present
               if (perm === 'granted') {
                 const diskData = await readVaultFromDirectory(storedHandle);
                 if (!cancelled && diskData?.workspace?.projects?.length) {
@@ -566,11 +663,42 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               }
             }
           }
+        } else if (account) {
+          // Auto-provision instant Browser Vault (OPFS + IndexedDB) for authenticated account; OS folder stays optional
+          const nowIso = new Date().toISOString();
+          const folderSlug = `Traxs-${account.email.split('@')[0].replace(/[^a-zA-Z0-9_-]/g, '') || 'Vault'}`;
+          const autoMeta: VaultMetaRecord = {
+            configured: true,
+            mode: 'browser_vault',
+            folderName: folderSlug,
+            profile: {
+              uid: account.id,
+              displayName: defaultName,
+              workspaceLabel: defaultWorkspaceLabel,
+              email: account.email,
+              createdAtIso: account.createdAtIso || nowIso,
+              lastEnteredIso: nowIso,
+            },
+            lastDiskSyncIso: nowIso,
+            createdAtIso: nowIso,
+          };
+          const opfsDir = await getOrCreateOpfsVaultDirectory(folderSlug);
+          if (!cancelled) {
+            dirHandleRef.current = opfsDir;
+            setVaultPermissionState('browser_vault');
+            setVaultSyncState('synced');
+            setVaultMeta(autoMeta);
+            setLastDiskSyncIso(nowIso);
+            await saveVaultMeta(autoMeta, activeAccountId);
+          }
+        } else {
+          setVaultMeta(null);
         }
       } catch {
-        // Fallback smoothly to initialSeed already in state
+        // Fallback smoothly to state already present
       } finally {
         if (!cancelled) {
+          hydratedAccountIdRef.current = activeAccountId;
           hydratedRef.current = true;
           setAuthReady(true);
           setIsLoading(false);
@@ -582,7 +710,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [activeAccountId, account?.email, account?.displayName, account?.workspaceLabel, account?.createdAtIso]);
 
   // Track browser online/offline state for honest SaveStatus
   useEffect(() => {
@@ -626,14 +754,17 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return undefined;
   }, [preferences.themeMode]);
 
-  // Dual-Layer Autosave: Sub-ms IndexedDB persistence + debounced Local Vault Folder disk flush
+  // Dual-Layer Autosave: Per-account IndexedDB persistence + debounced Local Vault Folder disk flush
   useEffect(() => {
     if (!authReady || !hydratedRef.current) return undefined;
+    if (hydratedAccountIdRef.current !== activeAccountId) return undefined;
 
     const idbTimer = window.setTimeout(async () => {
       const payload = currentPayload();
-      const ok = await saveWorkspaceToIdb(payload);
-      mirrorLightLocalStorage(payload);
+      const ok = await saveWorkspaceToIdb(payload, activeAccountId);
+      if (!activeAccountId) {
+        mirrorLightLocalStorage(payload);
+      }
       setSaveStatus(ok ? (navigator.onLine ? 'saved' : 'offline') : 'failed');
       if (ok) setLastSavedIso(payload.savedAtIso);
     }, 180);
@@ -654,7 +785,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           setVaultSyncState('synced');
           setLastDiskSyncIso(res.syncedAtIso);
           const nextMeta: VaultMetaRecord = { ...vaultMeta, lastDiskSyncIso: res.syncedAtIso };
-          await saveVaultMeta(nextMeta);
+          await saveVaultMeta(nextMeta, activeAccountId);
         } else {
           setVaultSyncState('error');
         }
@@ -667,6 +798,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     };
   }, [
     authReady,
+    activeAccountId,
     projects,
     tasks,
     timeEntries,
@@ -723,10 +855,10 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         displayName: profile.displayName,
         email: profile.email || prev.email,
       }));
-      await saveVaultMeta(nextMeta);
+      await saveVaultMeta(nextMeta, activeAccountId);
       return profile;
     },
-    [vaultMeta, buildProfileRecord]
+    [vaultMeta, buildProfileRecord, activeAccountId]
   );
 
   const connectNativeVaultFolder = useCallback(
@@ -768,7 +900,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
       dirHandleRef.current = picked.handle;
       setVaultPermissionState('granted');
-      await savePersistedDirectoryHandle(picked.handle);
+      await savePersistedDirectoryHandle(picked.handle, activeAccountId);
 
       let loadedExisting = false;
       let payloadToSave = currentPayload({
@@ -814,6 +946,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           checkpoints: nextCp,
           recentProjectIds: nextRec,
           savedAtIso: nowIso,
+          syncRevision,
         };
       } else {
         setPreferences(payloadToSave.preferences);
@@ -829,7 +962,10 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setVaultMeta(finalizedMeta);
       setLastDiskSyncIso(writeRes.syncedAtIso);
       setVaultSyncState(writeRes.ok ? 'synced' : 'error');
-      await Promise.all([saveVaultMeta(finalizedMeta), saveWorkspaceToIdb(payloadToSave)]);
+      await Promise.all([
+        saveVaultMeta(finalizedMeta, activeAccountId),
+        saveWorkspaceToIdb(payloadToSave, activeAccountId),
+      ]);
 
       pushToast(
         loadedExisting ? 'Local Vault Loaded' : 'Local Vault Folder Linked',
@@ -899,7 +1035,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const payloadToSave = currentPayload({ preferences: nextPrefs, savedAtIso: nowIso });
       const opfsDir = await getOrCreateOpfsVaultDirectory(folderName);
       dirHandleRef.current = opfsDir;
-      await savePersistedDirectoryHandle(null);
+      await savePersistedDirectoryHandle(null, activeAccountId);
       setVaultPermissionState('browser_vault');
 
       if (opfsDir) {
@@ -914,7 +1050,10 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
 
       setVaultMeta(nextMeta);
-      await Promise.all([saveVaultMeta(nextMeta), saveWorkspaceToIdb(payloadToSave)]);
+      await Promise.all([
+        saveVaultMeta(nextMeta, activeAccountId),
+        saveWorkspaceToIdb(payloadToSave, activeAccountId),
+      ]);
 
       pushToast(
         'Browser Device Vault Ready',
@@ -923,7 +1062,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       );
       return { ok: true, folderName };
     },
-    [buildProfileRecord, vaultMeta, preferences, currentPayload, pushToast]
+    [buildProfileRecord, vaultMeta, preferences, currentPayload, pushToast, activeAccountId]
   );
 
   const unlockPersistedVaultFolder = useCallback(async () => {
@@ -945,12 +1084,12 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           profile: { ...vaultMeta.profile, lastEnteredIso: nowIso },
         };
         setVaultMeta(nextMeta);
-        await saveVaultMeta(nextMeta);
+        await saveVaultMeta(nextMeta, activeAccountId);
       }
       return { ok: true };
     }
 
-    const handle = dirHandleRef.current || (await loadPersistedDirectoryHandle());
+    const handle = dirHandleRef.current || (await loadPersistedDirectoryHandle(activeAccountId));
     if (!handle) {
       return {
         ok: false,
@@ -999,14 +1138,14 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     };
     setVaultMeta(nextMeta);
     setVaultSyncState('synced');
-    await saveVaultMeta(nextMeta);
+    await saveVaultMeta(nextMeta, activeAccountId);
     return { ok: true };
-  }, [vaultMeta, lastSavedIso]);
+  }, [vaultMeta, lastSavedIso, activeAccountId]);
 
   const syncVaultFolderNow = useCallback(async (): Promise<boolean> => {
     const payload = currentPayload();
-    await saveWorkspaceToIdb(payload);
-    mirrorLightLocalStorage(payload);
+    await saveWorkspaceToIdb(payload, activeAccountId);
+    if (!activeAccountId) mirrorLightLocalStorage(payload);
     setLastSavedIso(payload.savedAtIso);
 
     if (!vaultMeta?.configured) return true;
@@ -1037,7 +1176,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setLastDiskSyncIso(res.syncedAtIso);
       const nextMeta: VaultMetaRecord = { ...vaultMeta, lastDiskSyncIso: res.syncedAtIso };
       setVaultMeta(nextMeta);
-      await saveVaultMeta(nextMeta);
+      await saveVaultMeta(nextMeta, activeAccountId);
       pushToast(
         'Synced to Local Vault',
         `Tersimpan ke folder "${vaultMeta.folderName}".`,
@@ -1048,7 +1187,90 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setVaultSyncState('error');
     pushToast('Disk sync error', res.error || 'Gagal menulis ke folder lokal.', 'warning');
     return false;
-  }, [currentPayload, vaultMeta, pushToast]);
+  }, [currentPayload, vaultMeta, pushToast, activeAccountId]);
+
+  const buildSyncSnapshot = useCallback((): SyncWorkspaceSnapshot => {
+    return {
+      schemaVersion: 2,
+      app: 'Totale Traxs',
+      exportedAtIso: new Date().toISOString(),
+      sourceDeviceId: deviceIdentity?.deviceId || 'local',
+      sourceDeviceLabel: deviceIdentity?.deviceLabel || 'Perangkat Terdaftar',
+      syncRevision,
+      projects,
+      tasks,
+      timeEntries,
+      activityLogs,
+      preferences,
+      checkpoints,
+      recentProjectIds,
+    };
+  }, [
+    deviceIdentity?.deviceId,
+    deviceIdentity?.deviceLabel,
+    syncRevision,
+    projects,
+    tasks,
+    timeEntries,
+    activityLogs,
+    preferences,
+    checkpoints,
+    recentProjectIds,
+  ]);
+
+  const applySyncedWorkspaceSnapshot = useCallback(
+    async (
+      incoming: SyncWorkspaceSnapshot,
+      mode: 'smart_merge' | 'overwrite_local',
+      conflictChoices?: Record<string, 'incoming' | 'local'>
+    ) => {
+      const localNow = currentPayload();
+      const merged = mergeWorkspaceSnapshots(localNow, incoming, mode, conflictChoices);
+
+      setProjects(merged.projects);
+      setTasks(merged.tasks);
+      setTimeEntries(merged.timeEntries);
+      setActivityLogs(merged.activityLogs);
+      setPreferences(mergeWithDefaultPrefs(merged.preferences));
+      setCheckpoints(merged.checkpoints);
+      setRecentProjectIds(merged.recentProjectIds);
+      setSyncRevision(merged.syncRevision || syncRevision + 1);
+      setLastSavedIso(merged.savedAtIso);
+      lastCommittedRef.current = { projects: merged.projects, tasks: merged.tasks };
+
+      await saveWorkspaceToIdb(merged, activeAccountId);
+      if (
+        vaultMeta?.configured &&
+        dirHandleRef.current &&
+        (vaultPermissionState === 'granted' || vaultPermissionState === 'browser_vault')
+      ) {
+        const res = await writeVaultToDirectory(dirHandleRef.current, merged, vaultMeta);
+        if (res.ok) {
+          setLastDiskSyncIso(res.syncedAtIso);
+          const nextMeta: VaultMetaRecord = { ...vaultMeta, lastDiskSyncIso: res.syncedAtIso };
+          setVaultMeta(nextMeta);
+          await saveVaultMeta(nextMeta, activeAccountId);
+        }
+      }
+
+      pushToast(
+        preferences.language === 'id' ? 'Sinkronisasi perangkat berhasil' : 'Cross-device sync applied',
+        preferences.language === 'id'
+          ? `${merged.projects.length} proyek & ${merged.tasks.length} aktivitas aktif di perangkat ini.`
+          : `${merged.projects.length} projects & ${merged.tasks.length} activities are now active on this device.`,
+        'accent'
+      );
+    },
+    [
+      currentPayload,
+      syncRevision,
+      activeAccountId,
+      vaultMeta,
+      vaultPermissionState,
+      preferences.language,
+      pushToast,
+    ]
+  );
 
   const createDiskBackupSnapshot = useCallback(
     async (label?: string): Promise<{ ok: boolean; fileName?: string; error?: string }> => {
@@ -1948,33 +2170,180 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [createProject, pushToast]
   );
 
+  const loadShowcaseTemplate = useCallback(
+    async (mode: 'replace' | 'add' = 'replace') => {
+      const nowIso = new Date().toISOString();
+      try {
+        localStorage.removeItem(clearedFlagKey(activeAccountId));
+      } catch {
+        // ignore storage errors
+      }
+      const uid = activeAccountId || user?.uid || 'local_owner';
+      const ownerDisplay = user?.displayName || preferences.displayName || 'Workspace Owner';
+      const sample = createSampleWorkspaceData(uid, ownerDisplay);
+
+      let nextProjects: Project[];
+      let nextTasks: Task[];
+      let nextTimeEntries: TimeEntry[];
+      let nextActivityLogs: ActivityLog[];
+      let nextCheckpoints: VersionCheckpoint[];
+      let nextRecentIds: string[];
+
+      if (mode === 'add' && projects.length > 0) {
+        const suffix = Date.now().toString(36).slice(-5);
+        const rawProject = sample.projects[0];
+        const newProjectId = projects.some((p) => p.id === rawProject.id)
+          ? `${rawProject.id}_${suffix}`
+          : rawProject.id;
+        const remap = (id: string) =>
+          newProjectId === rawProject.id ? id : `${id}_${suffix}`;
+
+        const clonedTasks: Task[] = sample.tasks.map((t) => ({
+          ...t,
+          id: remap(t.id),
+          projectId: newProjectId,
+          parentId: t.parentId ? remap(t.parentId) : '',
+          dependencies: t.dependencies.map((dep) => ({
+            ...dep,
+            predecessorId: remap(dep.predecessorId),
+          })),
+        }));
+        const clonedProject: Project = {
+          ...rawProject,
+          id: newProjectId,
+          assignments: (rawProject.assignments || []).map((a) => ({
+            ...a,
+            id: remap(a.id),
+            taskId: remap(a.taskId),
+          })),
+          baselines: (rawProject.baselines || []).map((b) => ({
+            ...b,
+            id: remap(b.id),
+            tasks: b.tasks.map((bt) => ({ ...bt, taskId: remap(bt.taskId) })),
+          })),
+          activeBaselineId: rawProject.activeBaselineId
+            ? remap(rawProject.activeBaselineId)
+            : undefined,
+        };
+        const clonedTimeEntries: TimeEntry[] = sample.timeEntries.map((te) => ({
+          ...te,
+          id: remap(te.id),
+          projectId: newProjectId,
+          taskId: remap(te.taskId),
+        }));
+        const clonedLogs: ActivityLog[] = sample.activityLogs.map((al) => ({
+          ...al,
+          id: remap(al.id),
+          projectId: newProjectId,
+          taskId: remap(al.taskId),
+        }));
+        const clonedCheckpoints: VersionCheckpoint[] = sample.checkpoints.map((cp) => ({
+          ...cp,
+          id: remap(cp.id),
+          projectId: newProjectId,
+          projectSnapshot: clonedProject,
+          tasksSnapshot: clonedTasks,
+        }));
+
+        nextProjects = [clonedProject, ...projects];
+        nextTasks = [...clonedTasks, ...tasks];
+        nextTimeEntries = [...clonedTimeEntries, ...timeEntries];
+        nextActivityLogs = [...clonedLogs, ...activityLogs];
+        nextCheckpoints = [...clonedCheckpoints, ...checkpoints].slice(0, 30);
+        nextRecentIds = [newProjectId, ...recentProjectIds.filter((id) => id !== newProjectId)].slice(
+          0,
+          8
+        );
+      } else {
+        nextProjects = sample.projects;
+        nextTasks = sample.tasks;
+        nextTimeEntries = sample.timeEntries;
+        nextActivityLogs = sample.activityLogs;
+        nextCheckpoints = sample.checkpoints;
+        nextRecentIds = sample.projects[0] ? [sample.projects[0].id] : [];
+      }
+
+      setProjects(nextProjects);
+      setTasks(nextTasks);
+      setTimeEntries(nextTimeEntries);
+      setActivityLogs(nextActivityLogs);
+      setCheckpoints(nextCheckpoints);
+      setRecentProjectIds(nextRecentIds);
+      setUndoStack([]);
+      setRedoStack([]);
+      lastCommittedRef.current = { projects: nextProjects, tasks: nextTasks };
+
+      const nextPayload: VaultWorkspacePayload = {
+        projects: nextProjects,
+        tasks: nextTasks,
+        timeEntries: nextTimeEntries,
+        activityLogs: nextActivityLogs,
+        preferences,
+        checkpoints: nextCheckpoints,
+        recentProjectIds: nextRecentIds,
+        savedAtIso: nowIso,
+        syncRevision: syncRevision + 1,
+      };
+      await saveWorkspaceToIdb(nextPayload, activeAccountId);
+      if (!activeAccountId) mirrorLightLocalStorage(nextPayload);
+      setLastSavedIso(nowIso);
+      setSyncRevision(nextPayload.syncRevision || syncRevision + 1);
+      setSaveStatus(navigator.onLine ? 'saved' : 'offline');
+
+      const handle = dirHandleRef.current;
+      if (
+        vaultMeta?.configured &&
+        handle &&
+        (vaultPermissionState === 'granted' || vaultPermissionState === 'browser_vault')
+      ) {
+        setVaultSyncState('syncing');
+        const res = await writeVaultToDirectory(handle, nextPayload, vaultMeta);
+        if (res.ok) {
+          setVaultSyncState('synced');
+          setLastDiskSyncIso(res.syncedAtIso);
+          const nextMeta: VaultMetaRecord = { ...vaultMeta, lastDiskSyncIso: res.syncedAtIso };
+          setVaultMeta(nextMeta);
+          await saveVaultMeta(nextMeta, activeAccountId);
+        } else {
+          setVaultSyncState('error');
+        }
+      }
+
+      pushToast(
+        preferences.language === 'id'
+          ? 'Template FMCG dimuat'
+          : 'FMCG Showcase Template loaded',
+        preferences.language === 'id'
+          ? 'Proyek contoh Peluncuran Produk Baru FMCG (5 fase, WBS lengkap, PIC lintas departemen) siap digunakan.'
+          : 'Loaded the full FMCG New Product Launch showcase project (5 phases, full WBS, cross-department PICs).',
+        'accent'
+      );
+    },
+    [
+      activeAccountId,
+      user,
+      preferences,
+      projects,
+      tasks,
+      timeEntries,
+      activityLogs,
+      checkpoints,
+      recentProjectIds,
+      syncRevision,
+      vaultMeta,
+      vaultPermissionState,
+      pushToast,
+    ]
+  );
+
   const resetDemoWorkspace = useCallback(async () => {
-    try {
-      localStorage.removeItem(WORKSPACE_CLEARED_KEY);
-    } catch {
-      // ignore storage errors
-    }
-    const uid = user?.uid || 'local_owner';
-    const sample = createSampleWorkspaceData(
-      uid,
-      user?.displayName || preferences.displayName || 'Workspace Owner'
-    );
-    setProjects(sample.projects);
-    setTasks(sample.tasks);
-    setTimeEntries(sample.timeEntries);
-    setActivityLogs(sample.activityLogs);
-    setCheckpoints([]);
-    setRecentProjectIds([]);
-    setUndoStack([]);
-    setRedoStack([]);
-    lastCommittedRef.current = { projects: sample.projects, tasks: sample.tasks };
-    pushToast('Workspace reset', 'Restored fresh sample schedules in your Local Vault.');
-  }, [user, preferences.displayName, pushToast]);
+    await loadShowcaseTemplate('replace');
+  }, [loadShowcaseTemplate]);
 
   const clearAllWorkspaceData = useCallback(async () => {
     const nowIso = new Date().toISOString();
     try {
-      localStorage.setItem(WORKSPACE_CLEARED_KEY, '1');
+      localStorage.setItem(clearedFlagKey(activeAccountId), '1');
       localStorage.removeItem(CALENDAR_EVENTS_KEY);
       localStorage.removeItem(LEGACY_CALENDAR_REMINDERS_KEY);
     } catch {
@@ -2000,10 +2369,11 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       checkpoints: [],
       recentProjectIds: [],
       savedAtIso: nowIso,
+      syncRevision: syncRevision + 1,
     };
 
-    await saveWorkspaceToIdb(emptyPayload);
-    mirrorLightLocalStorage(emptyPayload);
+    await saveWorkspaceToIdb(emptyPayload, activeAccountId);
+    if (!activeAccountId) mirrorLightLocalStorage(emptyPayload);
     setLastSavedIso(nowIso);
     setSaveStatus(navigator.onLine ? 'saved' : 'offline');
 
@@ -2020,7 +2390,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setLastDiskSyncIso(res.syncedAtIso);
         const nextMeta: VaultMetaRecord = { ...vaultMeta, lastDiskSyncIso: res.syncedAtIso };
         setVaultMeta(nextMeta);
-        await saveVaultMeta(nextMeta);
+        await saveVaultMeta(nextMeta, activeAccountId);
       } else {
         setVaultSyncState('error');
       }
@@ -2033,7 +2403,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         : 'All projects, tasks, and placeholder data were removed. Workspace is ready for go-live.',
       'accent'
     );
-  }, [preferences, vaultMeta, vaultPermissionState, pushToast]);
+  }, [activeAccountId, preferences, syncRevision, vaultMeta, vaultPermissionState, pushToast]);
 
   const value: WorkspaceContextValue = {
     user,
@@ -2047,6 +2417,11 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     vaultStorageBytes,
     lastDiskSyncIso,
     vaultPermissionState,
+    storagePersistence,
+    syncRevision,
+    refreshStoragePersistence,
+    buildSyncSnapshot,
+    applySyncedWorkspaceSnapshot,
     projects,
     tasks,
     timeEntries,
@@ -2104,6 +2479,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     markActivityRead,
     markAllActivitiesRead,
     restoreFromBackup,
+    loadShowcaseTemplate,
     resetDemoWorkspace,
     clearAllWorkspaceData,
   };

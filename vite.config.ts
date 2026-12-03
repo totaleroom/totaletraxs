@@ -19,9 +19,11 @@ export default defineConfig(() => {
           short_name: 'Totale Traxs',
           description:
             'Precision project management, critical-path Gantt scheduling, calendar, and time tracking workspace.',
-          theme_color: '#FAFAF8',
-          background_color: '#FAFAF8',
+          theme_color: '#F6F3EC',
+          background_color: '#F6F3EC',
           display: 'standalone',
+          display_override: ['window-controls-overlay', 'standalone'],
+          categories: ['productivity', 'business', 'utilities'],
           start_url: '/',
           scope: '/',
           icons: [
@@ -46,6 +48,9 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          skipWaiting: true,
+          clientsClaim: true,
+          cleanupOutdatedCaches: true,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,jpg,woff,woff2}'],
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           navigateFallbackDenylist: [/^\/api\//],

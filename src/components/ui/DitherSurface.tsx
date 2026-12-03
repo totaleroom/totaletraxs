@@ -18,6 +18,8 @@ interface DitherSurfaceProps {
   intensity?: number;
   /** Enable subtle pointer-driven field parallax for full-bleed portal backdrops */
   interactive?: boolean;
+  /** Force continuous canvas animation even when OS prefers-reduced-motion is active */
+  forceAnimate?: boolean;
   className?: string;
 }
 
@@ -66,6 +68,7 @@ export const DitherSurface: React.FC<DitherSurfaceProps> = ({
   speed = 1.25,
   intensity = 0.8,
   interactive = false,
+  forceAnimate = false,
   className = '',
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -77,6 +80,7 @@ export const DitherSurface: React.FC<DitherSurfaceProps> = ({
     if (!ctx) return;
 
     const reducedMotion =
+      !forceAnimate &&
       typeof window !== 'undefined' &&
       window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const shouldAnimate = animated && !reducedMotion;
@@ -323,17 +327,19 @@ export const DitherSurface: React.FC<DitherSurfaceProps> = ({
       attributeFilter: ['class', 'style'],
     });
 
-    const io = new IntersectionObserver(
-      (entries) => {
-        isVisible = entries[0]?.isIntersecting ?? true;
-      },
-      { threshold: 0.01 }
-    );
-    io.observe(canvas);
+    const io = !forceAnimate
+      ? new IntersectionObserver(
+          (entries) => {
+            isVisible = entries[0]?.isIntersecting ?? true;
+          },
+          { threshold: 0.01 }
+        )
+      : null;
+    if (io) io.observe(canvas);
 
     let lastTick = 0;
     const loop = (now: number) => {
-      if (isVisible && !document.hidden && now - lastTick >= 38) {
+      if ((forceAnimate || isVisible) && !document.hidden && now - lastTick >= 38) {
         lastTick = now;
         drawFrame(now);
       }
@@ -351,9 +357,9 @@ export const DitherSurface: React.FC<DitherSurfaceProps> = ({
       }
       ro.disconnect();
       mo.disconnect();
-      io.disconnect();
+      if (io) io.disconnect();
     };
-  }, [preset, seed, animated, pixelScale, speed, intensity, interactive]);
+  }, [preset, seed, animated, pixelScale, speed, intensity, interactive, forceAnimate]);
 
   return (
     <canvas

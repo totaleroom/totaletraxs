@@ -1,0 +1,1368 @@
+import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
+
+export type AccountRole = 'super_admin' | 'member';
+export type AccountStatus = 'pending' | 'active' | 'suspended';
+export type UniqueCodeStatus = 'active' | 'revoked' | 'expired';
+
+export interface DeviceBindingRecord {
+  deviceId: string;
+  fingerprintHash: string;
+  label: string;
+  platform: string;
+  boundAtIso: string;
+  lastSeenIso: string;
+  revokedAtIso?: string | null;
+}
+
+export interface AccountRecord {
+  id: string;
+  email: string;
+  displayName: string;
+  workspaceLabel: string;
+  note: string;
+  role: AccountRole;
+  status: AccountStatus;
+  maxDevices: number;
+  devices: DeviceBindingRecord[];
+  createdAtIso: string;
+  activatedAtIso?: string | null;
+  lastLoginAtIso?: string | null;
+}
+
+export interface UniqueCodeRecord {
+  id: string;
+  codeHash: string;
+  codeEncrypted: string;
+  codePreview: string;
+  label: string;
+  assignedAccountId: string | null;
+  assignedEmail: string | null;
+  maxDevices: number;
+  usedDeviceIds: string[];
+  boundAccountIds: string[];
+  status: UniqueCodeStatus;
+  expiresAtIso: string | null;
+  createdAtIso: string;
+  createdBy: string;
+}
+
+interface AdminCredentialRecord {
+  email: string;
+  passwordHash: string;
+  updatedAtIso: string;
+}
+
+interface AuthRegistryFile {
+  schemaVersion: number;
+  adminCredential: AdminCredentialRecord | null;
+  accounts: AccountRecord[];
+  codes: UniqueCodeRecord[];
+}
+
+export interface SessionTokenPayload {
+  sid: string;
+  accountId: string;
+  role: AccountRole;
+  deviceId: string;
+  fpHash: string;
+  iat: number;
+}
+
+export interface PublicDeviceSummary {
+  deviceId: string;
+  label: string;
+  platform: string;
+  boundAtIso: string;
+  lastSeenIso: string;
+  revokedAtIso?: string | null;
+  active: boolean;
+}
+
+export interface PublicAccountSummary {
+  id: string;
+  email: string;
+  displayName: string;
+  workspaceLabel: string;
+  note: string;
+  role: AccountRole;
+  status: AccountStatus;
+  maxDevices: number;
+  activeDeviceCount: number;
+  devices: PublicDeviceSummary[];
+  createdAtIso: string;
+  activatedAtIso?: string | null;
+  lastLoginAtIso?: string | null;
+}
+
+export interface PublicCodeSummary {
+  id: string;
+  codePreview: string;
+  label: string;
+  assignedAccountId: string | null;
+  assignedEmail: string | null;
+  maxDevices: number;
+  usedDeviceCount: number;
+  boundAccountCount: number;
+  status: UniqueCodeStatus;
+  expiresAtIso: string | null;
+  createdAtIso: string;
+  createdBy: string;
+}
+
+const DATA_DIR = path.resolve(process.cwd(), process.env.AUTH_DATA_DIR || 'data');
+const REGISTRY_FILE = path.join(DATA_DIR, 'auth-registry.json');
+const SECRET_FILE = path.join(DATA_DIR, '.session-secret');
+const DEFAULT_SUPER_ADMIN_EMAIL = (
+  process.env.SUPER_ADMIN_EMAIL || 'seseruan8@gmail.com'
+)
+  .trim()
+  .toLowerCase();
+
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+// Lightweight in-memory rate limiter for auth endpoints
+const rateLimitBuckets = new Map<string, { count: number; resetAt: number }>();
+
+export function checkAuthRateLimit(
+  ipKey: string,
+  maxAttempts = 30,
+  windowMs = 10 * 60 * 1000
+): { allowed: boolean; retryAfterSec: number } {
+  const now = Date.now();
+  const existing = rateLimitBuckets.get(ipKey);
+  if (!existing || existing.resetAt <= now) {
+    rateLimitBuckets.set(ipKey, { count: 1, resetAt: now + windowMs });
+    return { allowed: true, retryAfterSec: 0 };
+  }
+  existing.count += 1;
+  if (existing.count > maxAttempts) {
+    return {
+      allowed: false,
+      retryAfterSec: Math.max(1, Math.ceil((existing.resetAt - now) / 1000)),
+    };
+  }
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+function ensureDataDir(): void {
+  if (!fs.existsSync(DATA_DIR)) {
+    fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
+  }
+}
+
+let cachedSecret: Buffer | null = null;
+
+function getServerSecret(): Buffer {
+  if (cachedSecret) return cachedSecret;
+  const envSecret = process.env.SESSION_SECRET?.trim();
+  if (envSecret && envSecret.length >= 16) {
+    cachedSecret = crypto.createHash('sha256').update(envSecret).digest();
+    return cachedSecret;
+  }
+  ensureDataDir();
+  if (fs.existsSync(SECRET_FILE)) {
+    const raw = fs.readFileSync(SECRET_FILE, 'utf8').trim();
+    if (raw.length >= 32) {
+      cachedSecret = Buffer.from(raw, 'hex');
+      if (cachedSecret.length === 32) return cachedSecret;
+    }
+  }
+  const generated = crypto.randomBytes(32);
+  fs.writeFileSync(SECRET_FILE, generated.toString('hex'), { mode: 0o600 });
+  cachedSecret = generated;
+  return cachedSecret;
+}
+
+function hashPasswordScrypt(password: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `scrypt:${salt}:${derived}`;
+}
+
+function verifyPasswordScrypt(password: string, stored: string): boolean {
+  const parts = stored.split(':');
+  if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
+  const [, salt, expectedHex] = parts;
+  const actualBuf = crypto.scryptSync(password, salt, 64);
+  const expectedBuf = Buffer.from(expectedHex, 'hex');
+  if (actualBuf.length !== expectedBuf.length) return false;
+  return crypto.timingSafeEqual(actualBuf, expectedBuf);
+}
+
+export function normalizeEmail(raw: string | undefined): string {
+  return (raw || '').trim().toLowerCase().slice(0, 160);
+}
+
+export function normalizeUniqueCode(raw: string | undefined): string {
+  const stripped = (raw || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+  if (stripped.startsWith('TRXS') && stripped.length === 16) {
+    return `TRXS-${stripped.slice(4, 8)}-${stripped.slice(8, 12)}-${stripped.slice(12, 16)}`;
+  }
+  return (raw || '').trim().toUpperCase().slice(0, 64);
+}
+
+function hashUniqueCode(normalizedCode: string): string {
+  return crypto
+    .createHmac('sha256', getServerSecret())
+    .update(`code:${normalizedCode}`)
+    .digest('hex');
+}
+
+export function hashDeviceFingerprint(deviceId: string, rawFingerprint: string): string {
+  return crypto
+    .createHmac('sha256', getServerSecret())
+    .update(`fp:${deviceId.trim()}:${rawFingerprint.trim()}`)
+    .digest('hex');
+}
+
+function encryptCodeForAdmin(plainCode: string): string {
+  const key = getServerSecret();
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const encrypted = Buffer.concat([cipher.update(plainCode, 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `${iv.toString('base64')}.${tag.toString('base64')}.${encrypted.toString('base64')}`;
+}
+
+function decryptCodeForAdmin(packed: string): string | null {
+  try {
+    const [ivB64, tagB64, dataB64] = packed.split('.');
+    if (!ivB64 || !tagB64 || !dataB64) return null;
+    const key = getServerSecret();
+    const decipher = crypto.createDecipheriv(
+      'aes-256-gcm',
+      key,
+      Buffer.from(ivB64, 'base64')
+    );
+    decipher.setAuthTag(Buffer.from(tagB64, 'base64'));
+    const plain = Buffer.concat([
+      decipher.update(Buffer.from(dataB64, 'base64')),
+      decipher.final(),
+    ]);
+    return plain.toString('utf8');
+  } catch {
+    return null;
+  }
+}
+
+function generateFormattedUniqueCode(): string {
+  const bytes = crypto.randomBytes(12);
+  let chars = '';
+  for (let i = 0; i < 12; i += 1) {
+    chars += CODE_ALPHABET[bytes[i] % CODE_ALPHABET.length];
+  }
+  return `TRXS-${chars.slice(0, 4)}-${chars.slice(4, 8)}-${chars.slice(8, 12)}`;
+}
+
+function buildCodePreview(plainCode: string): string {
+  const parts = plainCode.split('-');
+  if (parts.length === 4) {
+    return `${parts[0]}-${parts[1]}-••••-${parts[3]}`;
+  }
+  return `${plainCode.slice(0, 6)}••••`;
+}
+
+function createEmptyRegistry(): AuthRegistryFile {
+  return {
+    schemaVersion: 1,
+    adminCredential: null,
+    accounts: [],
+    codes: [],
+  };
+}
+
+function loadRegistry(): AuthRegistryFile {
+  ensureDataDir();
+  let data: AuthRegistryFile = createEmptyRegistry();
+  if (fs.existsSync(REGISTRY_FILE)) {
+    try {
+      const raw = fs.readFileSync(REGISTRY_FILE, 'utf8');
+      const parsed = JSON.parse(raw) as Partial<AuthRegistryFile>;
+      data = {
+        schemaVersion: 1,
+        adminCredential: parsed.adminCredential ?? null,
+        accounts: Array.isArray(parsed.accounts) ? parsed.accounts : [],
+        codes: Array.isArray(parsed.codes) ? parsed.codes : [],
+      };
+    } catch {
+      data = createEmptyRegistry();
+    }
+  }
+
+  // Ensure bootstrap super admin exists if ADMIN_BOOTSTRAP_SECRET is configured via server env
+  const bootstrapSecret = process.env.ADMIN_BOOTSTRAP_SECRET?.trim();
+  let dirty = false;
+
+  if (bootstrapSecret && bootstrapSecret.length >= 8 && !data.adminCredential) {
+    data.adminCredential = {
+      email: DEFAULT_SUPER_ADMIN_EMAIL,
+      passwordHash: hashPasswordScrypt(bootstrapSecret),
+      updatedAtIso: new Date().toISOString(),
+    };
+    dirty = true;
+  }
+
+  if (data.adminCredential) {
+    const adminEmail = normalizeEmail(data.adminCredential.email);
+    let adminAcc = data.accounts.find((a) => a.email === adminEmail);
+    if (!adminAcc) {
+      const nowIso = new Date().toISOString();
+      adminAcc = {
+        id: 'acc_super_admin',
+        email: adminEmail,
+        displayName: 'Super Admin',
+        workspaceLabel: 'Totale Traxs HQ',
+        note: 'System Super Administrator',
+        role: 'super_admin',
+        status: 'active',
+        maxDevices: 10,
+        devices: [],
+        createdAtIso: nowIso,
+        activatedAtIso: nowIso,
+        lastLoginAtIso: null,
+      };
+      data.accounts.unshift(adminAcc);
+      dirty = true;
+    } else if (adminAcc.role !== 'super_admin' || adminAcc.status !== 'active') {
+      adminAcc.role = 'super_admin';
+      adminAcc.status = 'active';
+      dirty = true;
+    }
+  }
+
+  if (dirty) {
+    saveRegistry(data);
+  }
+  return data;
+}
+
+function saveRegistry(data: AuthRegistryFile): void {
+  ensureDataDir();
+  const tmpFile = `${REGISTRY_FILE}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmpFile, JSON.stringify(data, null, 2), { mode: 0o600 });
+  fs.renameSync(tmpFile, REGISTRY_FILE);
+}
+
+export function signSessionToken(payload: SessionTokenPayload): string {
+  const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', getServerSecret())
+    .update(encoded)
+    .digest('base64url');
+  return `${encoded}.${sig}`;
+}
+
+export function verifySessionTokenRaw(token: string | undefined): SessionTokenPayload | null {
+  if (!token || typeof token !== 'string') return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [encoded, sig] = parts;
+  const expectedSig = crypto
+    .createHmac('sha256', getServerSecret())
+    .update(encoded)
+    .digest('base64url');
+  const sigBuf = Buffer.from(sig);
+  const expBuf = Buffer.from(expectedSig);
+  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(
+      Buffer.from(encoded, 'base64url').toString('utf8')
+    ) as SessionTokenPayload;
+    if (!parsed.accountId || !parsed.deviceId || !parsed.fpHash || !parsed.role) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function toPublicAccount(acc: AccountRecord): PublicAccountSummary {
+  const devices: PublicDeviceSummary[] = acc.devices.map((d) => ({
+    deviceId: d.deviceId,
+    label: d.label,
+    platform: d.platform,
+    boundAtIso: d.boundAtIso,
+    lastSeenIso: d.lastSeenIso,
+    revokedAtIso: d.revokedAtIso ?? null,
+    active: !d.revokedAtIso,
+  }));
+  return {
+    id: acc.id,
+    email: acc.email,
+    displayName: acc.displayName,
+    workspaceLabel: acc.workspaceLabel,
+    note: acc.note,
+    role: acc.role,
+    status: acc.status,
+    maxDevices: acc.maxDevices,
+    activeDeviceCount: devices.filter((d) => d.active).length,
+    devices,
+    createdAtIso: acc.createdAtIso,
+    activatedAtIso: acc.activatedAtIso ?? null,
+    lastLoginAtIso: acc.lastLoginAtIso ?? null,
+  };
+}
+
+function resolveCodeStatus(code: UniqueCodeRecord): UniqueCodeStatus {
+  if (code.status === 'revoked') return 'revoked';
+  if (code.expiresAtIso && new Date(code.expiresAtIso).getTime() <= Date.now()) {
+    return 'expired';
+  }
+  return 'active';
+}
+
+export function toPublicCode(code: UniqueCodeRecord): PublicCodeSummary {
+  return {
+    id: code.id,
+    codePreview: code.codePreview,
+    label: code.label,
+    assignedAccountId: code.assignedAccountId,
+    assignedEmail: code.assignedEmail,
+    maxDevices: code.maxDevices,
+    usedDeviceCount: code.usedDeviceIds.length,
+    boundAccountCount: code.boundAccountIds.length,
+    status: resolveCodeStatus(code),
+    expiresAtIso: code.expiresAtIso,
+    createdAtIso: code.createdAtIso,
+    createdBy: code.createdBy,
+  };
+}
+
+function maskEmail(email: string): string {
+  const [local, domain] = email.split('@');
+  if (!local || !domain) return email;
+  const head = local.slice(0, Math.min(3, local.length));
+  return `${head}•••@${domain}`;
+}
+
+export function getBootstrapStatus(): {
+  adminInitialized: boolean;
+  superAdminEmailHint: string;
+  superAdminConfiguredEmail: string;
+  inviteOnly: boolean;
+} {
+  const reg = loadRegistry();
+  const configuredEmail = reg.adminCredential?.email || DEFAULT_SUPER_ADMIN_EMAIL;
+  return {
+    adminInitialized: Boolean(reg.adminCredential),
+    superAdminEmailHint: maskEmail(configuredEmail),
+    superAdminConfiguredEmail: configuredEmail,
+    inviteOnly: true,
+  };
+}
+
+function upsertDeviceOnAccount(
+  acc: AccountRecord,
+  input: {
+    deviceId: string;
+    fingerprintHash: string;
+    deviceLabel: string;
+    platform: string;
+  },
+  effectiveMaxDevices: number
+): { ok: true; device: DeviceBindingRecord } | { ok: false; error: string } {
+  const nowIso = new Date().toISOString();
+  const existing = acc.devices.find(
+    (d) => d.deviceId === input.deviceId || d.fingerprintHash === input.fingerprintHash
+  );
+
+  if (existing && !existing.revokedAtIso) {
+    existing.deviceId = input.deviceId;
+    existing.fingerprintHash = input.fingerprintHash;
+    existing.label = input.deviceLabel || existing.label;
+    existing.platform = input.platform || existing.platform;
+    existing.lastSeenIso = nowIso;
+    return { ok: true, device: existing };
+  }
+
+  const activeDevices = acc.devices.filter((d) => !d.revokedAtIso);
+  if (activeDevices.length >= effectiveMaxDevices) {
+    return {
+      ok: false,
+      error: `Batas perangkat untuk akun ini sudah penuh (${activeDevices.length}/${effectiveMaxDevices} perangkat aktif). Hubungi Administrator untuk menambah kuota atau mencabut perangkat lama.`,
+    };
+  }
+
+  if (existing && existing.revokedAtIso) {
+    existing.revokedAtIso = null;
+    existing.deviceId = input.deviceId;
+    existing.fingerprintHash = input.fingerprintHash;
+    existing.label = input.deviceLabel || existing.label;
+    existing.platform = input.platform || existing.platform;
+    existing.boundAtIso = nowIso;
+    existing.lastSeenIso = nowIso;
+    return { ok: true, device: existing };
+  }
+
+  const created: DeviceBindingRecord = {
+    deviceId: input.deviceId,
+    fingerprintHash: input.fingerprintHash,
+    label: input.deviceLabel || 'Browser Device',
+    platform: input.platform || 'Web',
+    boundAtIso: nowIso,
+    lastSeenIso: nowIso,
+    revokedAtIso: null,
+  };
+  acc.devices.push(created);
+  return { ok: true, device: created };
+}
+
+export function requestMemberAccess(input: {
+  displayName: string;
+  email: string;
+  workspaceLabel?: string;
+  note?: string;
+}): { ok: boolean; status?: AccountStatus; message: string; error?: string } {
+  const email = normalizeEmail(input.email);
+  const displayName = (input.displayName || '').trim().slice(0, 80);
+  const workspaceLabel = (input.workspaceLabel || 'Personal Studio').trim().slice(0, 80);
+  const note = (input.note || '').trim().slice(0, 280);
+
+  if (!displayName || displayName.length < 2) {
+    return { ok: false, message: '', error: 'Masukkan nama lengkap Anda (minimal 2 karakter).' };
+  }
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return { ok: false, message: '', error: 'Masukkan alamat email yang valid.' };
+  }
+
+  const reg = loadRegistry();
+  const existing = reg.accounts.find((a) => a.email === email);
+  if (existing) {
+    if (existing.status === 'active') {
+      return {
+        ok: true,
+        status: 'active',
+        message:
+          'Email ini sudah aktif. Gunakan Kode Unik yang dikirim Administrator atau masuk otomatis dari perangkat terdaftar.',
+      };
+    }
+    if (existing.status === 'suspended') {
+      return {
+        ok: false,
+        status: 'suspended',
+        message: '',
+        error: 'Akun dengan email ini sedang ditangguhkan. Hubungi Administrator.',
+      };
+    }
+    existing.displayName = displayName;
+    existing.workspaceLabel = workspaceLabel || existing.workspaceLabel;
+    existing.note = note || existing.note;
+    saveRegistry(reg);
+    return {
+      ok: true,
+      status: 'pending',
+      message:
+        'Permintaan akses Anda sudah berada di antrean Administrator. Begitu disetujui, Administrator akan mengirimkan Kode Unik untuk aktivasi perangkat Anda.',
+    };
+  }
+
+  const nowIso = new Date().toISOString();
+  const acc: AccountRecord = {
+    id: `acc_${Date.now().toString(36)}_${crypto.randomBytes(4).toString('hex')}`,
+    email,
+    displayName,
+    workspaceLabel,
+    note,
+    role: 'member',
+    status: 'pending',
+    maxDevices: 2,
+    devices: [],
+    createdAtIso: nowIso,
+    activatedAtIso: null,
+    lastLoginAtIso: null,
+  };
+  reg.accounts.unshift(acc);
+  saveRegistry(reg);
+
+  return {
+    ok: true,
+    status: 'pending',
+    message:
+      'Permintaan akses berhasil dikirim ke Panel Administrator. Setelah diaktifkan, masukkan Kode Unik yang Anda terima untuk mengikat perangkat ini.',
+  };
+}
+
+export function activateDeviceWithUniqueCode(input: {
+  uniqueCode: string;
+  email?: string;
+  displayName?: string;
+  workspaceLabel?: string;
+  deviceId: string;
+  deviceFingerprint: string;
+  deviceLabel?: string;
+  platform?: string;
+}):
+  | {
+      ok: true;
+      token: string;
+      account: PublicAccountSummary;
+      device: PublicDeviceSummary;
+    }
+  | { ok: false; error: string } {
+  const normalizedCode = normalizeUniqueCode(input.uniqueCode);
+  if (!normalizedCode || normalizedCode.length < 8) {
+    return { ok: false, error: 'Masukkan Kode Unik Aktivasi yang valid.' };
+  }
+  const deviceId = (input.deviceId || '').trim().slice(0, 128);
+  const rawFp = (input.deviceFingerprint || '').trim().slice(0, 256);
+  if (!deviceId || !rawFp) {
+    return { ok: false, error: 'Identitas perangkat (fingerprint) gagal dibaca oleh browser.' };
+  }
+
+  const reg = loadRegistry();
+  const targetHash = hashUniqueCode(normalizedCode);
+  const codeRec = reg.codes.find((c) => {
+    const a = Buffer.from(c.codeHash);
+    const b = Buffer.from(targetHash);
+    return a.length === b.length && crypto.timingSafeEqual(a, b);
+  });
+
+  if (!codeRec) {
+    return { ok: false, error: 'Kode Unik tidak ditemukan atau salah ketik.' };
+  }
+
+  const codeStatus = resolveCodeStatus(codeRec);
+  if (codeStatus === 'revoked') {
+    return { ok: false, error: 'Kode Unik ini telah dicabut oleh Administrator.' };
+  }
+  if (codeStatus === 'expired') {
+    return { ok: false, error: 'Masa berlaku Kode Unik ini telah habis.' };
+  }
+
+  const inputEmail = normalizeEmail(input.email);
+  let account: AccountRecord | undefined;
+
+  if (codeRec.assignedAccountId) {
+    account = reg.accounts.find((a) => a.id === codeRec.assignedAccountId);
+    if (!account) {
+      return { ok: false, error: 'Akun yang terhubung dengan Kode Unik ini tidak ditemukan.' };
+    }
+    if (inputEmail && account.email !== inputEmail) {
+      return {
+        ok: false,
+        error: 'Email tidak cocok dengan pemilik Kode Unik ini.',
+      };
+    }
+  } else if (codeRec.assignedEmail) {
+    const targetEmail = normalizeEmail(codeRec.assignedEmail);
+    if (inputEmail && inputEmail !== targetEmail) {
+      return { ok: false, error: 'Email tidak sesuai dengan email yang ditetapkan pada Kode Unik.' };
+    }
+    account = reg.accounts.find((a) => a.email === targetEmail);
+  } else {
+    // Open invite code: match by bound account or email
+    if (inputEmail) {
+      account = reg.accounts.find((a) => a.email === inputEmail);
+    } else if (codeRec.boundAccountIds.length === 1) {
+      account = reg.accounts.find((a) => a.id === codeRec.boundAccountIds[0]);
+    }
+    if (!account) {
+      if (!inputEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(inputEmail)) {
+        return {
+          ok: false,
+          error: 'Masukkan alamat email dan nama Anda untuk mengaktifkan Kode Unik undangan ini.',
+        };
+      }
+      const nowIso = new Date().toISOString();
+      account = {
+        id: `acc_${Date.now().toString(36)}_${crypto.randomBytes(4).toString('hex')}`,
+        email: inputEmail,
+        displayName: (input.displayName || inputEmail.split('@')[0]).trim().slice(0, 80),
+        workspaceLabel: (input.workspaceLabel || 'Primary Studio').trim().slice(0, 80),
+        note: `Activated via invite code ${codeRec.codePreview}`,
+        role: 'member',
+        status: 'active',
+        maxDevices: codeRec.maxDevices,
+        devices: [],
+        createdAtIso: nowIso,
+        activatedAtIso: nowIso,
+        lastLoginAtIso: nowIso,
+      };
+      reg.accounts.unshift(account);
+    }
+  }
+
+  if (!account) {
+    return { ok: false, error: 'Akun tidak ditemukan. Silakan isi email Anda.' };
+  }
+  if (account.status === 'suspended') {
+    return {
+      ok: false,
+      error: 'Akun Anda sedang ditangguhkan oleh Administrator. Hubungi Admin untuk pemulihan.',
+    };
+  }
+
+  const fpHash = hashDeviceFingerprint(deviceId, rawFp);
+  const alreadyUsedOnCode = codeRec.usedDeviceIds.includes(deviceId);
+  if (!alreadyUsedOnCode && codeRec.usedDeviceIds.length >= codeRec.maxDevices) {
+    return {
+      ok: false,
+      error: `Kuota perangkat pada Kode Unik ini sudah penuh (${codeRec.usedDeviceIds.length}/${codeRec.maxDevices} perangkat).`,
+    };
+  }
+
+  const effectiveMaxDevices = Math.max(account.maxDevices, codeRec.maxDevices);
+  const bindRes = upsertDeviceOnAccount(
+    account,
+    {
+      deviceId,
+      fingerprintHash: fpHash,
+      deviceLabel: (input.deviceLabel || 'Browser Device').trim().slice(0, 80),
+      platform: (input.platform || 'Web').trim().slice(0, 48),
+    },
+    effectiveMaxDevices
+  );
+
+  if (!bindRes.ok) {
+    return { ok: false, error: bindRes.error };
+  }
+
+  const nowIso = new Date().toISOString();
+  account.status = 'active';
+  account.maxDevices = effectiveMaxDevices;
+  if (!account.activatedAtIso) account.activatedAtIso = nowIso;
+  account.lastLoginAtIso = nowIso;
+  if (input.displayName?.trim() && account.displayName === account.email.split('@')[0]) {
+    account.displayName = input.displayName.trim().slice(0, 80);
+  }
+  if (input.workspaceLabel?.trim() && !account.workspaceLabel) {
+    account.workspaceLabel = input.workspaceLabel.trim().slice(0, 80);
+  }
+
+  if (!alreadyUsedOnCode) {
+    codeRec.usedDeviceIds.push(deviceId);
+  }
+  if (!codeRec.boundAccountIds.includes(account.id)) {
+    codeRec.boundAccountIds.push(account.id);
+  }
+  if (!codeRec.assignedAccountId) {
+    codeRec.assignedAccountId = account.id;
+    codeRec.assignedEmail = account.email;
+  }
+
+  saveRegistry(reg);
+
+  const token = signSessionToken({
+    sid: crypto.randomBytes(12).toString('hex'),
+    accountId: account.id,
+    role: account.role,
+    deviceId,
+    fpHash,
+    iat: Date.now(),
+  });
+
+  const pubAcc = toPublicAccount(account);
+  const pubDev = pubAcc.devices.find((d) => d.deviceId === deviceId)!;
+  return { ok: true, token, account: pubAcc, device: pubDev };
+}
+
+export function loginByDeviceFingerprint(input: {
+  deviceId: string;
+  deviceFingerprint: string;
+  email?: string;
+}):
+  | {
+      ok: true;
+      token: string;
+      account: PublicAccountSummary;
+      device: PublicDeviceSummary;
+    }
+  | { ok: false; error: string } {
+  const deviceId = (input.deviceId || '').trim().slice(0, 128);
+  const rawFp = (input.deviceFingerprint || '').trim().slice(0, 256);
+  if (!deviceId || !rawFp) {
+    return { ok: false, error: 'Fingerprint perangkat tidak tersedia.' };
+  }
+
+  const fpHash = hashDeviceFingerprint(deviceId, rawFp);
+  const targetEmail = normalizeEmail(input.email);
+  const reg = loadRegistry();
+
+  const matches = reg.accounts.filter((acc) => {
+    if (targetEmail && acc.email !== targetEmail) return false;
+    return acc.devices.some((d) => !d.revokedAtIso && d.fingerprintHash === fpHash);
+  });
+
+  if (matches.length === 0) {
+    return {
+      ok: false,
+      error:
+        'Perangkat ini belum terdaftar. Masukkan Kode Unik Aktivasi dari Administrator untuk mendaftarkan perangkat.',
+    };
+  }
+
+  const account = matches[0];
+  if (account.status !== 'active') {
+    return {
+      ok: false,
+      error:
+        account.status === 'suspended'
+          ? 'Akun Anda sedang ditangguhkan oleh Administrator.'
+          : 'Akun Anda masih menunggu aktivasi Administrator.',
+    };
+  }
+
+  const device = account.devices.find((d) => !d.revokedAtIso && d.fingerprintHash === fpHash);
+  if (!device) {
+    return { ok: false, error: 'Izin perangkat ini telah dicabut oleh Administrator.' };
+  }
+
+  const nowIso = new Date().toISOString();
+  device.lastSeenIso = nowIso;
+  account.lastLoginAtIso = nowIso;
+  saveRegistry(reg);
+
+  const token = signSessionToken({
+    sid: crypto.randomBytes(12).toString('hex'),
+    accountId: account.id,
+    role: account.role,
+    deviceId: device.deviceId,
+    fpHash,
+    iat: Date.now(),
+  });
+
+  const pubAcc = toPublicAccount(account);
+  const pubDev = pubAcc.devices.find((d) => d.deviceId === device.deviceId)!;
+  return { ok: true, token, account: pubAcc, device: pubDev };
+}
+
+export function verifyAuthenticatedSession(
+  token: string | undefined,
+  fingerprintCheck?: { deviceId?: string; deviceFingerprint?: string }
+):
+  | {
+      ok: true;
+      session: SessionTokenPayload;
+      account: PublicAccountSummary;
+      device: PublicDeviceSummary;
+      pendingAccessRequestsCount: number;
+    }
+  | { ok: false; status: number; error: string } {
+  const payload = verifySessionTokenRaw(token);
+  if (!payload) {
+    return { ok: false, status: 401, error: 'Sesi tidak valid atau belum login.' };
+  }
+
+  const reg = loadRegistry();
+  const account = reg.accounts.find((a) => a.id === payload.accountId);
+  if (!account) {
+    return { ok: false, status: 401, error: 'Akun tidak ditemukan.' };
+  }
+  if (account.status !== 'active') {
+    return {
+      ok: false,
+      status: 403,
+      error:
+        account.status === 'suspended'
+          ? 'Akun Anda sedang ditangguhkan oleh Administrator.'
+          : 'Akun Anda belum aktif.',
+    };
+  }
+
+  const device = account.devices.find(
+    (d) => d.deviceId === payload.deviceId && !d.revokedAtIso
+  );
+  if (!device) {
+    return {
+      ok: false,
+      status: 401,
+      error: 'Perangkat ini telah dicabut aksesnya oleh Administrator.',
+    };
+  }
+
+  const storedFpBuf = Buffer.from(device.fingerprintHash);
+  const tokenFpBuf = Buffer.from(payload.fpHash);
+  if (
+    storedFpBuf.length !== tokenFpBuf.length ||
+    !crypto.timingSafeEqual(storedFpBuf, tokenFpBuf)
+  ) {
+    return { ok: false, status: 401, error: 'Fingerprint perangkat tidak cocok.' };
+  }
+
+  if (fingerprintCheck?.deviceId && fingerprintCheck?.deviceFingerprint) {
+    const incomingHash = hashDeviceFingerprint(
+      fingerprintCheck.deviceId,
+      fingerprintCheck.deviceFingerprint
+    );
+    const inBuf = Buffer.from(incomingHash);
+    if (inBuf.length !== storedFpBuf.length || !crypto.timingSafeEqual(inBuf, storedFpBuf)) {
+      return {
+        ok: false,
+        status: 401,
+        error: 'Perangkat berubah dari fingerprint terdaftar. Silakan verifikasi ulang.',
+      };
+    }
+  }
+
+  const nowIso = new Date().toISOString();
+  device.lastSeenIso = nowIso;
+  account.lastLoginAtIso = nowIso;
+  saveRegistry(reg);
+
+  const pendingAccessRequestsCount =
+    account.role === 'super_admin'
+      ? reg.accounts.filter((a) => a.status === 'pending').length
+      : 0;
+
+  const pubAcc = toPublicAccount(account);
+  const pubDev = pubAcc.devices.find((d) => d.deviceId === device.deviceId)!;
+  return {
+    ok: true,
+    session: payload,
+    account: pubAcc,
+    device: pubDev,
+    pendingAccessRequestsCount,
+  };
+}
+
+export function setupInitialSuperAdmin(input: {
+  email: string;
+  password: string;
+  displayName?: string;
+  deviceId: string;
+  deviceFingerprint: string;
+  deviceLabel?: string;
+  platform?: string;
+}):
+  | { ok: true; token: string; account: PublicAccountSummary; device: PublicDeviceSummary }
+  | { ok: false; error: string } {
+  const reg = loadRegistry();
+  if (reg.adminCredential) {
+    return {
+      ok: false,
+      error: 'Kredensial Super Admin sudah dikonfigurasi. Gunakan tab Masuk Admin.',
+    };
+  }
+
+  const email = normalizeEmail(input.email);
+  if (email !== DEFAULT_SUPER_ADMIN_EMAIL) {
+    return {
+      ok: false,
+      error: `Email Super Admin harus sesuai konfigurasi server (${DEFAULT_SUPER_ADMIN_EMAIL}).`,
+    };
+  }
+  const password = (input.password || '').trim();
+  if (password.length < 8) {
+    return { ok: false, error: 'Password Super Admin minimal 8 karakter.' };
+  }
+  const deviceId = (input.deviceId || '').trim().slice(0, 128);
+  const rawFp = (input.deviceFingerprint || '').trim().slice(0, 256);
+  if (!deviceId || !rawFp) {
+    return { ok: false, error: 'Fingerprint perangkat tidak terbaca.' };
+  }
+
+  const nowIso = new Date().toISOString();
+  reg.adminCredential = {
+    email,
+    passwordHash: hashPasswordScrypt(password),
+    updatedAtIso: nowIso,
+  };
+
+  let adminAcc = reg.accounts.find((a) => a.email === email);
+  if (!adminAcc) {
+    adminAcc = {
+      id: 'acc_super_admin',
+      email,
+      displayName: (input.displayName || 'Super Admin').trim().slice(0, 80),
+      workspaceLabel: 'Totale Traxs HQ',
+      note: 'Primary Super Administrator',
+      role: 'super_admin',
+      status: 'active',
+      maxDevices: 10,
+      devices: [],
+      createdAtIso: nowIso,
+      activatedAtIso: nowIso,
+      lastLoginAtIso: nowIso,
+    };
+    reg.accounts.unshift(adminAcc);
+  } else {
+    adminAcc.role = 'super_admin';
+    adminAcc.status = 'active';
+    adminAcc.activatedAtIso = adminAcc.activatedAtIso || nowIso;
+    adminAcc.lastLoginAtIso = nowIso;
+  }
+
+  const fpHash = hashDeviceFingerprint(deviceId, rawFp);
+  const bindRes = upsertDeviceOnAccount(
+    adminAcc,
+    {
+      deviceId,
+      fingerprintHash: fpHash,
+      deviceLabel: (input.deviceLabel || 'Admin Workstation').trim().slice(0, 80),
+      platform: (input.platform || 'Web').trim().slice(0, 48),
+    },
+    10
+  );
+  if (!bindRes.ok) return { ok: false, error: bindRes.error };
+
+  saveRegistry(reg);
+
+  const token = signSessionToken({
+    sid: crypto.randomBytes(12).toString('hex'),
+    accountId: adminAcc.id,
+    role: 'super_admin',
+    deviceId,
+    fpHash,
+    iat: Date.now(),
+  });
+
+  const pubAcc = toPublicAccount(adminAcc);
+  const pubDev = pubAcc.devices.find((d) => d.deviceId === deviceId)!;
+  return { ok: true, token, account: pubAcc, device: pubDev };
+}
+
+export function loginSuperAdmin(input: {
+  email: string;
+  password: string;
+  deviceId: string;
+  deviceFingerprint: string;
+  deviceLabel?: string;
+  platform?: string;
+}):
+  | { ok: true; token: string; account: PublicAccountSummary; device: PublicDeviceSummary }
+  | { ok: false; error: string } {
+  const reg = loadRegistry();
+  if (!reg.adminCredential) {
+    return {
+      ok: false,
+      error: 'Password Super Admin belum disiapkan. Lakukan inisialisasi Super Admin terlebih dahulu.',
+    };
+  }
+
+  const email = normalizeEmail(input.email);
+  const password = (input.password || '').trim();
+  if (email !== normalizeEmail(reg.adminCredential.email)) {
+    return { ok: false, error: 'Email atau password Super Admin tidak valid.' };
+  }
+  if (!verifyPasswordScrypt(password, reg.adminCredential.passwordHash)) {
+    return { ok: false, error: 'Email atau password Super Admin tidak valid.' };
+  }
+
+  const deviceId = (input.deviceId || '').trim().slice(0, 128);
+  const rawFp = (input.deviceFingerprint || '').trim().slice(0, 256);
+  if (!deviceId || !rawFp) {
+    return { ok: false, error: 'Fingerprint perangkat tidak terbaca.' };
+  }
+
+  const adminAcc = reg.accounts.find((a) => a.email === email && a.role === 'super_admin');
+  if (!adminAcc) {
+    return { ok: false, error: 'Profil Super Admin tidak ditemukan.' };
+  }
+
+  const fpHash = hashDeviceFingerprint(deviceId, rawFp);
+  const bindRes = upsertDeviceOnAccount(
+    adminAcc,
+    {
+      deviceId,
+      fingerprintHash: fpHash,
+      deviceLabel: (input.deviceLabel || 'Admin Workstation').trim().slice(0, 80),
+      platform: (input.platform || 'Web').trim().slice(0, 48),
+    },
+    Math.max(10, adminAcc.maxDevices)
+  );
+  if (!bindRes.ok) return { ok: false, error: bindRes.error };
+
+  adminAcc.lastLoginAtIso = new Date().toISOString();
+  saveRegistry(reg);
+
+  const token = signSessionToken({
+    sid: crypto.randomBytes(12).toString('hex'),
+    accountId: adminAcc.id,
+    role: 'super_admin',
+    deviceId,
+    fpHash,
+    iat: Date.now(),
+  });
+
+  const pubAcc = toPublicAccount(adminAcc);
+  const pubDev = pubAcc.devices.find((d) => d.deviceId === deviceId)!;
+  return { ok: true, token, account: pubAcc, device: pubDev };
+}
+
+// === Admin Management Operations ===
+
+export function getAdminOverview(): {
+  stats: {
+    totalAccounts: number;
+    pendingAccounts: number;
+    activeAccounts: number;
+    suspendedAccounts: number;
+    totalBoundDevices: number;
+    activeCodes: number;
+  };
+  accounts: PublicAccountSummary[];
+  codes: PublicCodeSummary[];
+  serverTimeIso: string;
+} {
+  const reg = loadRegistry();
+  const accounts = reg.accounts.map(toPublicAccount);
+  const codes = reg.codes.map(toPublicCode);
+  return {
+    stats: {
+      totalAccounts: accounts.length,
+      pendingAccounts: accounts.filter((a) => a.status === 'pending').length,
+      activeAccounts: accounts.filter((a) => a.status === 'active').length,
+      suspendedAccounts: accounts.filter((a) => a.status === 'suspended').length,
+      totalBoundDevices: accounts.reduce((sum, a) => sum + a.activeDeviceCount, 0),
+      activeCodes: codes.filter((c) => c.status === 'active').length,
+    },
+    accounts,
+    codes,
+    serverTimeIso: new Date().toISOString(),
+  };
+}
+
+export function adminCreateUniqueCode(input: {
+  createdBy: string;
+  label?: string;
+  assignedAccountId?: string | null;
+  assignedEmail?: string | null;
+  maxDevices?: number;
+  expiresInDays?: number | null;
+}): { ok: true; code: PublicCodeSummary; plainCode: string } | { ok: false; error: string } {
+  const reg = loadRegistry();
+  const maxDevices = Math.max(1, Math.min(20, Math.round(Number(input.maxDevices) || 2)));
+  const plainCode = generateFormattedUniqueCode();
+  const now = Date.now();
+  const expiresAtIso =
+    input.expiresInDays && Number(input.expiresInDays) > 0
+      ? new Date(now + Number(input.expiresInDays) * 24 * 60 * 60 * 1000).toISOString()
+      : null;
+
+  let assignedAccountId = input.assignedAccountId || null;
+  let assignedEmail = input.assignedEmail ? normalizeEmail(input.assignedEmail) : null;
+
+  if (assignedAccountId) {
+    const acc = reg.accounts.find((a) => a.id === assignedAccountId);
+    if (!acc) return { ok: false, error: 'Akun tujuan tidak ditemukan.' };
+    assignedEmail = acc.email;
+    acc.maxDevices = Math.max(acc.maxDevices, maxDevices);
+  }
+
+  const record: UniqueCodeRecord = {
+    id: `code_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`,
+    codeHash: hashUniqueCode(plainCode),
+    codeEncrypted: encryptCodeForAdmin(plainCode),
+    codePreview: buildCodePreview(plainCode),
+    label: (input.label || assignedEmail || 'Invite Activation Code').trim().slice(0, 80),
+    assignedAccountId,
+    assignedEmail,
+    maxDevices,
+    usedDeviceIds: [],
+    boundAccountIds: assignedAccountId ? [assignedAccountId] : [],
+    status: 'active',
+    expiresAtIso,
+    createdAtIso: new Date(now).toISOString(),
+    createdBy: input.createdBy,
+  };
+
+  reg.codes.unshift(record);
+  saveRegistry(reg);
+  return { ok: true, code: toPublicCode(record), plainCode };
+}
+
+export function adminActivateMemberAndIssueCode(input: {
+  accountId: string;
+  createdBy: string;
+  maxDevices?: number;
+  expiresInDays?: number | null;
+  issueCode?: boolean;
+}):
+  | {
+      ok: true;
+      account: PublicAccountSummary;
+      code?: PublicCodeSummary;
+      plainCode?: string;
+    }
+  | { ok: false; error: string } {
+  const reg = loadRegistry();
+  const acc = reg.accounts.find((a) => a.id === input.accountId);
+  if (!acc) return { ok: false, error: 'Akun member tidak ditemukan.' };
+
+  const maxDevices = Math.max(1, Math.min(20, Math.round(Number(input.maxDevices) || acc.maxDevices || 2)));
+  const nowIso = new Date().toISOString();
+  acc.status = 'active';
+  acc.maxDevices = maxDevices;
+  acc.activatedAtIso = acc.activatedAtIso || nowIso;
+
+  let codeSummary: PublicCodeSummary | undefined;
+  let plainCode: string | undefined;
+
+  if (input.issueCode !== false) {
+    plainCode = generateFormattedUniqueCode();
+    const expiresAtIso =
+      input.expiresInDays && Number(input.expiresInDays) > 0
+        ? new Date(Date.now() + Number(input.expiresInDays) * 24 * 60 * 60 * 1000).toISOString()
+        : null;
+    const codeRec: UniqueCodeRecord = {
+      id: `code_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`,
+      codeHash: hashUniqueCode(plainCode),
+      codeEncrypted: encryptCodeForAdmin(plainCode),
+      codePreview: buildCodePreview(plainCode),
+      label: `${acc.displayName} (${acc.email})`,
+      assignedAccountId: acc.id,
+      assignedEmail: acc.email,
+      maxDevices,
+      usedDeviceIds: [],
+      boundAccountIds: [acc.id],
+      status: 'active',
+      expiresAtIso,
+      createdAtIso: nowIso,
+      createdBy: input.createdBy,
+    };
+    reg.codes.unshift(codeRec);
+    codeSummary = toPublicCode(codeRec);
+  }
+
+  saveRegistry(reg);
+  return {
+    ok: true,
+    account: toPublicAccount(acc),
+    code: codeSummary,
+    plainCode,
+  };
+}
+
+export function adminUpdateAccount(
+  accountId: string,
+  patch: { status?: AccountStatus; maxDevices?: number; displayName?: string; workspaceLabel?: string }
+): { ok: true; account: PublicAccountSummary } | { ok: false; error: string } {
+  const reg = loadRegistry();
+  const acc = reg.accounts.find((a) => a.id === accountId);
+  if (!acc) return { ok: false, error: 'Akun tidak ditemukan.' };
+  if (acc.role === 'super_admin' && patch.status && patch.status !== 'active') {
+    return { ok: false, error: 'Akun Super Admin utama tidak dapat ditangguhkan.' };
+  }
+
+  if (patch.status && ['pending', 'active', 'suspended'].includes(patch.status)) {
+    acc.status = patch.status;
+    if (patch.status === 'active' && !acc.activatedAtIso) {
+      acc.activatedAtIso = new Date().toISOString();
+    }
+  }
+  if (typeof patch.maxDevices === 'number' && Number.isFinite(patch.maxDevices)) {
+    acc.maxDevices = Math.max(1, Math.min(20, Math.round(patch.maxDevices)));
+  }
+  if (typeof patch.displayName === 'string' && patch.displayName.trim()) {
+    acc.displayName = patch.displayName.trim().slice(0, 80);
+  }
+  if (typeof patch.workspaceLabel === 'string') {
+    acc.workspaceLabel = patch.workspaceLabel.trim().slice(0, 80);
+  }
+
+  saveRegistry(reg);
+  return { ok: true, account: toPublicAccount(acc) };
+}
+
+export function adminRevokeDevice(
+  accountId: string,
+  deviceId: string
+): { ok: true; account: PublicAccountSummary } | { ok: false; error: string } {
+  const reg = loadRegistry();
+  const acc = reg.accounts.find((a) => a.id === accountId);
+  if (!acc) return { ok: false, error: 'Akun tidak ditemukan.' };
+  const dev = acc.devices.find((d) => d.deviceId === deviceId);
+  if (!dev) return { ok: false, error: 'Perangkat tidak ditemukan pada akun tersebut.' };
+
+  dev.revokedAtIso = new Date().toISOString();
+  // Free the device slot on any assigned unique codes so user can re-enroll a replacement device
+  for (const code of reg.codes) {
+    if (code.usedDeviceIds.includes(deviceId)) {
+      code.usedDeviceIds = code.usedDeviceIds.filter((id) => id !== deviceId);
+    }
+  }
+  saveRegistry(reg);
+  return { ok: true, account: toPublicAccount(acc) };
+}
+
+export function adminRevokeCode(
+  codeId: string
+): { ok: true; code: PublicCodeSummary } | { ok: false; error: string } {
+  const reg = loadRegistry();
+  const code = reg.codes.find((c) => c.id === codeId);
+  if (!code) return { ok: false, error: 'Kode Unik tidak ditemukan.' };
+  code.status = 'revoked';
+  saveRegistry(reg);
+  return { ok: true, code: toPublicCode(code) };
+}
+
+export function adminRevealCode(
+  codeId: string
+): { ok: true; plainCode: string } | { ok: false; error: string } {
+  const reg = loadRegistry();
+  const code = reg.codes.find((c) => c.id === codeId);
+  if (!code) return { ok: false, error: 'Kode Unik tidak ditemukan.' };
+  const plain = decryptCodeForAdmin(code.codeEncrypted);
+  if (!plain) return { ok: false, error: 'Kode tidak dapat didekripsi.' };
+  return { ok: true, plainCode: plain };
+}
+
+export function adminDeleteAccount(
+  accountId: string
+):
+  | {
+      ok: true;
+      deletedAccountId: string;
+      deletedEmail: string;
+      removedDevicesCount: number;
+      removedCodesCount: number;
+    }
+  | { ok: false; status: number; error: string } {
+  const reg = loadRegistry();
+  const targetIdx = reg.accounts.findIndex((a) => a.id === accountId);
+  if (targetIdx === -1) {
+    return { ok: false, status: 404, error: 'Akun member tidak ditemukan.' };
+  }
+
+  const target = reg.accounts[targetIdx];
+  if (target.role === 'super_admin') {
+    return {
+      ok: false,
+      status: 403,
+      error: 'Akun Super Administrator utama tidak dapat dihapus.',
+    };
+  }
+
+  const targetDeviceIds = new Set(target.devices.map((d) => d.deviceId));
+  const targetEmail = normalizeEmail(target.email);
+
+  // 1. Remove account and all its bound devices
+  reg.accounts.splice(targetIdx, 1);
+
+  // 2. Remove unique codes exclusively assigned to this member, and strip references from shared codes
+  let removedCodesCount = 0;
+  const remainingCodes: UniqueCodeRecord[] = [];
+  for (const code of reg.codes) {
+    const assignedToMember =
+      code.assignedAccountId === accountId ||
+      (code.assignedEmail !== null && normalizeEmail(code.assignedEmail) === targetEmail);
+    if (assignedToMember) {
+      removedCodesCount += 1;
+      continue;
+    }
+    if (code.boundAccountIds.includes(accountId)) {
+      code.boundAccountIds = code.boundAccountIds.filter((id) => id !== accountId);
+    }
+    if (code.usedDeviceIds.some((id) => targetDeviceIds.has(id))) {
+      code.usedDeviceIds = code.usedDeviceIds.filter((id) => !targetDeviceIds.has(id));
+    }
+    remainingCodes.push(code);
+  }
+  reg.codes = remainingCodes;
+
+  saveRegistry(reg);
+  return {
+    ok: true,
+    deletedAccountId: target.id,
+    deletedEmail: target.email,
+    removedDevicesCount: target.devices.length,
+    removedCodesCount,
+  };
+}

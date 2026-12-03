@@ -1,6 +1,6 @@
 # ==============================================================================
 # Totale Traxs — Multi-Stage Production Dockerfile
-# Tuned for Debian 13 (Trixie) VPS · 2 vCPU / 8 GB RAM · Dokploy & Docker Compose
+# Tuned for Debian 13 (Trixie) VPS #1 (2 vCPU / 4 GB RAM) & Instabox Transit Node
 # ==============================================================================
 
 # --- Stage 1: Build Frontend SPA Bundle (dist/) ---
@@ -30,7 +30,9 @@ WORKDIR /app
 
 ENV NODE_ENV=production \
     PORT=3000 \
-    NODE_OPTIONS="--max-old-space-size=1536"
+    SERVER_ROLE=full \
+    AUTH_DATA_DIR=/app/data \
+    NODE_OPTIONS="--max-old-space-size=1024"
 
 # Install production dependencies only
 COPY package.json package-lock.json* ./
@@ -45,8 +47,8 @@ COPY --from=builder /app/src/lib ./src/lib
 COPY --from=builder /app/src/types ./src/types
 COPY --from=builder /app/package.json ./package.json
 
-# Ensure non-root ownership and switch to unprivileged node user
-RUN chown -R node:node /app
+# Pre-create persistent auth metadata directory and switch to unprivileged node user
+RUN mkdir -p /app/data && chown -R node:node /app
 USER node
 
 EXPOSE 3000

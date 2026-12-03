@@ -38,6 +38,15 @@ export interface VaultWorkspacePayload {
   checkpoints: VersionCheckpoint[];
   recentProjectIds: string[];
   savedAtIso: string;
+  syncRevision?: number;
+  lastDeviceId?: string;
+}
+
+export interface StoragePersistenceInfo {
+  supported: boolean;
+  persisted: boolean;
+  usageBytes: number | null;
+  quotaBytes: number | null;
 }
 
 export interface VaultManifestFile {
@@ -76,10 +85,51 @@ const STORE_KV = 'kv';
 const KEY_META = 'vault_meta';
 const KEY_HANDLE = 'vault_directory_handle';
 const KEY_WORKSPACE = 'vault_workspace';
+const KEY_LEGACY_CLAIMED_BY = 'legacy_vault_claimed_by_account';
 
 export const LEGACY_LOCAL_STORAGE_KEY = 'totale_traxs_local_v2';
 export const LEGACY_CHECKPOINTS_KEY = 'totale_traxs_checkpoints_v2';
 export const LEGACY_RECENT_KEY = 'totale_traxs_recent_v2';
+
+function scopedKey(baseKey: string, accountId?: string | null): string {
+  const cleaned = accountId?.trim();
+  if (!cleaned || cleaned === 'local_owner') return baseKey;
+  return `acct:${cleaned}:${baseKey}`;
+}
+
+export async function requestPersistentStorage(): Promise<StoragePersistenceInfo> {
+  if (typeof navigator === 'undefined' || !navigator.storage) {
+    return { supported: false, persisted: false, usageBytes: null, quotaBytes: null };
+  }
+  let persisted = false;
+  try {
+    if (typeof navigator.storage.persisted === 'function') {
+      persisted = await navigator.storage.persisted();
+    }
+    if (!persisted && typeof navigator.storage.persist === 'function') {
+      persisted = await navigator.storage.persist();
+    }
+  } catch {
+    persisted = false;
+  }
+  let usageBytes: number | null = null;
+  let quotaBytes: number | null = null;
+  try {
+    if (typeof navigator.storage.estimate === 'function') {
+      const est = await navigator.storage.estimate();
+      usageBytes = typeof est.usage === 'number' ? est.usage : null;
+      quotaBytes = typeof est.quota === 'number' ? est.quota : null;
+    }
+  } catch {
+    // ignore estimate errors
+  }
+  return {
+    supported: typeof navigator.storage.persist === 'function',
+    persisted,
+    usageBytes,
+    quotaBytes,
+  };
+}
 
 type PermissionCapableDirectoryHandle = FileSystemDirectoryHandle & {
   queryPermission?: (descriptor: { mode: 'read' | 'readwrite' }) => Promise<PermissionState>;
@@ -188,34 +238,83 @@ async function idbDelete(key: string): Promise<void> {
   }
 }
 
-export async function loadVaultMeta(): Promise<VaultMetaRecord | null> {
+export async function loadVaultMeta(accountId?: string | null): Promise<VaultMetaRecord | null> {
+  const scoped = await idbGet<VaultMetaRecord>(scopedKey(KEY_META, accountId));
+  if (scoped) return scoped;
+  if (accountId) {
+    const claimedBy = await idbGet<string>(KEY_LEGACY_CLAIMED_BY);
+    if (!claimedBy || claimedBy === accountId) {
+      const legacy = await idbGet<VaultMetaRecord>(KEY_META);
+      if (legacy) {
+        await idbSet(KEY_LEGACY_CLAIMED_BY, accountId);
+        await idbSet(scopedKey(KEY_META, accountId), legacy);
+        return legacy;
+      }
+    }
+    return null;
+  }
   return idbGet<VaultMetaRecord>(KEY_META);
 }
 
-export async function saveVaultMeta(meta: VaultMetaRecord): Promise<boolean> {
-  return idbSet(KEY_META, meta);
+export async function saveVaultMeta(
+  meta: VaultMetaRecord,
+  accountId?: string | null
+): Promise<boolean> {
+  return idbSet(scopedKey(KEY_META, accountId), meta);
 }
 
-export async function loadPersistedDirectoryHandle(): Promise<FileSystemDirectoryHandle | null> {
+export async function loadPersistedDirectoryHandle(
+  accountId?: string | null
+): Promise<FileSystemDirectoryHandle | null> {
+  const scoped = await idbGet<FileSystemDirectoryHandle>(scopedKey(KEY_HANDLE, accountId));
+  if (scoped) return scoped;
+  if (accountId) {
+    const claimedBy = await idbGet<string>(KEY_LEGACY_CLAIMED_BY);
+    if (claimedBy === accountId) {
+      return idbGet<FileSystemDirectoryHandle>(KEY_HANDLE);
+    }
+    return null;
+  }
   return idbGet<FileSystemDirectoryHandle>(KEY_HANDLE);
 }
 
 export async function savePersistedDirectoryHandle(
-  handle: FileSystemDirectoryHandle | null
+  handle: FileSystemDirectoryHandle | null,
+  accountId?: string | null
 ): Promise<boolean> {
+  const key = scopedKey(KEY_HANDLE, accountId);
   if (!handle) {
-    await idbDelete(KEY_HANDLE);
+    await idbDelete(key);
     return true;
   }
-  return idbSet(KEY_HANDLE, handle);
+  return idbSet(key, handle);
 }
 
-export async function loadWorkspaceFromIdb(): Promise<VaultWorkspacePayload | null> {
+export async function loadWorkspaceFromIdb(
+  accountId?: string | null
+): Promise<VaultWorkspacePayload | null> {
+  const scoped = await idbGet<VaultWorkspacePayload>(scopedKey(KEY_WORKSPACE, accountId));
+  if (scoped) return scoped;
+  if (accountId) {
+    const claimedBy = await idbGet<string>(KEY_LEGACY_CLAIMED_BY);
+    if (!claimedBy || claimedBy === accountId) {
+      const legacy = await idbGet<VaultWorkspacePayload>(KEY_WORKSPACE);
+      if (legacy) {
+        await idbSet(KEY_LEGACY_CLAIMED_BY, accountId);
+        await idbSet(scopedKey(KEY_WORKSPACE, accountId), legacy);
+        return legacy;
+      }
+    }
+    return null;
+  }
   return idbGet<VaultWorkspacePayload>(KEY_WORKSPACE);
 }
 
-export async function saveWorkspaceToIdb(payload: VaultWorkspacePayload): Promise<boolean> {
-  return idbSet(KEY_WORKSPACE, payload);
+export async function saveWorkspaceToIdb(
+  payload: VaultWorkspacePayload,
+  accountId?: string | null
+): Promise<boolean> {
+  return idbSet(scopedKey(KEY_WORKSPACE, accountId), payload);
 }
 
 export function readLegacyLocalStoragePayload(): Partial<VaultWorkspacePayload> | null {

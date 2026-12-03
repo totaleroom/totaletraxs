@@ -10,18 +10,22 @@ import {
   HardDrive,
   Kanban,
   LayoutGrid,
-  Lock,
+  LogOut,
   PanelLeftClose,
   PanelLeftOpen,
   PauseCircle,
+  Plus,
+  RefreshCw,
   Search,
   Settings,
+  Shield,
   Table2,
   Trash2,
   Upload,
   X,
 } from 'lucide-react';
 import { MainSection, ProjectViewMode, Task } from './types/project';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext';
 import { VisualStudioProvider } from './context/VisualStudioContext';
 import {
@@ -70,8 +74,11 @@ const ImportWizardModal = lazy(() =>
 const AssistantDrawer = lazy(() =>
   import('./components/AssistantDrawer').then((m) => ({ default: m.AssistantDrawer }))
 );
+const AdminPanelPage = lazy(() =>
+  import('./components/AdminPanelPage').then((m) => ({ default: m.AdminPanelPage }))
+);
 
-const NAV_ITEMS: {
+const BASE_NAV_ITEMS: {
   id: MainSection;
   labelKey: string;
   icon: React.ComponentType<{ className?: string }>;
@@ -83,10 +90,55 @@ const NAV_ITEMS: {
   { id: 'settings', labelKey: 'nav.settings', icon: Settings },
 ];
 
+const HeaderLiveClock: React.FC<{ lang: string }> = ({ lang }) => {
+  const [now, setNow] = useState<Date>(() => new Date());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setNow(new Date());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const hours = String(now.getHours()).padStart(2, '0');
+  const minutes = String(now.getMinutes()).padStart(2, '0');
+  const seconds = String(now.getSeconds()).padStart(2, '0');
+  const timeText = `${hours}:${minutes}:${seconds}`;
+
+  const locale = lang === 'id' ? 'id-ID' : 'en-US';
+  const fullDateTooltip = new Intl.DateTimeFormat(locale, {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZoneName: 'short',
+  }).format(now);
+
+  return (
+    <Tooltip content={fullDateTooltip} side="bottom">
+      <time
+        dateTime={now.toISOString()}
+        aria-label={fullDateTooltip}
+        className="hidden sm:inline-flex items-center h-[32px] px-2 font-mono text-[12px] font-medium tabular-nums tracking-[0.04em] text-[var(--text-secondary)] hover:text-[var(--text-primary)] select-none whitespace-nowrap shrink-0 transition-colors"
+      >
+        {timeText}
+      </time>
+    </Tooltip>
+  );
+};
+
 const TotaleTraxsShell: React.FC = () => {
   const {
+    authReady: vpsAuthReady,
+    isAuthenticated,
+    isSuperAdmin,
+    account,
+    pendingAccessRequestsCount,
+    logout,
+  } = useAuth();
+  const {
     user,
-    authReady,
+    authReady: vaultReady,
     vaultMeta,
     vaultSyncState,
     lastSavedIso,
@@ -107,8 +159,9 @@ const TotaleTraxsShell: React.FC = () => {
 
   const onlineGate = useOnlineGate();
 
-  const [hasEnteredWorkspace, setHasEnteredWorkspace] = useState(false);
-  const [section, setSection] = useState<MainSection>('overview');
+  const [rawSection, setSection] = useState<MainSection>('overview');
+  const section: MainSection = !isSuperAdmin && rawSection === 'admin' ? 'overview' : rawSection;
+  const [settingsInitialTab, setSettingsInitialTab] = useState<'general' | 'sync'>('general');
   const [selectedProjectId, setSelectedProjectId] = useState<string | null>(null);
   const [projectViewMode, setProjectViewMode] = useState<ProjectViewMode>('task_sheet');
   const [inspectedTask, setInspectedTask] = useState<Task | null>(null);
@@ -118,6 +171,14 @@ const TotaleTraxsShell: React.FC = () => {
   const [showGlobalSearch, setShowGlobalSearch] = useState(false);
   const [globalQuery, setGlobalQuery] = useState('');
   const [isMobile, setIsMobile] = useState(false);
+
+  const navItems = useMemo(
+    () =>
+      isSuperAdmin
+        ? [...BASE_NAV_ITEMS, { id: 'admin' as MainSection, labelKey: 'nav.admin', icon: Shield }]
+        : BASE_NAV_ITEMS,
+    [isSuperAdmin]
+  );
   const [sidebarProjectMenu, setSidebarProjectMenu] = useState<{
     projectId: string;
     x: number;
@@ -308,26 +369,26 @@ const TotaleTraxsShell: React.FC = () => {
       projectViewMode === 'task_sheet' ||
       projectViewMode === 'board');
 
-  // Hydrate Local Vault metadata before showing entry portal
-  if (!authReady) {
+  // Hydrate VPS Device Fingerprint session & Local Vault before rendering entry portal
+  if (!vpsAuthReady || !vaultReady) {
     return (
       <div className="h-[100dvh] w-full bg-[var(--bg-canvas)] text-[var(--text-primary)] flex items-center justify-center p-6">
         <div className="flex flex-col items-center gap-3">
           <TotaleTraxsLogo height={18} />
           <span className="font-mono text-[11px] text-[var(--text-tertiary)]">
-            Initializing Local Vault…
+            {lang === 'id' ? 'Memverifikasi perangkat & ruang kerja…' : 'Verifying device & workspace…'}
           </span>
         </div>
       </div>
     );
   }
 
-  // Independent Dramatic Full-Motion Dither Welcome Portal (always entry gate on Web & PWA)
-  if (!hasEnteredWorkspace) {
+  // Independent Welcome Portal when not authenticated (Auto-Login enters workspace directly!)
+  if (!isAuthenticated) {
     return (
       <WelcomePortalPage
         onlineGate={onlineGate}
-        onEnterWorkspace={() => setHasEnteredWorkspace(true)}
+        onEnterWorkspace={() => setSection('overview')}
       />
     );
   }
@@ -341,7 +402,9 @@ const TotaleTraxsShell: React.FC = () => {
           vaultMeta={vaultMeta}
           lastSavedIso={lastSavedIso}
           language={lang}
-          onReturnToPortal={() => setHasEnteredWorkspace(false)}
+          onReturnToPortal={() => {
+            void logout();
+          }}
         />
       )}
 
@@ -419,15 +482,22 @@ const TotaleTraxsShell: React.FC = () => {
                 </button>
               </Tooltip>
             )}
-            {NAV_ITEMS.map((item) => {
+            {navItems.map((item) => {
               const Icon = item.icon;
               const isActive = section === item.id;
               const label = t(item.labelKey);
+              const badgeCount =
+                item.id === 'activity'
+                  ? unreadCount
+                  : item.id === 'admin'
+                  ? pendingAccessRequestsCount
+                  : 0;
               const btn = (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => {
+                    if (item.id === 'settings') setSettingsInitialTab('general');
                     setSection(item.id);
                     if (item.id !== 'projects') setSelectedProjectId(null);
                   }}
@@ -466,14 +536,14 @@ const TotaleTraxsShell: React.FC = () => {
                     />
                     {!sidebarCollapsed && <MarqueeText>{label}</MarqueeText>}
                   </span>
-                  {!sidebarCollapsed && item.id === 'activity' && unreadCount > 0 && (
+                  {!sidebarCollapsed && badgeCount > 0 && (
                     <span className="relative z-10 font-mono text-[11px] font-semibold text-[var(--accent-primary)] tabular-nums ml-1.5 shrink-0">
-                      {unreadCount}
+                      {badgeCount}
                     </span>
                   )}
-                  {sidebarCollapsed && item.id === 'activity' && unreadCount > 0 && (
+                  {sidebarCollapsed && badgeCount > 0 && (
                     <span className="absolute top-0.5 right-0.5 z-20 min-w-[15px] h-[15px] px-1 rounded-full bg-[var(--accent-primary)] text-white font-mono text-[9px] font-semibold flex items-center justify-center leading-none ring-2 ring-[var(--bg-sidebar)] tabular-nums">
-                      {unreadCount > 9 ? '9+' : unreadCount}
+                      {badgeCount > 9 ? '9+' : badgeCount}
                     </span>
                   )}
                 </button>
@@ -611,32 +681,44 @@ const TotaleTraxsShell: React.FC = () => {
             {sidebarCollapsed ? (
               <div className="flex flex-col items-center gap-1.5">
                 <Tooltip
-                  content={`${user?.displayName || preferences.displayName || 'Operator'} · ${
-                    vaultMeta?.folderName || 'Local Vault'
+                  content={`${account?.displayName || user?.displayName || 'Operator'} · ${
+                    account?.email || vaultMeta?.folderName || 'Local Vault'
                   }`}
                   side="right"
                 >
                   <button
                     type="button"
-                    onClick={() => setSection('settings')}
-                    aria-label="Local Vault Settings"
+                    onClick={() => {
+                      setSettingsInitialTab('sync');
+                      setSection('settings');
+                    }}
+                    aria-label="Account & Device Sync Settings"
                     className="w-9 h-9 rounded-[8px] flex items-center justify-center hover:bg-[var(--bg-surface-subtle)] tactile-press"
                   >
                     <span className="w-7 h-7 rounded-[6px] bg-[var(--primary-bg)] text-[var(--primary-fg)] font-mono text-xs font-semibold flex items-center justify-center shrink-0">
-                      {(user?.displayName || preferences.displayName || 'O')
+                      {(account?.displayName || user?.displayName || 'O')
                         .charAt(0)
                         .toUpperCase()}
                     </span>
                   </button>
                 </Tooltip>
-                <Tooltip content="Lock & Return to Welcome Portal" side="right">
+                <Tooltip
+                  content={
+                    lang === 'id'
+                      ? 'Logout (data lokal tetap tersimpan)'
+                      : 'Logout (local data kept)'
+                  }
+                  side="right"
+                >
                   <button
                     type="button"
-                    onClick={() => setHasEnteredWorkspace(false)}
-                    aria-label="Lock and return to Welcome Portal"
-                    className="w-9 h-9 rounded-[8px] flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-subtle)] tactile-press"
+                    onClick={() => {
+                      void logout();
+                    }}
+                    aria-label="Logout"
+                    className="w-9 h-9 rounded-[8px] flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--red-11)] hover:bg-[var(--bg-surface-subtle)] tactile-press"
                   >
-                    <Lock className="w-3.5 h-3.5" />
+                    <LogOut className="w-3.5 h-3.5" />
                   </button>
                 </Tooltip>
               </div>
@@ -644,35 +726,47 @@ const TotaleTraxsShell: React.FC = () => {
               <div className="flex items-center gap-1">
                 <button
                   type="button"
-                  onClick={() => setSection('settings')}
+                  onClick={() => {
+                    setSettingsInitialTab('sync');
+                    setSection('settings');
+                  }}
                   className="flex-1 min-w-0 py-1.5 gap-2 px-2 rounded-[8px] text-left hover:bg-[var(--bg-surface-subtle)] tactile-press flex items-center"
                 >
                   <span className="w-7 h-7 rounded-[6px] bg-[var(--primary-bg)] text-[var(--primary-fg)] font-mono text-xs font-semibold flex items-center justify-center shrink-0">
-                    {(user?.displayName || preferences.displayName || 'O')
+                    {(account?.displayName || user?.displayName || 'O')
                       .charAt(0)
                       .toUpperCase()}
                   </span>
                   <div className="min-w-0 flex-1">
                     <MarqueeText className="text-xs font-medium text-[var(--text-primary)]">
-                      {user?.displayName || preferences.displayName || 'Workspace Owner'}
+                      {account?.displayName || user?.displayName || 'Workspace Owner'}
                     </MarqueeText>
                     <p className="text-[10px] text-[var(--text-tertiary)] truncate flex items-center gap-1">
                       <HardDrive className="w-2.5 h-2.5 shrink-0 text-[var(--accent-primary)]" />
                       <span className="truncate font-mono">
-                        {vaultMeta?.folderName || 'Local Vault'}
+                        {account?.email || vaultMeta?.folderName || 'Local Vault'}
                       </span>
                       {vaultSyncState === 'syncing' && <span>· …</span>}
                     </p>
                   </div>
                 </button>
-                <Tooltip content="Lock & Welcome Portal" side="top">
+                <Tooltip
+                  content={
+                    lang === 'id'
+                      ? 'Logout (data lokal tetap tersimpan)'
+                      : 'Logout (local data kept)'
+                  }
+                  side="top"
+                >
                   <button
                     type="button"
-                    onClick={() => setHasEnteredWorkspace(false)}
-                    aria-label="Lock and return to Welcome Portal"
-                    className="w-8 h-8 rounded-[7px] shrink-0 flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-subtle)] tactile-press"
+                    onClick={() => {
+                      void logout();
+                    }}
+                    aria-label="Logout"
+                    className="w-8 h-8 rounded-[7px] shrink-0 flex items-center justify-center text-[var(--text-secondary)] hover:text-[var(--red-11)] hover:bg-[var(--bg-surface-subtle)] tactile-press"
                   >
-                    <Lock className="w-3.5 h-3.5" />
+                    <LogOut className="w-3.5 h-3.5" />
                   </button>
                 </Tooltip>
               </div>
@@ -721,6 +815,7 @@ const TotaleTraxsShell: React.FC = () => {
                   {section === 'calendar' && t('nav.calendar')}
                   {section === 'activity' && t('nav.activity')}
                   {section === 'settings' && t('nav.settings')}
+                  {section === 'admin' && t('nav.admin')}
                 </MarqueeText>
               </div>
             </div>
@@ -731,7 +826,7 @@ const TotaleTraxsShell: React.FC = () => {
                   type="button"
                   onClick={() => setShowGlobalSearch(true)}
                   aria-label="Search workspace"
-                  className="h-[32px] sm:w-[196px] md:w-[240px] lg:w-[290px] xl:w-[340px] inline-flex items-center sm:justify-between gap-2 px-2.5 text-xs text-[var(--text-secondary)] tactile-well hover:text-[var(--text-primary)] tactile-press whitespace-nowrap"
+                  className="h-[32px] sm:w-[176px] md:w-[216px] lg:w-[260px] xl:w-[310px] inline-flex items-center sm:justify-between gap-2 px-2.5 text-xs text-[var(--text-secondary)] tactile-well hover:text-[var(--text-primary)] tactile-press whitespace-nowrap"
                 >
                   <span className="inline-flex items-center gap-2 min-w-0">
                     <Search className="w-3.5 h-3.5 shrink-0" />
@@ -745,14 +840,62 @@ const TotaleTraxsShell: React.FC = () => {
                 </button>
               </Tooltip>
 
+              {/* Minimalist Monospaced Real-Time Clock aligned with Search */}
+              <HeaderLiveClock lang={lang} />
+
+              <span
+                className="hidden sm:inline-block h-4 w-px bg-[var(--border-subtle)] shrink-0"
+                aria-hidden="true"
+              />
+
+              <Tooltip
+                content={
+                  lang === 'id'
+                    ? 'Sync antar perangkat (E2EE RAM Bridge)'
+                    : 'Cross-device sync (E2EE RAM Bridge)'
+                }
+                side="bottom"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSettingsInitialTab('sync');
+                    setSection('settings');
+                    setSelectedProjectId(null);
+                  }}
+                  className="h-[32px] inline-flex items-center gap-1.5 px-2.5 text-xs font-medium tactile-btn-secondary whitespace-nowrap shrink-0"
+                >
+                  <RefreshCw className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+                  <span className="hidden md:inline">Sync</span>
+                </button>
+              </Tooltip>
+
               <Tooltip content="Import .mpp, .xml, .xlsx, .csv, or .json" side="bottom">
                 <button
                   type="button"
                   onClick={() => setShowImportModal(true)}
-                  className="h-[32px] inline-flex items-center gap-1.5 px-3 text-xs font-semibold tactile-btn-primary whitespace-nowrap shrink-0"
+                  className="h-[32px] inline-flex items-center gap-1.5 px-2.5 sm:px-3 text-xs font-medium tactile-btn-secondary whitespace-nowrap shrink-0"
                 >
                   <Upload className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline">{t('nav.import', 'Import')}</span>
+                </button>
+              </Tooltip>
+
+              <Tooltip
+                content={lang === 'id' ? 'Buat proyek baru' : 'Create new project'}
+                side="bottom"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSection('projects');
+                    setSelectedProjectId(null);
+                    setShowNewProjectModal(true);
+                  }}
+                  className="h-[32px] inline-flex items-center gap-1.5 px-2.5 sm:px-3 text-xs font-semibold tactile-btn-primary whitespace-nowrap shrink-0"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">{lang === 'id' ? 'New' : 'New'}</span>
                 </button>
               </Tooltip>
             </div>
@@ -816,10 +959,14 @@ const TotaleTraxsShell: React.FC = () => {
 
               {section === 'settings' && (
                 <SettingsPage
+                  key={settingsInitialTab}
+                  initialSection={settingsInitialTab}
                   onOpenImport={() => setShowImportModal(true)}
-                  onLockToPortal={() => setHasEnteredWorkspace(false)}
+                  onLockToPortal={() => setSection('overview')}
                 />
               )}
+
+              {section === 'admin' && isSuperAdmin && <AdminPanelPage />}
             </Suspense>
             </div>
           </main>
@@ -842,15 +989,22 @@ const TotaleTraxsShell: React.FC = () => {
         aria-label="Mobile navigation"
         className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[var(--bg-surface)]/88 backdrop-blur-xl border-t border-[var(--border-subtle)] pb-safe"
       >
-        <div className="grid grid-cols-5 h-14 px-1.5">
-          {NAV_ITEMS.map((item) => {
+        <div className={`grid ${isSuperAdmin ? 'grid-cols-6' : 'grid-cols-5'} h-14 px-1.5`}>
+          {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = section === item.id;
+            const badgeCount =
+              item.id === 'activity'
+                ? unreadCount
+                : item.id === 'admin'
+                ? pendingAccessRequestsCount
+                : 0;
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => {
+                  if (item.id === 'settings') setSettingsInitialTab('general');
                   setSection(item.id);
                   if (item.id !== 'projects') setSelectedProjectId(null);
                 }}
@@ -871,10 +1025,12 @@ const TotaleTraxsShell: React.FC = () => {
                     isActive ? 'text-[var(--accent-primary)]' : ''
                   }`}
                 />
-                <span className="text-[10px] leading-none relative z-10">{t(item.labelKey)}</span>
-                {item.id === 'activity' && unreadCount > 0 && (
-                  <span className="absolute top-1 right-2.5 z-20 font-mono text-[9px] font-semibold text-[var(--accent-primary)]">
-                    {unreadCount > 9 ? '9+' : unreadCount}
+                <span className="text-[10px] leading-none relative z-10 truncate max-w-full px-0.5">
+                  {t(item.labelKey)}
+                </span>
+                {badgeCount > 0 && (
+                  <span className="absolute top-1 right-2 z-20 font-mono text-[9px] font-semibold text-[var(--accent-primary)]">
+                    {badgeCount > 9 ? '9+' : badgeCount}
                   </span>
                 )}
               </button>
@@ -1073,9 +1229,11 @@ export default function App() {
   return (
     <ErrorBoundary>
       <VisualStudioProvider>
-        <WorkspaceProvider>
-          <TotaleTraxsShell />
-        </WorkspaceProvider>
+        <AuthProvider>
+          <WorkspaceProvider>
+            <TotaleTraxsShell />
+          </WorkspaceProvider>
+        </AuthProvider>
       </VisualStudioProvider>
     </ErrorBoundary>
   );

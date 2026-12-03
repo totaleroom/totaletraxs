@@ -1,25 +1,28 @@
 # Totale Traxs — VPS Deployment & Operations Guide
 
-> **Target Host Profile**: **Debian 13 (Trixie)** · **2 vCPU** · **8 GB RAM** · SSD/NVMe  
-> **Supported Tracks**: **Track A — Dokploy (Recommended)** · **Track B — Manual Bare-Metal (`systemd` + Caddy / Nginx)**
+> **Target Host Profile**:
+> - **VPS #1 (App + Auth + Docs)**: **Debian 13 (Trixie)** · **2 vCPU** · **4 GB RAM** · SSD/NVMe (+ 2 GB Swap)
+> - **VPS #2 (Optional Dedicated Sync Relay)**: **Instabox** · Stateless RAM-only E2EE Transit Bridge (`SERVER_ROLE=transit`)
+> - **Supported Tracks**: **Track A — Dokploy (Recommended)** · **Track B — Manual Bare-Metal (`systemd` + Caddy / Nginx)** · **Track C — Instabox Dedicated Transit Node**
+> - **Full Schema & Hermes Audit Spec**: See [`HERMES_INFRA_AND_SCHEMA_AUDIT.md`](./HERMES_INFRA_AND_SCHEMA_AUDIT.md)
 
-This guide covers end-to-end production deployment, resource calibration, upload/proxy tuning, Firebase domain authorization, monitoring, and zero-stress rollbacks for **Totale Traxs**.
+This guide covers end-to-end production deployment, 4 GB RAM calibration, persistent auth volume mounting, Instabox split-node transit relay setup, upload/proxy tuning, and zero-stress rollbacks for **Totale Traxs**.
 
 ---
 
-## 1. Resource Budget & Capacity Calibration (2 vCPU / 8 GB RAM)
+## 1. Resource Budget & Capacity Calibration (VPS #1 · 2 vCPU / 4 GB RAM)
 
-Totale Traxs runs as a single Node.js 22 Express server serving the compiled React SPA (`dist/`) plus stateless Layer 3 API routes (`/api/health`, `/api/documents/*`, `/api/assistant/*`). Because `.mpp` and `.pdf` uploads allow up to **20 MB** payloads (28 MB JSON base64 limit), bounding Node heap memory protects your VPS against OOM spikes while leaving generous RAM for Dokploy and companion workloads.
+Totale Traxs runs as a Node.js 22 Express server serving the compiled React SPA (`dist/`), invite-only Auth/Admin metadata (`/api/auth/*`, `/api/admin/*`), Layer 3 document parsers (`/api/documents/*`), and the E2EE RAM Transit Bridge (`/api/transit/*`, local or proxied to Instabox). Bounding Node heap to **`1024 MB`** and offloading transit RAM buffers to **Instabox** keeps a 4 GB RAM host rock-solid even during 20 MB `.mpp`/`.pdf` uploads.
 
-| Host Component | Reserved RAM | Hard Limit | Notes |
+| Host Component (VPS #1) | Reserved RAM | Hard Limit | Notes |
 | :--- | :---: | :---: | :--- |
-| Debian 13 OS + Kernel + SSH | ~350 MB | — | Minimal server install |
-| Dokploy + Traefik + Docker Daemon | ~700 MB | — | Track A only |
-| **Totale Traxs Container / Service** | **512 MB** | **2.0 GB** (`1.5 vCPU`) | `NODE_OPTIONS="--max-old-space-size=1536"` |
-| Free Headroom / Companion Services | ~4.9 GB | — | Safe buffer for bursts, builds, or future sidecars |
+| Debian 13 OS + Kernel + SSH | ~300 MB | — | Minimal server install |
+| Dokploy + Traefik + Docker Daemon *(Track A)* | ~700 MB | — | Skip on Track B (`systemd` + Caddy uses ~45 MB) |
+| **Totale Traxs Container / Service** | **384 MB** | **1.5 GB** (`1.5 vCPU`) | `NODE_OPTIONS="--max-old-space-size=1024"` |
+| Free Headroom + 2 GB Swap | **~1.5–2.9 GB** | — | Required buffer for Vite production builds (~1.1 GB peak) |
 
-> [!TIP]
-> On a 2 vCPU VPS, Vite production builds briefly use ~1.2 GB RAM. If you run multiple apps on the same Dokploy host, ensure at least **2 GB swap** is enabled on Debian 13 so concurrent Docker builds never stall.
+> [!WARNING]
+> **Mandatory Swap on 4 GB RAM VPS #1**: Enable a **2 GB swap file** (see Section 5) before running Docker/Vite production builds on a 4 GB host so builds never hit OOM.
 
 ---
 
@@ -60,26 +63,36 @@ Dokploy integrates cleanly with the repository's root `Dockerfile` and `docker-c
    ```env
    NODE_ENV=production
    PORT=3000
+   SERVER_ROLE=app
    APP_URL=https://traxs.yourdomain.com
-   NODE_OPTIONS=--max-old-space-size=1536
+   NODE_OPTIONS=--max-old-space-size=1024
+   SUPER_ADMIN_EMAIL=seseruan8@gmail.com
+   SESSION_SECRET=replace_with_64_char_hex_secret
+   AUTH_DATA_DIR=/app/data
+   # Optional: point to VPS #2 (Instabox) running SERVER_ROLE=transit
+   TRANSIT_BRIDGE_URL=https://transit.yourdomain.com
+   TRANSIT_SHARED_SECRET=replace_with_shared_64_char_hex_secret
    GEMINI_API_KEY=your_gemini_key_optional
    MPP_SIDECAR_URL=
    ```
-5. **Domains**:
+5. **Persistent Auth Volume (CRITICAL)**:
+   - In Dokploy → *Advanced* → *Mounts*, attach a persistent Volume mounted at **`/app/data`** (`traxs_auth_data`).
+   - This persists `auth-registry.json` (member approvals, unique codes, bound device fingerprints) across redeploys while storing **0 bytes of user project data**.
+6. **Domains**:
    - Add `traxs.yourdomain.com`
    - Container Port: **`3000`**
    - Enable **HTTPS** (Let's Encrypt via Traefik)
-6. **Resource Limits** (Dokploy → *Advanced* → *Resources*):
+7. **Resource Limits** (Dokploy → *Advanced* → *Resources* — calibrated for 4 GB RAM VPS #1):
    - CPU Limit: `1.5` | CPU Reservation: `0.25`
-   - Memory Limit: `2048 MB` | Memory Reservation: `512 MB`
-7. **Healthcheck**:
+   - Memory Limit: `1536 MB` | Memory Reservation: `384 MB`
+8. **Healthcheck**:
    - Built directly into the `Dockerfile` (`GET http://127.0.0.1:3000/api/health` every 30s).
-8. **Auto-Deploy on Squash Merge to `main`**:
+9. **Auto-Deploy on Squash Merge to `main`**:
    - Copy the **Dokploy Deploy Webhook URL** (or enable GitHub App auto-deploy) so every Squash & Merge into `main` automatically rebuilds and rolls out with zero manual SSH steps.
-9. Click **Deploy** and verify both API health and self-hosted font delivery:
+10. Click **Deploy** and verify API health, split-node topology, and self-hosted font delivery:
    ```bash
    curl -fsS https://traxs.yourdomain.com/api/health
-   # Expected: {"ok":true,"engine":{...},"assistantAvailable":true|false}
+   # Expected: {"ok":true,"serverRole":"app","transitBridge":{"topology":"split_remote_relay",...},...}
 
    curl -fsSI https://traxs.yourdomain.com/fonts/dm-sans-normal-400-latin.woff2 | head -n 5
    # Expected: HTTP/2 200 (content-type: font/woff2)
@@ -168,11 +181,11 @@ Group=totaletraxs
 WorkingDirectory=/opt/totale-traxs
 EnvironmentFile=/opt/totale-traxs/.env
 Environment=NODE_ENV=production
-Environment=NODE_OPTIONS=--max-old-space-size=1536
+Environment=NODE_OPTIONS=--max-old-space-size=1024
 ExecStart=/usr/bin/node /opt/totale-traxs/server.ts
 Restart=always
 RestartSec=3
-MemoryMax=2G
+MemoryMax=1536M
 CPUQuota=150%
 NoNewPrivileges=true
 PrivateTmp=true
@@ -270,9 +283,34 @@ curl -fsS http://127.0.0.1:3000/api/health || {
 
 ---
 
-## 5. Optional Extensions & Production Maintenance
+## 5. Track C — Dedicated Instabox RAM Transit Sync Node (VPS #2)
 
-### Optional Swap File (Recommended on 8 GB VPS with Multiple Dokploy Services)
+To offload cross-device E2EE ciphertext RAM buffers away from VPS #1 (4 GB RAM), deploy the **exact same repository** on **VPS #2 (Instabox)** in stateless transit mode:
+
+```env
+NODE_ENV=production
+PORT=3000
+SERVER_ROLE=transit
+NODE_OPTIONS=--max-old-space-size=320
+TRANSIT_SHARED_SECRET=<exact_same_64_char_secret_as_vps_1>
+TRANSIT_MAX_DROP_MB=16
+TRANSIT_MAX_GLOBAL_MB=128
+```
+
+- **Zero Disk Persistence**: No volumes or database are needed on Instabox.
+- **Reverse Proxy Limit**: Ensure Instabox's ingress/proxy allows **`32MB`** POST bodies.
+- **Verify Instabox Node**:
+  ```bash
+  curl -fsS https://transit.yourdomain.com/api/health
+  # Expected: {"ok":true,"serverRole":"transit","transitBridge":{"topology":"dedicated_transit_node","secretConfigured":true,...}}
+  ```
+- See [`HERMES_INFRA_AND_SCHEMA_AUDIT.md`](./HERMES_INFRA_AND_SCHEMA_AUDIT.md) for RAM sizing formulas, firewall rules, and Hermes's full compatibility audit script.
+
+---
+
+## 6. Optional Extensions & Production Maintenance
+
+### Mandatory Swap File (4 GB RAM VPS #1)
 ```bash
 sudo fallocate -l 2G /swapfile
 sudo chmod 600 /swapfile

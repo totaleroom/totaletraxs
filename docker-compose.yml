@@ -1,6 +1,7 @@
 # ==============================================================================
 # Totale Traxs — Production Docker Compose Stack
-# Calibrated for Debian 13 VPS (2 vCPU · 8 GB RAM) · Compatible with Dokploy
+# Calibrated for VPS #1 Debian 13 (2 vCPU · 4 GB RAM) · Dokploy Compatible
+# Supports Split-Node Instabox E2EE RAM Transit Relay via TRANSIT_BRIDGE_URL
 # ==============================================================================
 
 services:
@@ -15,10 +16,22 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
+      SERVER_ROLE: ${SERVER_ROLE:-full}
       APP_URL: ${APP_URL:-http://localhost:3000}
+      SUPER_ADMIN_EMAIL: ${SUPER_ADMIN_EMAIL:-seseruan8@gmail.com}
+      ADMIN_BOOTSTRAP_SECRET: ${ADMIN_BOOTSTRAP_SECRET:-}
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      AUTH_DATA_DIR: /app/data
+      TRANSIT_BRIDGE_URL: ${TRANSIT_BRIDGE_URL:-}
+      TRANSIT_SHARED_SECRET: ${TRANSIT_SHARED_SECRET:-}
+      TRANSIT_MAX_DROP_MB: ${TRANSIT_MAX_DROP_MB:-16}
+      TRANSIT_MAX_GLOBAL_MB: ${TRANSIT_MAX_GLOBAL_MB:-128}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       MPP_SIDECAR_URL: ${MPP_SIDECAR_URL:-}
-      NODE_OPTIONS: "--max-old-space-size=1536"
+      NODE_OPTIONS: "--max-old-space-size=1024"
+    volumes:
+      # Persists lightweight auth-registry.json & .session-secret across redeploys (0 bytes project data)
+      - traxs_auth_data:/app/data
     healthcheck:
       test:
         [
@@ -35,10 +48,10 @@ services:
       resources:
         limits:
           cpus: "1.50"
-          memory: 2G
+          memory: 1536M
         reservations:
           cpus: "0.25"
-          memory: 512M
+          memory: 384M
     logging:
       driver: "json-file"
       options:
@@ -46,3 +59,6 @@ services:
         max-file: "3"
     security_opt:
       - no-new-privileges:true
+
+volumes:
+  traxs_auth_data:

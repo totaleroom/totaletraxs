@@ -393,7 +393,7 @@ export interface SavedProjectView {
   onlyDelayed: boolean;
 }
 
-export type MainSection = 'overview' | 'projects' | 'calendar' | 'activity' | 'settings';
+export type MainSection = 'overview' | 'projects' | 'calendar' | 'activity' | 'settings' | 'admin';
 
 export type ProjectViewMode =
   | 'overview'
