@@ -51,8 +51,21 @@ jobs:
             echo "Leaked AI Studio upload artifacts detected in dist/assets/aistudio!"
             exit 1
           fi
+          if [ ! -f dist/theme-init.js ]; then
+            echo "Missing external theme-init.js in dist/"
+            exit 1
+          fi
+          node -e "
+            const fs = require('fs');
+            const html = fs.readFileSync('dist/index.html', 'utf8');
+            const inline = [...html.matchAll(/<script\b([^>]*)>/gi)].filter((m) => !/\bsrc\s*=/i.test(m[1]));
+            if (inline.length > 0) {
+              console.error('Inline script tag detected in dist/index.html:', inline);
+              process.exit(1);
+            }
+          "
 
-      - name: Production server smoke test (/api/health & 403 bootstrap guard)
+      - name: Production server smoke test (/api/health, headers, 403 guard & 429 rate limit)
         env:
           NODE_ENV: production
           PORT: 3000
@@ -73,12 +86,50 @@ jobs:
             echo "Health check failed after 20s."
             exit 1
           fi
-          SETUP_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
+          PUBLIC_HEALTH=$(curl -fsS http://127.0.0.1:3000/api/health)
+          if [ "$PUBLIC_HEALTH" != '{"ok":true}' ]; then
+            echo "Expected minimal public /api/health {\"ok\":true}, got: $PUBLIC_HEALTH"
+            exit 1
+          fi
+          HEADERS=$(curl -fsSI http://127.0.0.1:3000/ | tr -d '\r')
+          echo "$HEADERS" | grep -qi '^x-frame-options: *DENY$'
+          echo "$HEADERS" | grep -qi '^x-content-type-options: *nosniff$'
+          echo "$HEADERS" | grep -qi '^strict-transport-security:'
+          echo "$HEADERS" | grep -qi '^content-security-policy:'
+          if echo "$HEADERS" | grep -qi '^x-powered-by:'; then
+            echo "Unexpected X-Powered-By header exposed"
+            exit 1
+          fi
+          SETUP_RES=$(curl -s -w "\n%{http_code}" \
             -X POST -H "Content-Type: application/json" \
             -d '{"email":"attacker@example.com","password":"Password123!"}' \
             http://127.0.0.1:3000/api/auth/admin/setup)
+          SETUP_CODE=$(printf '%s\n' "$SETUP_RES" | tail -n1)
+          SETUP_BODY=$(printf '%s\n' "$SETUP_RES" | sed '$d')
           if [ "$SETUP_CODE" -ne 403 ]; then
             echo "Expected HTTP 403 on production /api/auth/admin/setup, got $SETUP_CODE"
             exit 1
           fi
-          echo "Production health & CLI-only bootstrap guard passed."
+          if echo "$SETUP_BODY" | grep -qiE 'VPS2|admin:bootstrap'; then
+            echo "Internal host or CLI detail leaked in /api/auth/admin/setup response: $SETUP_BODY"
+            exit 1
+          fi
+          for attempt in 1 2 3 4 5; do
+            CODE=$(curl -s -o /dev/null -w "%{http_code}" \
+              -X POST -H "Content-Type: application/json" \
+              -d '{"email":"attacker@example.com","password":"wrong"}' \
+              http://127.0.0.1:3000/api/auth/admin/login)
+            if [ "$CODE" -ne 401 ]; then
+              echo "Expected HTTP 401 on admin login attempt $attempt, got $CODE"
+              exit 1
+            fi
+          done
+          SIXTH_CODE=$(curl -s -o /dev/null -w "%{http_code}" \
+            -X POST -H "Content-Type: application/json" \
+            -d '{"email":"attacker@example.com","password":"wrong"}' \
+            http://127.0.0.1:3000/api/auth/admin/login)
+          if [ "$SIXTH_CODE" -ne 429 ]; then
+            echo "Expected HTTP 429 on 6th admin login attempt, got $SIXTH_CODE"
+            exit 1
+          fi
+          echo "Production health, security headers, 403 guard & 429 rate-limit smoke tests passed."

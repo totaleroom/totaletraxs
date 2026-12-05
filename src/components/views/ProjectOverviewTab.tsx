@@ -19,6 +19,7 @@ import {
   Task,
   TaskStatus,
 } from '../../types/project';
+import { useAuth } from '../../context/AuthContext';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import {
   addDays,
@@ -68,6 +69,7 @@ export const ProjectOverviewTab: React.FC<ProjectOverviewTabProps> = ({
   onSelectTask,
   onOpenAssistant,
 }) => {
+  const { sessionToken } = useAuth();
   const { activityLogs, preferences, createTask, saveBaselineSnapshot, pushToast } = useWorkspace();
   const lang = preferences.language || 'en';
   const [engineStatus, setEngineStatus] = useState<DocumentEngineStatus | null>(null);
@@ -83,7 +85,9 @@ export const ProjectOverviewTab: React.FC<ProjectOverviewTabProps> = ({
 
   useEffect(() => {
     let active = true;
-    fetch('/api/health')
+    fetch('/api/health', {
+      headers: sessionToken ? { Authorization: `Bearer ${sessionToken}` } : undefined,
+    })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (active && data?.engine) setEngineStatus(data.engine as DocumentEngineStatus);
@@ -94,7 +98,7 @@ export const ProjectOverviewTab: React.FC<ProjectOverviewTabProps> = ({
     return () => {
       active = false;
     };
-  }, []);
+  }, [sessionToken]);
 
   const today = todayIsoDate();
   const weekAhead = addDays(today, 7);

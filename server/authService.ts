@@ -71,6 +71,7 @@ export interface SessionTokenPayload {
   fpHash: string;
   sv?: number;
   iat: number;
+  exp?: number;
 }
 
 export interface PublicDeviceSummary {
@@ -125,8 +126,24 @@ const DEFAULT_SUPER_ADMIN_EMAIL = (
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
-// Lightweight in-memory rate limiter for auth endpoints
+// Bounded in-memory rate limiter for auth and API endpoints
+const MAX_RATE_LIMIT_BUCKETS = 10_000;
 const rateLimitBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function pruneExpiredRateLimitBuckets(now = Date.now()): void {
+  for (const [key, entry] of rateLimitBuckets.entries()) {
+    if (entry.resetAt <= now) {
+      rateLimitBuckets.delete(key);
+    }
+  }
+}
+
+const rateLimitSweepTimer = setInterval(() => {
+  pruneExpiredRateLimitBuckets();
+}, 5 * 60 * 1000);
+if (typeof rateLimitSweepTimer.unref === 'function') {
+  rateLimitSweepTimer.unref();
+}
 
 export function checkAuthRateLimit(
   ipKey: string,
@@ -136,6 +153,15 @@ export function checkAuthRateLimit(
   const now = Date.now();
   const existing = rateLimitBuckets.get(ipKey);
   if (!existing || existing.resetAt <= now) {
+    if (!existing && rateLimitBuckets.size >= MAX_RATE_LIMIT_BUCKETS) {
+      pruneExpiredRateLimitBuckets(now);
+      if (rateLimitBuckets.size >= MAX_RATE_LIMIT_BUCKETS) {
+        const oldestKey = rateLimitBuckets.keys().next().value;
+        if (oldestKey !== undefined) {
+          rateLimitBuckets.delete(oldestKey);
+        }
+      }
+    }
     rateLimitBuckets.set(ipKey, { count: 1, resetAt: now + windowMs });
     return { allowed: true, retryAfterSec: 0 };
   }
@@ -147,6 +173,103 @@ export function checkAuthRateLimit(
     };
   }
   return { allowed: true, retryAfterSec: 0 };
+}
+
+// Progressive cross-IP global lockout for Super Admin login attempts
+const ADMIN_LOCKOUT_THRESHOLD = 5;
+const ADMIN_LOCKOUT_IDLE_RESET_MS = 30 * 60 * 1000;
+const ADMIN_LOCKOUT_DURATIONS_MS = [5 * 60 * 1000, 15 * 60 * 1000, 30 * 60 * 1000];
+
+const adminLockoutState = {
+  consecutiveFailures: 0,
+  lockedUntilMs: 0,
+  lastFailureAtMs: 0,
+  escalationLevel: 0,
+};
+
+export function checkAdminLoginLockout(): { locked: boolean; retryAfterSec: number } {
+  const now = Date.now();
+  if (now < adminLockoutState.lockedUntilMs) {
+    return {
+      locked: true,
+      retryAfterSec: Math.max(1, Math.ceil((adminLockoutState.lockedUntilMs - now) / 1000)),
+    };
+  }
+  if (
+    adminLockoutState.lastFailureAtMs > 0 &&
+    now - adminLockoutState.lastFailureAtMs > ADMIN_LOCKOUT_IDLE_RESET_MS
+  ) {
+    adminLockoutState.consecutiveFailures = 0;
+    adminLockoutState.escalationLevel = 0;
+    adminLockoutState.lockedUntilMs = 0;
+  }
+  return { locked: false, retryAfterSec: 0 };
+}
+
+export function recordAdminLoginFailure(clientIp: string): {
+  locked: boolean;
+  retryAfterSec: number;
+  consecutiveFailures: number;
+} {
+  const now = Date.now();
+  if (
+    adminLockoutState.lockedUntilMs <= now &&
+    adminLockoutState.lastFailureAtMs > 0 &&
+    now - adminLockoutState.lastFailureAtMs > ADMIN_LOCKOUT_IDLE_RESET_MS
+  ) {
+    adminLockoutState.consecutiveFailures = 0;
+    adminLockoutState.escalationLevel = 0;
+  }
+
+  adminLockoutState.consecutiveFailures += 1;
+  adminLockoutState.lastFailureAtMs = now;
+
+  if (adminLockoutState.consecutiveFailures >= ADMIN_LOCKOUT_THRESHOLD) {
+    const durationMs =
+      ADMIN_LOCKOUT_DURATIONS_MS[
+        Math.min(adminLockoutState.escalationLevel, ADMIN_LOCKOUT_DURATIONS_MS.length - 1)
+      ];
+    adminLockoutState.lockedUntilMs = now + durationMs;
+    adminLockoutState.escalationLevel = Math.min(
+      adminLockoutState.escalationLevel + 1,
+      ADMIN_LOCKOUT_DURATIONS_MS.length - 1
+    );
+    adminLockoutState.consecutiveFailures = 0;
+    console.warn(
+      JSON.stringify({
+        event: 'admin_login_lockout',
+        ip: clientIp,
+        lockoutSec: Math.round(durationMs / 1000),
+        escalationLevel: adminLockoutState.escalationLevel,
+        at: new Date(now).toISOString(),
+      })
+    );
+  } else {
+    console.warn(
+      JSON.stringify({
+        event: 'admin_login_failed',
+        ip: clientIp,
+        consecutiveFailures: adminLockoutState.consecutiveFailures,
+        at: new Date(now).toISOString(),
+      })
+    );
+  }
+
+  const isLocked = adminLockoutState.lockedUntilMs > now;
+  return {
+    locked: isLocked,
+    retryAfterSec: isLocked
+      ? Math.max(1, Math.ceil((adminLockoutState.lockedUntilMs - now) / 1000))
+      : 0,
+    consecutiveFailures: adminLockoutState.consecutiveFailures,
+  };
+}
+
+export function resetAdminLoginFailures(): void {
+  adminLockoutState.consecutiveFailures = 0;
+  adminLockoutState.lockedUntilMs = 0;
+  adminLockoutState.lastFailureAtMs = 0;
+  adminLockoutState.escalationLevel = 0;
 }
 
 function ensureDataDir(): void {
@@ -194,6 +317,15 @@ function getPurposeKey(purpose: SecretPurpose): Buffer {
     .digest();
   derivedKeyCache.set(purpose, derived);
   return derived;
+}
+
+let cachedDummyScryptHash: string | null = null;
+
+function getDummyScryptHash(): string {
+  if (!cachedDummyScryptHash) {
+    cachedDummyScryptHash = hashPasswordScrypt(crypto.randomBytes(24).toString('hex'));
+  }
+  return cachedDummyScryptHash;
 }
 
 function hashPasswordScrypt(password: string): string {
@@ -447,8 +579,28 @@ function saveRegistry(data: AuthRegistryFile): void {
   fs.renameSync(tmpFile, REGISTRY_FILE);
 }
 
+const SUPER_ADMIN_SESSION_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const MEMBER_SESSION_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+
+function resolveSessionMaxAgeMs(role: AccountRole): number {
+  const defaultMaxAge =
+    role === 'super_admin' ? SUPER_ADMIN_SESSION_MAX_AGE_MS : MEMBER_SESSION_MAX_AGE_MS;
+  if (process.env.NODE_ENV !== 'production' && process.env.SESSION_MAX_AGE_MS) {
+    const override = Number(process.env.SESSION_MAX_AGE_MS);
+    if (Number.isFinite(override) && override > 0 && override <= MEMBER_SESSION_MAX_AGE_MS) {
+      return override;
+    }
+  }
+  return defaultMaxAge;
+}
+
 export function signSessionToken(payload: SessionTokenPayload): string {
-  const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const roleMaxAge = resolveSessionMaxAgeMs(payload.role);
+  const signedPayload: SessionTokenPayload = {
+    ...payload,
+    exp: payload.exp ?? payload.iat + roleMaxAge,
+  };
+  const encoded = Buffer.from(JSON.stringify(signedPayload), 'utf8').toString('base64url');
   const sig = crypto
     .createHmac('sha256', getPurposeKey('session_sign'))
     .update(encoded)
@@ -474,7 +626,28 @@ export function verifySessionTokenRaw(token: string | undefined): SessionTokenPa
     const parsed = JSON.parse(
       Buffer.from(encoded, 'base64url').toString('utf8')
     ) as SessionTokenPayload;
-    if (!parsed.sid || !parsed.accountId || !parsed.deviceId || !parsed.fpHash || !parsed.role) {
+    if (
+      !parsed.sid ||
+      !parsed.accountId ||
+      !parsed.deviceId ||
+      !parsed.fpHash ||
+      !parsed.role ||
+      typeof parsed.iat !== 'number' ||
+      !Number.isFinite(parsed.iat)
+    ) {
+      return null;
+    }
+    const now = Date.now();
+    if (parsed.iat > now + 60_000) {
+      return null;
+    }
+    const roleMaxAge = resolveSessionMaxAgeMs(parsed.role);
+    const maxAllowedExp = parsed.iat + roleMaxAge;
+    const effectiveExp =
+      typeof parsed.exp === 'number' && Number.isFinite(parsed.exp)
+        ? Math.min(parsed.exp, maxAllowedExp)
+        : maxAllowedExp;
+    if (now > effectiveExp) {
       return null;
     }
     return parsed;
@@ -559,10 +732,11 @@ export function getBootstrapStatus(): {
   cliBootstrapRequired: boolean;
 } {
   const reg = loadRegistry();
+  const adminInitialized = Boolean(reg.adminCredential);
   const configuredEmail = reg.adminCredential?.email || DEFAULT_SUPER_ADMIN_EMAIL;
   return {
-    adminInitialized: Boolean(reg.adminCredential),
-    superAdminEmailHint: maskEmail(configuredEmail),
+    adminInitialized,
+    superAdminEmailHint: adminInitialized ? '' : maskEmail(configuredEmail),
     inviteOnly: true,
     cliBootstrapRequired: process.env.NODE_ENV === 'production',
   };
@@ -667,35 +841,23 @@ export function requestMemberAccess(input: {
     return { ok: false, message: '', error: 'Masukkan alamat email yang valid.' };
   }
 
+  const uniformResponse = {
+    ok: true,
+    status: 'pending' as AccountStatus,
+    message:
+      'Permintaan akses telah diterima. Jika disetujui atau akun sudah aktif, ikuti instruksi dan Kode Unik dari Administrator.',
+  };
+
   const reg = loadRegistry();
   const existing = reg.accounts.find((a) => a.email === email);
   if (existing) {
-    if (existing.status === 'active') {
-      return {
-        ok: true,
-        status: 'active',
-        message:
-          'Email ini sudah aktif. Gunakan Kode Unik yang dikirim Administrator atau masuk otomatis dari perangkat terdaftar.',
-      };
+    if (existing.status === 'pending') {
+      existing.displayName = displayName;
+      existing.workspaceLabel = workspaceLabel || existing.workspaceLabel;
+      existing.note = note || existing.note;
+      saveRegistry(reg);
     }
-    if (existing.status === 'suspended') {
-      return {
-        ok: false,
-        status: 'suspended',
-        message: '',
-        error: 'Akun dengan email ini sedang ditangguhkan. Hubungi Administrator.',
-      };
-    }
-    existing.displayName = displayName;
-    existing.workspaceLabel = workspaceLabel || existing.workspaceLabel;
-    existing.note = note || existing.note;
-    saveRegistry(reg);
-    return {
-      ok: true,
-      status: 'pending',
-      message:
-        'Permintaan akses Anda sudah berada di antrean Administrator. Begitu disetujui, Administrator akan mengirimkan Kode Unik untuk aktivasi perangkat Anda.',
-    };
+    return uniformResponse;
   }
 
   const nowIso = new Date().toISOString();
@@ -716,12 +878,7 @@ export function requestMemberAccess(input: {
   reg.accounts.unshift(acc);
   saveRegistry(reg);
 
-  return {
-    ok: true,
-    status: 'pending',
-    message:
-      'Permintaan akses berhasil dikirim ke Panel Administrator. Setelah diaktifkan, masukkan Kode Unik yang Anda terima untuk mengikat perangkat ini.',
-  };
+  return uniformResponse;
 }
 
 export function activateDeviceWithUniqueCode(input: {
@@ -1187,11 +1344,13 @@ export function setupInitialSuperAdmin(input: {
   | { ok: true; token: string; account: PublicAccountSummary; device: PublicDeviceSummary }
   | { ok: false; status?: number; error: string } {
   if (process.env.NODE_ENV === 'production') {
+    console.warn(
+      '[Traxs Auth] Blocked HTTP /api/auth/admin/setup in production. Use local CLI admin:bootstrap if initialization is needed.'
+    );
     return {
       ok: false,
       status: 403,
-      error:
-        'Inisialisasi Super Admin lewat web dinonaktifkan di produksi. Jalankan "npm run admin:bootstrap" langsung via CLI lokal di VPS2.',
+      error: 'Inisialisasi Super Admin melalui web dinonaktifkan di lingkungan produksi.',
     };
   }
 
@@ -1296,21 +1455,26 @@ export function loginSuperAdmin(input: {
   | { ok: false; error: string } {
   const reg = loadRegistry();
   if (!reg.adminCredential) {
+    if (process.env.NODE_ENV === 'production') {
+      console.warn('[Traxs Auth] Super Admin login attempted before local CLI initialization.');
+    }
     return {
       ok: false,
       error:
         process.env.NODE_ENV === 'production'
-          ? 'Super Admin belum diinisialisasi. Jalankan "npm run admin:bootstrap" langsung via CLI lokal di VPS2.'
+          ? 'Autentikasi Super Admin belum tersedia. Hubungi administrator sistem.'
           : 'Password Super Admin belum disiapkan. Lakukan inisialisasi Super Admin terlebih dahulu.',
     };
   }
 
   const email = normalizeEmail(input.email);
   const password = (input.password || '').trim();
-  if (email !== normalizeEmail(reg.adminCredential.email)) {
-    return { ok: false, error: 'Email atau password Super Admin tidak valid.' };
-  }
-  if (!verifyPasswordScrypt(password, reg.adminCredential.passwordHash)) {
+  const emailMatches = email === normalizeEmail(reg.adminCredential.email);
+  const passwordValid = verifyPasswordScrypt(
+    password,
+    emailMatches ? reg.adminCredential.passwordHash : getDummyScryptHash()
+  );
+  if (!emailMatches || !passwordValid) {
     return { ok: false, error: 'Email atau password Super Admin tidak valid.' };
   }
 

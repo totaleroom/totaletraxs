@@ -1009,11 +1009,10 @@ export const WelcomePortalPage: React.FC<WelcomePortalPageProps> = ({
                     </div>
                     <div className="p-3 rounded-[8px] border border-[var(--border-strong)] bg-[var(--bg-surface-subtle)] space-y-2 text-xs">
                       <p className="font-medium text-[var(--text-primary)]">
-                        {isId ? 'Jalankan perintah berikut di container VPS2:' : 'Run inside the VPS2 container:'}
+                        {isId
+                          ? 'Inisialisasi Super Admin dilakukan melalui CLI lokal oleh administrator server.'
+                          : 'Initial Super Admin setup must be executed via local server CLI by the system administrator.'}
                       </p>
-                      <code className="block px-2.5 py-2 rounded-[6px] bg-[var(--bg-canvas)] border border-[var(--border-subtle)] font-mono text-[11px] text-[var(--text-primary)] select-all break-all">
-                        npm run admin:bootstrap -- --email admin@domain.com
-                      </code>
                       <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
                         {isId
                           ? 'Setelah selesai di terminal, muat ulang halaman ini untuk masuk menggunakan email dan kata sandi Super Admin Anda.'

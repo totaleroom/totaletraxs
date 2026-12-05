@@ -29,6 +29,7 @@ import {
   adminRevokeDevice,
   adminUpdateAccount,
   AuthRegistryCorruptionError,
+  checkAdminLoginLockout,
   checkAuthRateLimit,
   getAdminOverview,
   getBootstrapStatus,
@@ -36,7 +37,9 @@ import {
   loginSuperAdmin,
   type PublicAccountSummary,
   type PublicDeviceSummary,
+  recordAdminLoginFailure,
   requestMemberAccess,
+  resetAdminLoginFailures,
   revokeAuthenticatedSession,
   type SessionTokenPayload,
   setupInitialSuperAdmin,
@@ -104,13 +107,48 @@ function constantTimeSecretEqual(candidate: string, expected: string): boolean {
   return crypto.timingSafeEqual(a, b);
 }
 
+function sendRateLimitError(res: express.Response, retryAfterSec: number, error: string): void {
+  res.setHeader('Retry-After', String(retryAfterSec));
+  res.status(429).json({ error });
+}
+
 async function startServer() {
   const app = express();
+  app.disable('x-powered-by');
   const httpServer = http.createServer(app);
   const PORT = Number(process.env.PORT) || 3000;
   const serverRole = resolveServerRole();
   const remoteTransitBridgeUrl = getValidatedTransitBridgeUrl();
   const transitSharedSecret = (process.env.TRANSIT_SHARED_SECRET || '').trim();
+  const isProduction = process.env.NODE_ENV === 'production';
+
+  const hasValidOperatorSecret = (req: express.Request): boolean => {
+    if (!transitSharedSecret || transitSharedSecret.length < 16) return false;
+    const incoming = String(req.headers['x-transit-secret'] || '');
+    return constantTimeSecretEqual(incoming, transitSharedSecret);
+  };
+
+  // Global security headers across all server roles (app, full, transit)
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader(
+      'Permissions-Policy',
+      'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()'
+    );
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+    if (isProduction) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+      res.setHeader(
+        'Content-Security-Policy',
+        serverRole === 'transit'
+          ? "default-src 'none'; frame-ancestors 'none'"
+          : "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self' blob:; manifest-src 'self'"
+      );
+    }
+    next();
+  });
 
   // Configure proxy trust explicitly (default 1 hop for Traefik/Nginx in production; false in local direct dev)
   const rawTrustProxy = (process.env.TRUST_PROXY || '').trim().toLowerCase();
@@ -118,33 +156,35 @@ async function startServer() {
     app.set('trust proxy', false);
   } else if (rawTrustProxy && /^\d+$/.test(rawTrustProxy)) {
     app.set('trust proxy', Number(rawTrustProxy));
-  } else if (process.env.NODE_ENV === 'production') {
+  } else if (isProduction) {
     app.set('trust proxy', 1);
   }
 
   app.use(express.json({ limit: '28mb' }));
 
-  // === Dedicated Instabox Transit Node Mode (SERVER_ROLE=transit) ===
+  // === Dedicated Transit Node Mode (SERVER_ROLE=transit) ===
   // Stateless, 100% RAM-only E2EE ciphertext drop-box; exposes zero SPA or auth storage.
   if (serverRole === 'transit') {
     const requireTransitSharedSecret: express.RequestHandler = (req, res, next) => {
       if (!transitSharedSecret || transitSharedSecret.length < 16) {
         res.status(503).json({
-          error:
-            'TRANSIT_SHARED_SECRET (>= 16 chars) belum dikonfigurasi pada node Instabox Transit.',
+          error: 'Layanan transit belum dikonfigurasi.',
         });
         return;
       }
-      const incoming = String(req.headers['x-transit-secret'] || '');
-      if (!constantTimeSecretEqual(incoming, transitSharedSecret)) {
+      if (!hasValidOperatorSecret(req)) {
         res.status(401).json({ error: 'Unauthorized transit relay request.' });
         return;
       }
       next();
     };
 
-    app.get('/api/health', (_req, res) => {
+    app.get('/api/health', (req, res) => {
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+      if (!hasValidOperatorSecret(req)) {
+        res.json({ ok: true });
+        return;
+      }
       res.json({
         ok: true,
         serverRole: 'transit',
@@ -234,11 +274,11 @@ async function startServer() {
     });
 
     app.use((_req, res) => {
-      res.status(404).json({ error: 'Instabox transit node serves /api/health and /internal/transit/* only.' });
+      res.status(404).json({ error: 'Not found.' });
     });
 
     httpServer.listen(PORT, '0.0.0.0', () => {
-      console.log(`Totale Traxs Instabox RAM Transit Node listening on http://0.0.0.0:${PORT}`);
+      console.log(`Totale Traxs RAM Transit Node listening on http://0.0.0.0:${PORT}`);
     });
     return;
   }
@@ -309,6 +349,10 @@ async function startServer() {
     try {
       const resp = await fetch(`${remoteTransitBridgeUrl}/api/health`, {
         method: 'GET',
+        headers:
+          transitSharedSecret.length >= 16
+            ? { 'X-Transit-Secret': transitSharedSecret }
+            : undefined,
         signal: AbortSignal.timeout(2500),
       });
       const latencyMs = Date.now() - started;
@@ -340,26 +384,49 @@ async function startServer() {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     res.setHeader('Pragma', 'no-cache');
     res.setHeader('Expires', '0');
-    const forceProbe = req.query.probe === '1' || req.query.probe === 'true';
-    const probe = await probeRemoteTransitNode(forceProbe);
-    res.json({
-      ok: true,
-      serverRole,
-      serverTimeIso: new Date().toISOString(),
-      engine: getDocumentEngineStatus(),
-      transitBridge: {
-        ...getTransitBridgeStats(),
-        topology: remoteTransitBridgeUrl ? 'split_remote_relay' : 'local_ram_only',
-        remoteRelayConfigured: Boolean(remoteTransitBridgeUrl),
-        remoteRelayReachable: remoteTransitBridgeUrl ? probe.reachable : null,
-        remoteRelayStatus: probe.status,
-        remoteRelayLatencyMs: probe.latencyMs,
-        ...(probe.error ? { remoteRelayError: probe.error } : {}),
-      },
-      assistantAvailable: Boolean(
-        process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY'
-      ),
-    });
+
+    const hasOperatorSecret = hasValidOperatorSecret(req);
+    const token = extractBearerToken(req);
+    const verified = token ? verifyAuthenticatedSession(token) : null;
+    const isSuperAdmin = Boolean(verified?.ok && verified.account.role === 'super_admin');
+    const isMember = Boolean(verified?.ok);
+
+    const assistantAvailable = Boolean(
+      process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY !== 'MY_GEMINI_API_KEY'
+    );
+
+    if (hasOperatorSecret || isSuperAdmin) {
+      const forceProbe = req.query.probe === '1' || req.query.probe === 'true';
+      const probe = await probeRemoteTransitNode(forceProbe);
+      res.json({
+        ok: true,
+        serverRole,
+        serverTimeIso: new Date().toISOString(),
+        engine: getDocumentEngineStatus(),
+        transitBridge: {
+          ...getTransitBridgeStats(),
+          topology: remoteTransitBridgeUrl ? 'split_remote_relay' : 'local_ram_only',
+          remoteRelayConfigured: Boolean(remoteTransitBridgeUrl),
+          remoteRelayReachable: remoteTransitBridgeUrl ? probe.reachable : null,
+          remoteRelayStatus: probe.status,
+          remoteRelayLatencyMs: probe.latencyMs,
+          ...(probe.error ? { remoteRelayError: probe.error } : {}),
+        },
+        assistantAvailable,
+      });
+      return;
+    }
+
+    if (isMember) {
+      res.json({
+        ok: true,
+        engine: getDocumentEngineStatus(),
+        assistantAvailable,
+      });
+      return;
+    }
+
+    res.json({ ok: true });
   });
 
   // === Auth, Unique Code & Device Fingerprint Routes ===
@@ -369,9 +436,13 @@ async function startServer() {
     try {
       res.json(getBootstrapStatus());
     } catch (err) {
+      console.error(
+        '[Traxs Auth] Bootstrap status failure:',
+        err instanceof Error ? err.message : err
+      );
       if (err instanceof AuthRegistryCorruptionError) {
         res.status(503).json({
-          error: 'Auth registry rusak dan ditolak reset otomatis demi keamanan. Periksa backup forensik di volume VPS2.',
+          error: 'Layanan autentikasi sementara tidak tersedia.',
         });
         return;
       }
@@ -382,9 +453,11 @@ async function startServer() {
   app.post('/api/auth/request-access', (req, res) => {
     const rl = checkAuthRateLimit(`req:${getClientIp(req)}`, 15);
     if (!rl.allowed) {
-      res.status(429).json({
-        error: `Terlalu banyak percobaan. Coba lagi dalam ${rl.retryAfterSec} detik.`,
-      });
+      sendRateLimitError(
+        res,
+        rl.retryAfterSec,
+        `Terlalu banyak percobaan. Coba lagi dalam ${rl.retryAfterSec} detik.`
+      );
       return;
     }
     const { displayName, email, workspaceLabel, note } = (req.body || {}) as {
@@ -407,11 +480,23 @@ async function startServer() {
   });
 
   app.post('/api/auth/activate-device', (req, res) => {
-    const rl = checkAuthRateLimit(`act:${getClientIp(req)}`, 20);
-    if (!rl.allowed) {
-      res.status(429).json({
-        error: `Terlalu banyak percobaan kode. Coba lagi dalam ${rl.retryAfterSec} detik.`,
-      });
+    const clientIp = getClientIp(req);
+    const ipLimit = checkAuthRateLimit(`act:${clientIp}`, 8, 15 * 60 * 1000);
+    if (!ipLimit.allowed) {
+      sendRateLimitError(
+        res,
+        ipLimit.retryAfterSec,
+        `Terlalu banyak percobaan kode. Coba lagi dalam ${ipLimit.retryAfterSec} detik.`
+      );
+      return;
+    }
+    const globalLimit = checkAuthRateLimit('act_global', 40, 15 * 60 * 1000);
+    if (!globalLimit.allowed) {
+      sendRateLimitError(
+        res,
+        globalLimit.retryAfterSec,
+        `Terlalu banyak percobaan kode. Coba lagi dalam ${globalLimit.retryAfterSec} detik.`
+      );
       return;
     }
     const body = (req.body || {}) as {
@@ -442,11 +527,13 @@ async function startServer() {
   });
 
   app.post('/api/auth/fingerprint-login', (req, res) => {
-    const rl = checkAuthRateLimit(`fp:${getClientIp(req)}`, 25);
+    const rl = checkAuthRateLimit(`fp:${getClientIp(req)}`, 15, 15 * 60 * 1000);
     if (!rl.allowed) {
-      res.status(429).json({
-        error: `Terlalu banyak percobaan login. Coba lagi dalam ${rl.retryAfterSec} detik.`,
-      });
+      sendRateLimitError(
+        res,
+        rl.retryAfterSec,
+        `Terlalu banyak percobaan login. Coba lagi dalam ${rl.retryAfterSec} detik.`
+      );
       return;
     }
     const body = (req.body || {}) as {
@@ -467,6 +554,15 @@ async function startServer() {
   });
 
   app.post('/api/auth/verify-session', (req, res) => {
+    const rl = checkAuthRateLimit(`verify:${getClientIp(req)}`, 120, 10 * 60 * 1000);
+    if (!rl.allowed) {
+      sendRateLimitError(
+        res,
+        rl.retryAfterSec,
+        `Terlalu banyak permintaan verifikasi sesi. Coba lagi dalam ${rl.retryAfterSec} detik.`
+      );
+      return;
+    }
     const token = extractBearerToken(req);
     const body = (req.body || {}) as {
       deviceId?: string;
@@ -491,7 +587,7 @@ async function startServer() {
   app.post('/api/auth/admin/setup', (req, res) => {
     const rl = checkAuthRateLimit(`adm_setup:${getClientIp(req)}`, 10);
     if (!rl.allowed) {
-      res.status(429).json({ error: `Coba lagi dalam ${rl.retryAfterSec} detik.` });
+      sendRateLimitError(res, rl.retryAfterSec, `Coba lagi dalam ${rl.retryAfterSec} detik.`);
       return;
     }
     const body = (req.body || {}) as {
@@ -520,11 +616,23 @@ async function startServer() {
   });
 
   app.post('/api/auth/admin/login', (req, res) => {
-    const rl = checkAuthRateLimit(`adm_login:${getClientIp(req)}`, 15);
+    const clientIp = getClientIp(req);
+    const rl = checkAuthRateLimit(`adm_login:${clientIp}`, 5, 15 * 60 * 1000);
     if (!rl.allowed) {
-      res.status(429).json({
-        error: `Terlalu banyak percobaan login Admin. Coba lagi dalam ${rl.retryAfterSec} detik.`,
-      });
+      sendRateLimitError(
+        res,
+        rl.retryAfterSec,
+        `Terlalu banyak percobaan login Admin. Coba lagi dalam ${rl.retryAfterSec} detik.`
+      );
+      return;
+    }
+    const lockout = checkAdminLoginLockout();
+    if (lockout.locked) {
+      sendRateLimitError(
+        res,
+        lockout.retryAfterSec,
+        `Login Admin dikunci sementara karena terlalu banyak percobaan gagal. Coba lagi dalam ${lockout.retryAfterSec} detik.`
+      );
       return;
     }
     const body = (req.body || {}) as {
@@ -544,13 +652,24 @@ async function startServer() {
       platform: body.platform,
     });
     if (!result.ok) {
+      recordAdminLoginFailure(clientIp);
       res.status(401).json({ error: result.error });
       return;
     }
+    resetAdminLoginFailures();
     res.json(result);
   });
 
   app.post('/api/auth/logout', (req, res) => {
+    const rl = checkAuthRateLimit(`logout:${getClientIp(req)}`, 30, 10 * 60 * 1000);
+    if (!rl.allowed) {
+      sendRateLimitError(
+        res,
+        rl.retryAfterSec,
+        `Terlalu banyak permintaan logout. Coba lagi dalam ${rl.retryAfterSec} detik.`
+      );
+      return;
+    }
     const token = extractBearerToken(req);
     const result = revokeAuthenticatedSession(token);
     res.json({ ok: true, revoked: result.revoked });
@@ -709,7 +828,7 @@ async function startServer() {
     if (!remoteTransitBridgeUrl) return false;
     if (!transitSharedSecret || transitSharedSecret.length < 16) {
       res.status(503).json({
-        error: 'TRANSIT_SHARED_SECRET (>= 16 chars) wajib diisi saat TRANSIT_BRIDGE_URL aktif.',
+        error: 'Layanan sinkronisasi jarak jauh belum dikonfigurasi dengan benar.',
       });
       return true;
     }
@@ -733,28 +852,42 @@ async function startServer() {
       });
 
       const payload = await upstream.json().catch(() => ({
-        error: 'Respon tidak valid dari node Instabox Transit.',
+        error: 'Respon tidak valid dari node sinkronisasi.',
       }));
       res.status(upstream.status).json(payload);
     } catch (err) {
       const isTimeout = err instanceof Error && err.name === 'TimeoutError';
       res.status(isTimeout ? 504 : 502).json({
         error: isTimeout
-          ? 'Node Instabox Transit timeout saat memproses paket sync.'
-          : 'Node Instabox Transit tidak dapat dijangkau dari VPS utama.',
+          ? 'Node sinkronisasi timeout saat memproses paket sync.'
+          : 'Node sinkronisasi tidak dapat dijangkau sementara.',
       });
     }
     return true;
   }
 
-  app.get('/api/transit/status', requireAuthenticatedMember, async (req, res) => {
+  const requireTransitRateLimit: express.RequestHandler = (req, res, next) => {
+    const auth = (req as AuthenticatedRequest).auth!;
+    const rl = checkAuthRateLimit(`transit:${auth.account.id}:${getClientIp(req)}`, 60, 10 * 60 * 1000);
+    if (!rl.allowed) {
+      sendRateLimitError(
+        res,
+        rl.retryAfterSec,
+        `Terlalu banyak permintaan sinkronisasi. Coba lagi dalam ${rl.retryAfterSec} detik.`
+      );
+      return;
+    }
+    next();
+  };
+
+  app.get('/api/transit/status', requireAuthenticatedMember, requireTransitRateLimit, async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const auth = (req as AuthenticatedRequest).auth!;
     if (await proxyToRemoteTransitNode(res, 'GET', '/internal/transit/status', auth)) return;
     res.json(getTransitDropStatus(auth.account.id));
   });
 
-  app.post('/api/transit/push', requireAuthenticatedMember, async (req, res) => {
+  app.post('/api/transit/push', requireAuthenticatedMember, requireTransitRateLimit, async (req, res) => {
     const auth = (req as AuthenticatedRequest).auth!;
     const { envelope, ttlMinutes } = (req.body || {}) as {
       envelope?: TransitEnvelopePayload;
@@ -786,7 +919,7 @@ async function startServer() {
     res.json(result);
   });
 
-  app.post('/api/transit/pull', requireAuthenticatedMember, async (req, res) => {
+  app.post('/api/transit/pull', requireAuthenticatedMember, requireTransitRateLimit, async (req, res) => {
     const auth = (req as AuthenticatedRequest).auth!;
     const { burnImmediately } = (req.body || {}) as { burnImmediately?: boolean };
     if (
@@ -804,7 +937,7 @@ async function startServer() {
     res.json(result);
   });
 
-  app.post('/api/transit/burn', requireAuthenticatedMember, async (req, res) => {
+  app.post('/api/transit/burn', requireAuthenticatedMember, requireTransitRateLimit, async (req, res) => {
     const auth = (req as AuthenticatedRequest).auth!;
     const { dropId, burnToken } = (req.body || {}) as { dropId?: string; burnToken?: string };
     if (
@@ -818,13 +951,27 @@ async function startServer() {
     res.json(burnTransitDrop(auth.account.id, dropId, burnToken));
   });
 
-  app.delete('/api/transit/drop', requireAuthenticatedMember, async (req, res) => {
+  app.delete('/api/transit/drop', requireAuthenticatedMember, requireTransitRateLimit, async (req, res) => {
     const auth = (req as AuthenticatedRequest).auth!;
     if (await proxyToRemoteTransitNode(res, 'DELETE', '/internal/transit/drop', auth)) return;
     res.json(burnTransitDrop(auth.account.id));
   });
 
   // === Layer 3 Document-Processing API Routes ===
+
+  const requireDocOpsRateLimit: express.RequestHandler = (req, res, next) => {
+    const auth = (req as AuthenticatedRequest).auth!;
+    const rl = checkAuthRateLimit(`doc_ops:${auth.account.id}:${getClientIp(req)}`, 40, 10 * 60 * 1000);
+    if (!rl.allowed) {
+      sendRateLimitError(
+        res,
+        rl.retryAfterSec,
+        `Terlalu banyak permintaan dokumen. Coba lagi dalam ${rl.retryAfterSec} detik.`
+      );
+      return;
+    }
+    next();
+  };
 
   /**
    * Inspect uploaded .mpp (base64), .pdf (base64), or .xml (text) via Layer 3 Document Engine.
@@ -836,16 +983,19 @@ async function startServer() {
     const auth = (req as AuthenticatedRequest).auth!;
     const rl = checkAuthRateLimit(`doc_inspect:${auth.account.id}:${getClientIp(req)}`, 40);
     if (!rl.allowed) {
-      res.status(429).json({ error: `Terlalu banyak permintaan dokumen. Coba lagi dalam ${rl.retryAfterSec} detik.` });
+      sendRateLimitError(
+        res,
+        rl.retryAfterSec,
+        `Terlalu banyak permintaan dokumen. Coba lagi dalam ${rl.retryAfterSec} detik.`
+      );
       return;
     }
     try {
-      const { fileName, base64Content, xmlContent, projectId, ownerId } = req.body as {
+      const { fileName, base64Content, xmlContent, projectId } = req.body as {
         fileName?: string;
         base64Content?: string;
         xmlContent?: string;
         projectId?: string;
-        ownerId?: string;
       };
 
       if (!fileName || typeof fileName !== 'string' || fileName.length > 255) {
@@ -854,6 +1004,7 @@ async function startServer() {
       }
 
       const lower = fileName.toLowerCase();
+      const resolvedOwnerId = auth.account.id;
 
       if (lower.endsWith('.mpp')) {
         if (!base64Content || typeof base64Content !== 'string') {
@@ -869,8 +1020,6 @@ async function startServer() {
           typeof projectId === 'string' && projectId.length <= 128
             ? projectId
             : `proj_mpp_${Date.now()}`;
-        const resolvedOwnerId =
-          typeof ownerId === 'string' && ownerId.length <= 128 ? ownerId : 'local_owner';
         const fallbackName = fileName.replace(/\.mpp$/i, '');
         const inspection = inspectMppBinaryBuffer(buf);
 
@@ -974,8 +1123,6 @@ async function startServer() {
           typeof projectId === 'string' && projectId.length <= 128
             ? projectId
             : `proj_pdf_${Date.now()}`;
-        const resolvedOwnerId =
-          typeof ownerId === 'string' && ownerId.length <= 128 ? ownerId : 'local_owner';
         const fallbackName = fileName.replace(/\.pdf$/i, '');
 
         const extracted = await extractMsProjectPdfToCanonical(
@@ -1012,7 +1159,7 @@ async function startServer() {
           typeof projectId === 'string' && projectId.length <= 128
             ? projectId
             : `proj_xml_${Date.now()}`,
-          typeof ownerId === 'string' && ownerId.length <= 128 ? ownerId : 'local_owner',
+          resolvedOwnerId,
           fileName.replace(/\.xml$/i, '')
         );
         res.json({
@@ -1024,9 +1171,8 @@ async function startServer() {
 
       res.status(400).json({ error: 'Unsupported document payload for backend inspection.' });
     } catch (err) {
-      res.status(500).json({
-        error: err instanceof Error ? err.message : 'Document inspection failed.',
-      });
+      console.error('[Traxs Docs] Inspection error:', err);
+      res.status(500).json({ error: 'Document inspection failed.' });
     }
   });
 
@@ -1034,18 +1180,21 @@ async function startServer() {
     const auth = (req as AuthenticatedRequest).auth!;
     const rl = checkAuthRateLimit(`doc_diag:${auth.account.id}:${getClientIp(req)}`, 30);
     if (!rl.allowed) {
-      res.status(429).json({ error: `Terlalu banyak permintaan diagnostik. Coba lagi dalam ${rl.retryAfterSec} detik.` });
+      sendRateLimitError(
+        res,
+        rl.retryAfterSec,
+        `Terlalu banyak permintaan diagnostik. Coba lagi dalam ${rl.retryAfterSec} detik.`
+      );
       return;
     }
     try {
-      const { fileName, base64Content, htmlContent, htmlFileName, projectId, ownerId } =
+      const { fileName, base64Content, htmlContent, htmlFileName, projectId } =
         req.body as {
           fileName?: string;
           base64Content?: string;
           htmlContent?: string;
           htmlFileName?: string;
           projectId?: string;
-          ownerId?: string;
         };
 
       const hasMpp = typeof base64Content === 'string' && base64Content.length > 0;
@@ -1084,8 +1233,7 @@ async function startServer() {
         typeof projectId === 'string' && projectId.length <= 128
           ? projectId
           : `proj_diag_${Date.now()}`;
-      const resolvedOwnerId =
-        typeof ownerId === 'string' && ownerId.length <= 128 ? ownerId : 'local_owner';
+      const resolvedOwnerId = auth.account.id;
 
       const report = inspectMppDiagnostics(
         mppBuffer,
@@ -1098,13 +1246,12 @@ async function startServer() {
 
       res.json(report);
     } catch (err) {
-      res.status(500).json({
-        error: err instanceof Error ? err.message : 'MPP diagnostic inspection failed.',
-      });
+      console.error('[Traxs Docs] MPP diagnostic error:', err);
+      res.status(500).json({ error: 'MPP diagnostic inspection failed.' });
     }
   });
 
-  app.post('/api/documents/validate-export', requireAuthenticatedMember, (req, res) => {
+  app.post('/api/documents/validate-export', requireAuthenticatedMember, requireDocOpsRateLimit, (req, res) => {
     try {
       const { project, tasks, format } = req.body as {
         project?: Project;
@@ -1118,13 +1265,12 @@ async function startServer() {
       const report = validateProjectForExport(project, tasks, format || 'xml');
       res.json(report);
     } catch (err) {
-      res.status(500).json({
-        error: err instanceof Error ? err.message : 'Export validation failed.',
-      });
+      console.error('[Traxs Docs] Export validation error:', err);
+      res.status(500).json({ error: 'Export validation failed.' });
     }
   });
 
-  app.post('/api/documents/export-xml', requireAuthenticatedMember, (req, res) => {
+  app.post('/api/documents/export-xml', requireAuthenticatedMember, requireDocOpsRateLimit, (req, res) => {
     try {
       const { project, tasks } = req.body as { project?: Project; tasks?: Task[] };
       if (!project || !Array.isArray(tasks)) {
@@ -1135,9 +1281,8 @@ async function startServer() {
       const xml = serializeProjectToMspdiXml(project, tasks);
       res.json({ xml, validation });
     } catch (err) {
-      res.status(500).json({
-        error: err instanceof Error ? err.message : 'MSPDI XML generation failed.',
-      });
+      console.error('[Traxs Docs] XML export error:', err);
+      res.status(500).json({ error: 'MSPDI XML generation failed.' });
     }
   });
 
@@ -1145,7 +1290,7 @@ async function startServer() {
    * Native binary .mpp export endpoint.
    * Explicitly NEVER renames XML to .mpp. Requires a licensed external Aspose.Tasks sidecar via MPP_SIDECAR_URL.
    */
-  app.post('/api/documents/export-mpp', requireAuthenticatedMember, async (req, res) => {
+  app.post('/api/documents/export-mpp', requireAuthenticatedMember, requireDocOpsRateLimit, async (req, res) => {
     try {
       const { project, tasks } = req.body as { project?: Project; tasks?: Task[] };
       if (!project || !Array.isArray(tasks)) {
@@ -1186,13 +1331,13 @@ async function startServer() {
       res.setHeader('Content-Disposition', `attachment; filename="${slug}.mpp"`);
       res.send(buf);
     } catch (err) {
-      res.status(500).json({
-        error: err instanceof Error ? err.message : 'MPP export request failed.',
-      });
+      console.error('[Traxs Docs] MPP export error:', err);
+      res.status(500).json({ error: 'MPP export request failed.' });
     }
   });
 
-  app.post('/api/documents/roundtrip-compare', requireAuthenticatedMember, (req, res) => {
+  app.post('/api/documents/roundtrip-compare', requireAuthenticatedMember, requireDocOpsRateLimit, (req, res) => {
+    const auth = (req as AuthenticatedRequest).auth!;
     try {
       const { sourceTasks, targetTasks, sourceLabel, targetLabel, testXmlRoundTrip, project } =
         req.body as {
@@ -1209,7 +1354,7 @@ async function startServer() {
         const reimported = parseMspdiXmlToCanonical(
           xml,
           project.id,
-          project.ownerId,
+          auth.account.id,
           project.name
         );
         const report = compareProjectsRoundTrip(
@@ -1235,9 +1380,8 @@ async function startServer() {
       );
       res.json({ report });
     } catch (err) {
-      res.status(500).json({
-        error: err instanceof Error ? err.message : 'Round-trip comparison failed.',
-      });
+      console.error('[Traxs Docs] Round-trip compare error:', err);
+      res.status(500).json({ error: 'Round-trip comparison failed.' });
     }
   });
 
@@ -1247,9 +1391,11 @@ async function startServer() {
     const auth = (req as AuthenticatedRequest).auth!;
     const rl = checkAuthRateLimit(`assistant:${auth.account.id}:${getClientIp(req)}`, 25);
     if (!rl.allowed) {
-      res.status(429).json({
-        error: `Batas permintaan asisten tercapai. Coba lagi dalam ${rl.retryAfterSec} detik.`,
-      });
+      sendRateLimitError(
+        res,
+        rl.retryAfterSec,
+        `Batas permintaan asisten tercapai. Coba lagi dalam ${rl.retryAfterSec} detik.`
+      );
       return;
     }
     try {
@@ -1272,8 +1418,12 @@ async function startServer() {
       res.json(result);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Assistant command failed.';
-      const status = msg.includes('GEMINI_API_KEY') ? 503 : 500;
-      res.status(status).json({ error: msg });
+      if (msg.includes('GEMINI_API_KEY')) {
+        res.status(503).json({ error: 'Layanan asisten belum dikonfigurasi.' });
+        return;
+      }
+      console.error('[Traxs Assistant] Command error:', err);
+      res.status(500).json({ error: 'Assistant command failed.' });
     }
   });
 
