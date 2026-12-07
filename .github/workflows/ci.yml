@@ -25,23 +25,24 @@ jobs:
         with:
           node-version: 22
 
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
       - name: Install dependencies
-        run: |
-          if [ -f package-lock.json ]; then
-            npm ci
-          else
-            npm install --no-audit --no-fund
-          fi
+        run: bun install --frozen-lockfile
 
       - name: TypeScript type check
-        run: npm run check:types
+        run: bun run check:types
 
       - name: Oxlint static analysis
-        run: npm run check:lint
+        run: bun run check:lint
+
+      - name: Vitest unit tests
+        run: bun run test
 
       - name: Production Vite build & asset hygiene check
         run: |
-          npm run build
+          bun run build
           FONT_COUNT=$(ls -1 dist/fonts/*.woff2 | wc -l)
           if [ "$FONT_COUNT" -ne 44 ]; then
             echo "Expected 44 bundled .woff2 fonts, found $FONT_COUNT"

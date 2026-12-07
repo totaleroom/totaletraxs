@@ -840,16 +840,17 @@ async function startServer() {
         'X-Traxs-Device-Id': auth.device.deviceId,
         'X-Traxs-Device-Label': auth.device.label,
       };
-      if (body !== undefined) {
-        headers['Content-Type'] = 'application/json';
-      }
-
-      const upstream = await fetch(`${remoteTransitBridgeUrl}${internalPath}`, {
+      const init: RequestInit = {
         method,
         headers,
-        body: body !== undefined ? JSON.stringify(body) : undefined,
         signal: AbortSignal.timeout(15_000),
-      });
+      };
+      if (body !== undefined && method !== 'GET') {
+        headers['Content-Type'] = 'application/json';
+        init.body = JSON.stringify(body);
+      }
+
+      const upstream = await fetch(`${remoteTransitBridgeUrl}${internalPath}`, init);
 
       const payload = await upstream.json().catch(() => ({
         error: 'Respon tidak valid dari node sinkronisasi.',

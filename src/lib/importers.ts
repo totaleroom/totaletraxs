@@ -724,7 +724,9 @@ export async function analyzeUploadedFile(
     );
     const uidToTaskId = new Map<string, string>();
     validXmlTasks.forEach((t, idx) => {
-      uidToTaskId.set(String(t.UID ?? idx + 1), sanitizeId(`${projectId}_xml_${t.UID ?? idx + 1}`));
+      const uidVal =
+        typeof t.UID === 'string' || typeof t.UID === 'number' ? String(t.UID) : String(idx + 1);
+      uidToTaskId.set(uidVal, sanitizeId(`${projectId}_xml_${uidVal}`));
     });
     const levelStack: { outline: number; taskId: string }[] = [];
     const builtTasks: Task[] = validXmlTasks.map((t, idx) => {

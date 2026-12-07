@@ -1096,7 +1096,7 @@ export function parsePredecessorFormula(
   const seenPredIds = new Set<string>();
 
   for (const part of parts) {
-    const m = part.match(/^#?([a-zA-Z0-9._-]+)\s*(FS|SS|FF|SF)?\s*([+-]\s*\d+)?\s*(ed|d)?$/i);
+    const m = part.match(/^#?([a-zA-Z0-9._-]+?)\s*(FS|SS|FF|SF)?\s*(?:([+-]\s*\d+)\s*(ed|d)?)?$/i);
     if (!m) {
       return {
         links: [],
