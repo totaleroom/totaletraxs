@@ -1,4 +1,4 @@
-import React, { memo, useCallback, useMemo, useRef, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowDown,
   ArrowRight,
@@ -47,6 +47,7 @@ import {
   TaskDropPlacement,
   todayIsoDate,
 } from '../../lib/scheduler';
+import { computeFixedVirtualRange } from '../../lib/virtualWindow';
 import { getTaskRowHighlightClass, TASK_HIGHLIGHT_PRESETS } from '../../lib/taskHighlights';
 import {
   computeProjectRealDateSummary,
@@ -789,6 +790,35 @@ export const TaskSheetView: React.FC<TaskSheetViewProps> = ({
   const [contextMenu, setContextMenu] = useState<RowContextMenuState | null>(null);
 
   const quickAddInputRef = useRef<HTMLInputElement | null>(null);
+  const sheetScrollRef = useRef<HTMLDivElement | null>(null);
+  const [sheetViewport, setSheetViewport] = useState({ scrollTop: 0, viewportHeight: 0 });
+  const tableRowHeight = displayOptions.density === 'comfortable' ? 48 : 38;
+  const mobileCardHeight = 72;
+
+  const syncSheetViewport = useCallback(
+    (nextScrollTop: number, nextHeight: number) => {
+      const step = mobileDisplayMode === 'cards' ? mobileCardHeight : tableRowHeight;
+      setSheetViewport((prev) => {
+        const prevBucket = Math.floor(Math.max(0, prev.scrollTop) / step);
+        const nextBucket = Math.floor(Math.max(0, nextScrollTop) / step);
+        if (prevBucket === nextBucket && Math.abs(nextHeight - prev.viewportHeight) < 4) {
+          return prev;
+        }
+        return {
+          scrollTop: Math.max(0, nextScrollTop),
+          viewportHeight: Math.max(0, nextHeight),
+        };
+      });
+    },
+    [mobileDisplayMode, tableRowHeight]
+  );
+
+  const handleSheetScroll = useCallback(() => {
+    const el = sheetScrollRef.current;
+    if (!el) return;
+    syncSheetViewport(el.scrollTop, el.clientHeight);
+  }, [syncSheetViewport]);
+
   const calendar = useMemo(() => getProjectCalendar(project), [project]);
   const ordered = useMemo(
     () => buildOrderedTaskTree(tasks, collapsedIds, false),
@@ -796,6 +826,7 @@ export const TaskSheetView: React.FC<TaskSheetViewProps> = ({
   );
 
   const rowNumberById = useMemo(() => buildTaskRowNumberMap(tasks), [tasks]);
+  const wbsById = useMemo(() => new Map(tasks.map((tk) => [tk.id, tk.wbsCode])), [tasks]);
   const taskById = useMemo(() => new Map(tasks.map((tk) => [tk.id, tk])), [tasks]);
 
   const visibleRows = useMemo(() => {
@@ -854,6 +885,97 @@ export const TaskSheetView: React.FC<TaskSheetViewProps> = ({
   }, [visibleRows, tasks, displayOptions]);
 
   const rowMetaById = useMemo(() => new Map(visibleRows.map((r) => [r.task.id, r])), [visibleRows]);
+
+  useEffect(() => {
+    const el = sheetScrollRef.current;
+    if (!el) return undefined;
+    const update = () => syncSheetViewport(el.scrollTop, el.clientHeight);
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    if (el.firstElementChild) {
+      ro.observe(el.firstElementChild);
+    }
+    return () => ro.disconnect();
+  }, [syncSheetViewport]);
+
+  type SheetRenderItem =
+    | { kind: 'group'; key: string; label: string; count: number; isCollapsed: boolean }
+    | { kind: 'task'; task: Task; depth: number; hasChildren: boolean };
+
+  const sheetItems = useMemo<SheetRenderItem[]>(() => {
+    if (!groupedBuckets) {
+      return visibleRows.map(({ task, depth, hasChildren }) => ({
+        kind: 'task' as const,
+        task,
+        depth,
+        hasChildren,
+      }));
+    }
+    const items: SheetRenderItem[] = [];
+    for (const bucket of groupedBuckets) {
+      const isGroupCollapsed = collapsedGroups.has(bucket.key);
+      items.push({
+        kind: 'group',
+        key: bucket.key,
+        label: bucket.label,
+        count: bucket.tasks.length,
+        isCollapsed: isGroupCollapsed,
+      });
+      if (!isGroupCollapsed) {
+        for (const task of bucket.tasks) {
+          const meta = rowMetaById.get(task.id);
+          items.push({
+            kind: 'task',
+            task,
+            depth: meta?.depth ?? 0,
+            hasChildren: meta?.hasChildren ?? false,
+          });
+        }
+      }
+    }
+    return items;
+  }, [groupedBuckets, visibleRows, collapsedGroups, rowMetaById]);
+
+  const isDesktopVirtualized = sheetItems.length > 60;
+  const tableRange = useMemo(
+    () =>
+      computeFixedVirtualRange(
+        sheetItems.length,
+        tableRowHeight,
+        sheetViewport.scrollTop,
+        sheetViewport.viewportHeight,
+        12
+      ),
+    [sheetItems.length, tableRowHeight, sheetViewport.scrollTop, sheetViewport.viewportHeight]
+  );
+  const renderedSheetItems = useMemo(
+    () =>
+      isDesktopVirtualized
+        ? sheetItems.slice(tableRange.startIndex, tableRange.endIndex)
+        : sheetItems,
+    [isDesktopVirtualized, sheetItems, tableRange.startIndex, tableRange.endIndex]
+  );
+
+  const isMobileVirtualized = visibleRows.length > 60;
+  const mobileRange = useMemo(
+    () =>
+      computeFixedVirtualRange(
+        visibleRows.length,
+        mobileCardHeight,
+        sheetViewport.scrollTop,
+        sheetViewport.viewportHeight,
+        8
+      ),
+    [visibleRows.length, sheetViewport.scrollTop, sheetViewport.viewportHeight]
+  );
+  const renderedMobileRows = useMemo(
+    () =>
+      isMobileVirtualized
+        ? visibleRows.slice(mobileRange.startIndex, mobileRange.endIndex)
+        : visibleRows,
+    [isMobileVirtualized, visibleRows, mobileRange.startIndex, mobileRange.endIndex]
+  );
 
   const toggleSelect = useCallback((id: string) => {
     setSelectedIds((prev) => {
@@ -1495,7 +1617,7 @@ export const TaskSheetView: React.FC<TaskSheetViewProps> = ({
       isCollapsed={collapsedIds.has(task.id)}
       analysis={analysisMap.get(task.id)}
       realDateAlert={realDateSummary.alertKindByTaskId.get(task.id) || 'none'}
-      predFormula={formatPredecessorFormula(task, tasks)}
+      predFormula={formatPredecessorFormula(task, tasks, rowNumberById, wbsById)}
       isSelected={selectedIds.has(task.id)}
       canReorder={canReorder}
       isReorderSource={reorderSourceId === task.id}
@@ -1859,11 +1981,18 @@ export const TaskSheetView: React.FC<TaskSheetViewProps> = ({
       </div>
 
       {/* High-Density Full-Height Work Items Body */}
-      <div className="flex-1 min-h-0 overflow-auto flex flex-col bg-[var(--bg-surface)]">
+      <div
+        ref={sheetScrollRef}
+        onScroll={handleSheetScroll}
+        className="flex-1 min-h-0 overflow-auto flex flex-col bg-[var(--bg-surface)]"
+      >
         {/* MOBILE COMPACT 2-LINE WORK ITEM CARDS (< md when in 'cards' mode) */}
         {mobileDisplayMode === 'cards' && visibleRows.length > 0 && (
           <div className="md:hidden divide-y divide-[var(--border-subtle)]">
-            {visibleRows.map(({ task, depth, hasChildren }) => {
+            {isMobileVirtualized && mobileRange.paddingTop > 0 && (
+              <div aria-hidden="true" style={{ height: mobileRange.paddingTop }} />
+            )}
+            {renderedMobileRows.map(({ task, depth, hasChildren }) => {
               const analysis = analysisMap.get(task.id);
               const isSummary = analysis?.isSummary || hasChildren;
               const isCollapsed = collapsedIds.has(task.id);
@@ -1972,6 +2101,9 @@ export const TaskSheetView: React.FC<TaskSheetViewProps> = ({
                 </div>
               );
             })}
+            {isMobileVirtualized && mobileRange.paddingBottom > 0 && (
+              <div aria-hidden="true" style={{ height: mobileRange.paddingBottom }} />
+            )}
           </div>
         )}
 
@@ -2154,54 +2286,61 @@ export const TaskSheetView: React.FC<TaskSheetViewProps> = ({
           </thead>
 
           <tbody className="divide-y divide-[var(--border-subtle)]">
-            {groupedBuckets
-              ? groupedBuckets.map((bucket) => {
-                  const isGroupCollapsed = collapsedGroups.has(bucket.key);
-                  return (
-                    <React.Fragment key={bucket.key}>
-                      <tr className="bg-[var(--bg-surface-subtle)] border-y border-[var(--border-subtle)]">
-                        <td colSpan={colCount} className="px-3 py-2">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setCollapsedGroups((prev) => {
-                                const next = new Set(prev);
-                                if (next.has(bucket.key)) next.delete(bucket.key);
-                                else next.add(bucket.key);
-                                return next;
-                              })
-                            }
-                            className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]"
-                          >
-                            {isGroupCollapsed ? (
-                              <ChevronRight className="w-3.5 h-3.5 text-[var(--text-tertiary)]" />
-                            ) : (
-                              <ChevronDown className="w-3.5 h-3.5 text-[var(--text-tertiary)]" />
-                            )}
-                            {displayOptions.groupBy === 'status' && (
-                              <StateIcon
-                                status={bucket.key as TaskStatus}
-                                className="w-3.5 h-3.5"
-                              />
-                            )}
-                            <span>{bucket.label}</span>
-                            <span className="font-mono text-[11px] font-normal text-[var(--text-tertiary)] tabular-nums">
-                              {bucket.tasks.length}
-                            </span>
-                          </button>
-                        </td>
-                      </tr>
-                      {!isGroupCollapsed &&
-                        bucket.tasks.map((task) => {
-                          const meta = rowMetaById.get(task.id);
-                          return renderRow(task, meta?.depth ?? 0, meta?.hasChildren ?? false);
-                        })}
-                    </React.Fragment>
-                  );
-                })
-              : visibleRows.map(({ task, depth, hasChildren }) =>
-                  renderRow(task, depth, hasChildren)
-                )}
+            {isDesktopVirtualized && tableRange.paddingTop > 0 && (
+              <tr aria-hidden="true">
+                <td
+                  colSpan={colCount}
+                  style={{ height: tableRange.paddingTop, padding: 0, border: 0 }}
+                />
+              </tr>
+            )}
+            {renderedSheetItems.map((item) => {
+              if (item.kind === 'group') {
+                return (
+                  <tr
+                    key={`grp_${item.key}`}
+                    className="bg-[var(--bg-surface-subtle)] border-y border-[var(--border-subtle)]"
+                  >
+                    <td colSpan={colCount} className="px-3 py-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCollapsedGroups((prev) => {
+                            const next = new Set(prev);
+                            if (next.has(item.key)) next.delete(item.key);
+                            else next.add(item.key);
+                            return next;
+                          })
+                        }
+                        className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--text-primary)]"
+                      >
+                        {item.isCollapsed ? (
+                          <ChevronRight className="w-3.5 h-3.5 text-[var(--text-tertiary)]" />
+                        ) : (
+                          <ChevronDown className="w-3.5 h-3.5 text-[var(--text-tertiary)]" />
+                        )}
+                        {displayOptions.groupBy === 'status' && (
+                          <StateIcon status={item.key as TaskStatus} className="w-3.5 h-3.5" />
+                        )}
+                        <span>{item.label}</span>
+                        <span className="font-mono text-[11px] font-normal text-[var(--text-tertiary)] tabular-nums">
+                          {item.count}
+                        </span>
+                      </button>
+                    </td>
+                  </tr>
+                );
+              }
+              return renderRow(item.task, item.depth, item.hasChildren);
+            })}
+            {isDesktopVirtualized && tableRange.paddingBottom > 0 && (
+              <tr aria-hidden="true">
+                <td
+                  colSpan={colCount}
+                  style={{ height: tableRange.paddingBottom, padding: 0, border: 0 }}
+                />
+              </tr>
+            )}
           </tbody>
         </table>
 

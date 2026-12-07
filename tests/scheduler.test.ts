@@ -3,6 +3,7 @@ import { createSampleWorkspaceData } from '../src/data/sampleData';
 import {
   addWorkingDays,
   analyzeProjectSchedule,
+  buildTaskRowNumberMap,
   computeConstrainedWindow,
   countWorkingDaysInclusive,
   DEFAULT_PROJECT_CALENDAR,
@@ -325,6 +326,50 @@ describe('predecessor formula round-trip and schedule cascade', () => {
     expect(parsedExplicit.links).toEqual([
       { predecessorId: 't1', type: 'FS', lagDays: 2, lagUnit: 'working_days' },
       { predecessorId: 't2', type: 'SS', lagDays: 0, lagUnit: 'working_days' },
+    ]);
+
+    const precomputedRows = buildTaskRowNumberMap(allTasks);
+    const precomputedWbs = new Map(allTasks.map((t) => [t.id, t.wbsCode]));
+    expect(formatPredecessorFormula(t3, allTasks, precomputedRows, precomputedWbs)).toBe(formula);
+  });
+
+  it('preserves WBS codes ending in dependency type suffixes when parsing formulas', () => {
+    const a1 = makeTask({
+      id: 'w_a1',
+      wbsCode: 'A.1',
+      name: 'Base WBS',
+      orderIndex: 0,
+    });
+    const a1fs = makeTask({
+      id: 'w_a1fs',
+      wbsCode: 'A.1FS',
+      name: 'Suffix WBS',
+      orderIndex: 1,
+    });
+    const target = makeTask({
+      id: 'w_target',
+      wbsCode: 'A.2',
+      name: 'Target Task',
+      orderIndex: 2,
+    });
+    const wbsTasks = [a1, a1fs, target];
+
+    const exact = parsePredecessorFormula('A.1FS', 'w_target', wbsTasks);
+    expect(exact.error).toBeUndefined();
+    expect(exact.links).toEqual([
+      { predecessorId: 'w_a1fs', type: 'FS', lagDays: 0, lagUnit: 'working_days' },
+    ]);
+
+    const withLag = parsePredecessorFormula('A.1FS+2d', 'w_target', wbsTasks);
+    expect(withLag.error).toBeUndefined();
+    expect(withLag.links).toEqual([
+      { predecessorId: 'w_a1fs', type: 'FS', lagDays: 2, lagUnit: 'working_days' },
+    ]);
+
+    const spaced = parsePredecessorFormula('A.1 FS', 'w_target', wbsTasks);
+    expect(spaced.error).toBeUndefined();
+    expect(spaced.links).toEqual([
+      { predecessorId: 'w_a1', type: 'FS', lagDays: 0, lagUnit: 'working_days' },
     ]);
   });
 

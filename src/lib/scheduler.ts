@@ -1071,10 +1071,15 @@ export function buildTaskRowNumberMap(allTasks: Task[]): Map<string, number> {
   return map;
 }
 
-export function formatPredecessorFormula(task: Task, allTasks: Task[]): string {
+export function formatPredecessorFormula(
+  task: Task,
+  allTasks: Task[],
+  precomputedRowNumById?: Map<string, number>,
+  precomputedWbsById?: Map<string, string>
+): string {
   if (!task.dependencies || task.dependencies.length === 0) return '';
-  const rowNumById = buildTaskRowNumberMap(allTasks);
-  const wbsById = new Map(allTasks.map((t) => [t.id, t.wbsCode]));
+  const rowNumById = precomputedRowNumById ?? buildTaskRowNumberMap(allTasks);
+  const wbsById = precomputedWbsById ?? new Map(allTasks.map((t) => [t.id, t.wbsCode]));
   return task.dependencies
     .map((d) => {
       const rowNum = rowNumById.get(d.predecessorId);
@@ -1109,6 +1114,11 @@ export function parsePredecessorFormula(
     if (task.uid) byUid.set(String(task.uid), task.id);
   });
 
+  const resolveRef = (ref: string): string | undefined =>
+    ref.includes('.')
+      ? byWbs.get(ref) || byRowNumber.get(ref)
+      : byRowNumber.get(ref) || byWbs.get(ref) || byUid.get(ref);
+
   const parts = trimmed
     .split(/[;,]+/)
     .map((p) => p.trim())
@@ -1117,33 +1127,51 @@ export function parsePredecessorFormula(
   const seenPredIds = new Set<string>();
 
   for (const part of parts) {
-    const m = part.match(/^#?([a-zA-Z0-9._-]+?)\s*(FS|SS|FF|SF)?\s*(?:([+-]\s*\d+)\s*(ed|d)?)?$/i);
-    if (!m) {
-      return {
-        links: [],
-        error: `Could not parse "${part}". Use row numbers like "1", "1, 2", or "1FS+2d".`,
-      };
-    }
-    const token = m[1];
-    const predId = token.includes('.')
-      ? byWbs.get(token) || byRowNumber.get(token)
-      : byRowNumber.get(token) || byWbs.get(token) || byUid.get(token);
+    const rawWithoutHash = part.replace(/^#/, '');
+    const exactPredId = resolveRef(rawWithoutHash);
+    let predId: string | undefined;
+    let type: DependencyType = 'FS';
+    let lagDays = 0;
+    let lagUnit: 'working_days' | 'elapsed_days' = 'working_days';
 
-    if (!predId) {
-      return {
-        links: [],
-        error: `Task #${token} was not found. Use row numbers shown in the # column (e.g. 1, 2).`,
-      };
+    if (exactPredId) {
+      predId = exactPredId;
+    } else {
+      const m = part.match(
+        /^#?([a-zA-Z0-9._-]+?)\s*(FS|SS|FF|SF)?\s*(?:([+-]\s*\d+)\s*(ed|d)?)?$/i
+      );
+      if (!m) {
+        return {
+          links: [],
+          error: `Could not parse "${part}". Use row numbers like "1", "1, 2", or "1FS+2d".`,
+        };
+      }
+      const combined = m[2] ? `${m[1]}${m[2]}` : '';
+      const combinedPredId =
+        combined && rawWithoutHash.startsWith(combined) ? resolveRef(combined) : undefined;
+      if (combinedPredId) {
+        predId = combinedPredId;
+      } else {
+        const token = m[1];
+        predId = resolveRef(token);
+        if (!predId) {
+          return {
+            links: [],
+            error: `Task #${token} was not found. Use row numbers shown in the # column (e.g. 1, 2).`,
+          };
+        }
+        type = (m[2] || 'FS').toUpperCase() as DependencyType;
+      }
+      lagDays = m[3] ? parseInt(m[3].replace(/\s+/g, ''), 10) : 0;
+      lagUnit = m[4]?.toLowerCase() === 'ed' ? 'elapsed_days' : 'working_days';
     }
+
     if (seenPredIds.has(predId)) continue;
     const check = validateNewDependency(allTasks, targetTaskId, predId);
     if (!check.valid) {
       return { links: [], error: check.reason };
     }
     seenPredIds.add(predId);
-    const type = (m[2] || 'FS').toUpperCase() as DependencyType;
-    const lagDays = m[3] ? parseInt(m[3].replace(/\s+/g, ''), 10) : 0;
-    const lagUnit = m[4]?.toLowerCase() === 'ed' ? 'elapsed_days' : 'working_days';
     links.push({
       predecessorId: predId,
       type,
