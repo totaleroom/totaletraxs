@@ -516,9 +516,19 @@ export const FileMenuBar: React.FC<FileMenuBarProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  exportProjectToSpreadsheet(activeProject, activeProjectTasks, 'xlsx');
                   setOpenMenu(null);
-                  pushToast('Exported Excel', 'Workbook (.xlsx) downloaded.');
+                  void (async () => {
+                    try {
+                      await exportProjectToSpreadsheet(activeProject, activeProjectTasks, 'xlsx');
+                      pushToast('Exported Excel', 'Workbook (.xlsx) downloaded.');
+                    } catch {
+                      pushToast(
+                        'Export failed',
+                        'Could not generate Excel workbook (.xlsx).',
+                        'warning'
+                      );
+                    }
+                  })();
                 }}
                 className="w-full px-3.5 py-2 text-left hover:bg-[var(--bg-surface-hover)] text-[var(--text-primary)]"
               >
@@ -527,9 +537,15 @@ export const FileMenuBar: React.FC<FileMenuBarProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  exportProjectToSpreadsheet(activeProject, activeProjectTasks, 'csv');
                   setOpenMenu(null);
-                  pushToast('Exported CSV', 'Schedule (.csv) downloaded.');
+                  void (async () => {
+                    try {
+                      await exportProjectToSpreadsheet(activeProject, activeProjectTasks, 'csv');
+                      pushToast('Exported CSV', 'Schedule (.csv) downloaded.');
+                    } catch {
+                      pushToast('Export failed', 'Could not generate CSV spreadsheet.', 'warning');
+                    }
+                  })();
                 }}
                 className="w-full px-3.5 py-2 text-left hover:bg-[var(--bg-surface-hover)] text-[var(--text-primary)]"
               >

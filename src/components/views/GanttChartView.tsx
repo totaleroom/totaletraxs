@@ -33,6 +33,7 @@ import {
   parseIsoDate,
   todayIsoDate,
 } from '../../lib/scheduler';
+import { computeFixedVirtualRange, getVisibleIndicesWithPinned } from '../../lib/virtualWindow';
 import { getTaskRowHighlightClass } from '../../lib/taskHighlights';
 import { getTaskMessageIndicatorInfo, getTaskRealDateAlertKind } from '../../lib/realDateRadar';
 import { exportProjectToGanttSvg } from '../../lib/importers';
@@ -179,6 +180,7 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
   const [hoverDate, setHoverDate] = useState<string | null>(null);
   const [pinnedDate, setPinnedDate] = useState<string | null>(null);
   const [scrollMetrics, setScrollMetrics] = useState({ scrollLeft: 0, clientWidth: 0 });
+  const [verticalViewport, setVerticalViewport] = useState({ scrollTop: 0, viewportHeight: 0 });
   const pinnedDateRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -189,6 +191,23 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
   const pxPerDay = PX_PER_DAY[zoom];
   const today = todayIsoDate();
   const effectiveShowBaseline = trackingMode ? true : showBaseline;
+
+  const syncVerticalViewport = useCallback(
+    (nextScrollTop: number, nextHeight: number) => {
+      setVerticalViewport((prev) => {
+        const prevBucket = Math.floor(Math.max(0, prev.scrollTop) / ROW_HEIGHT);
+        const nextBucket = Math.floor(Math.max(0, nextScrollTop) / ROW_HEIGHT);
+        if (prevBucket === nextBucket && Math.abs(nextHeight - prev.viewportHeight) < 4) {
+          return prev;
+        }
+        return {
+          scrollTop: Math.max(0, nextScrollTop),
+          viewportHeight: Math.max(0, nextHeight),
+        };
+      });
+    },
+    [ROW_HEIGHT]
+  );
 
   const activeBaseline = useMemo(() => {
     if (!project.baselines || project.baselines.length === 0) return null;
@@ -206,6 +225,39 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
   const orderedRows = useMemo(
     () => buildOrderedTaskTree(tasks, collapsedIds),
     [tasks, collapsedIds]
+  );
+
+  const virtualRange = useMemo(
+    () =>
+      computeFixedVirtualRange(
+        orderedRows.length,
+        ROW_HEIGHT,
+        verticalViewport.scrollTop,
+        verticalViewport.viewportHeight,
+        10
+      ),
+    [orderedRows.length, ROW_HEIGHT, verticalViewport.scrollTop, verticalViewport.viewportHeight]
+  );
+
+  const visibleRowsSlice = useMemo(
+    () => orderedRows.slice(virtualRange.startIndex, virtualRange.endIndex),
+    [orderedRows, virtualRange.startIndex, virtualRange.endIndex]
+  );
+
+  const draggedRowIndex = useMemo(
+    () => (dragState ? orderedRows.findIndex((r) => r.task.id === dragState.taskId) : -1),
+    [dragState, orderedRows]
+  );
+
+  const barRowIndices = useMemo(
+    () =>
+      getVisibleIndicesWithPinned(
+        virtualRange.startIndex,
+        virtualRange.endIndex,
+        orderedRows.length,
+        draggedRowIndex >= 0 ? [draggedRowIndex] : []
+      ),
+    [virtualRange.startIndex, virtualRange.endIndex, orderedRows.length, draggedRowIndex]
   );
 
   const rowNumberById = useMemo(() => buildTaskRowNumberMap(tasks), [tasks]);
@@ -397,6 +449,10 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
         ? prev
         : { scrollLeft: nextScrollLeft, clientWidth: nextClientWidth }
     );
+    syncVerticalViewport(
+      timelineEl.scrollTop,
+      Math.max(timelineEl.clientHeight, leftListRef.current?.clientHeight || 0)
+    );
 
     // Auto-clear pinned date if horizontal scroll moves it outside the visible viewport
     const currentPinned = pinnedDateRef.current;
@@ -409,41 +465,57 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
         setPinnedDate(null);
       }
     }
-  }, [pxPerDay, timelineStart]);
+  }, [pxPerDay, timelineStart, syncVerticalViewport]);
 
   const handleLeftListScroll = () => {
     const leftEl = leftListRef.current;
     const timelineEl = timelineScrollRef.current;
-    if (!leftEl || !timelineEl) return;
-    if (timelineEl.scrollTop !== leftEl.scrollTop) {
+    if (!leftEl) return;
+    if (timelineEl && timelineEl.scrollTop !== leftEl.scrollTop) {
       timelineEl.scrollTop = leftEl.scrollTop;
     }
+    syncVerticalViewport(
+      leftEl.scrollTop,
+      Math.max(timelineEl?.clientHeight || 0, leftEl.clientHeight)
+    );
   };
 
   // Track timeline viewport width & initial scroll metrics for sticky badges & off-screen Today pill
   useEffect(() => {
-    if (!hasRows) return;
+    if (!hasRows) return undefined;
     const timelineEl = timelineScrollRef.current;
-    if (!timelineEl) return;
+    const leftEl = leftListRef.current;
+    if (!timelineEl && !leftEl) return undefined;
 
     const syncMetrics = () => {
-      const nextLeft = timelineEl.scrollLeft;
-      const nextWidth = timelineEl.clientWidth;
-      setScrollMetrics((prev) =>
-        prev.scrollLeft === nextLeft && prev.clientWidth === nextWidth
-          ? prev
-          : { scrollLeft: nextLeft, clientWidth: nextWidth }
+      if (timelineEl) {
+        const nextLeft = timelineEl.scrollLeft;
+        const nextWidth = timelineEl.clientWidth;
+        setScrollMetrics((prev) =>
+          prev.scrollLeft === nextLeft && prev.clientWidth === nextWidth
+            ? prev
+            : { scrollLeft: nextLeft, clientWidth: nextWidth }
+        );
+      }
+      syncVerticalViewport(
+        Math.max(timelineEl?.scrollTop || 0, leftEl?.scrollTop || 0),
+        Math.max(timelineEl?.clientHeight || 0, leftEl?.clientHeight || 0)
       );
     };
 
     syncMetrics();
     const ro = new ResizeObserver(syncMetrics);
-    ro.observe(timelineEl);
-    if (timelineEl.firstElementChild) {
-      ro.observe(timelineEl.firstElementChild);
+    if (timelineEl) {
+      ro.observe(timelineEl);
+      if (timelineEl.firstElementChild) {
+        ro.observe(timelineEl.firstElementChild);
+      }
+    }
+    if (leftEl) {
+      ro.observe(leftEl);
     }
     return () => ro.disconnect();
-  }, [hasRows]);
+  }, [hasRows, syncVerticalViewport]);
 
   // Dismiss pinned date on Escape key or clicking anywhere outside the timeline viewport
   useEffect(() => {
@@ -1634,7 +1706,10 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
               }`}
             >
               <div className="pb-3">
-                {orderedRows.map(({ task, depth, hasChildren }) => {
+                {virtualRange.paddingTop > 0 && (
+                  <div aria-hidden="true" style={{ height: virtualRange.paddingTop }} />
+                )}
+                {visibleRowsSlice.map(({ task, depth, hasChildren }) => {
                   const analysis = analysisMap.get(task.id);
                   const isSummary = analysis?.isSummary || hasChildren;
                   const isLinkTarget = linkDrag?.hoverTargetId === task.id;
@@ -1730,6 +1805,9 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
                     </div>
                   );
                 })}
+                {virtualRange.paddingBottom > 0 && (
+                  <div aria-hidden="true" style={{ height: virtualRange.paddingBottom }} />
+                )}
               </div>
             </div>
 
@@ -1791,7 +1869,8 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
                 )}
 
                 {/* Horizontal row hairlines + Synced Row Highlight + Active-Date Highlighting */}
-                {orderedRows.map(({ task }, idx) => {
+                {visibleRowsSlice.map(({ task }, offset) => {
+                  const idx = virtualRange.startIndex + offset;
                   const isActiveOnInspectedDate = Boolean(inspectedInfo?.activeRowIds.has(task.id));
                   const highlightBg = getTaskRowHighlightClass(task.highlightColor);
                   return (
@@ -1864,56 +1943,63 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
                       </marker>
                     </defs>
                     {showDependencies &&
-                      orderedRows.map(({ task }) => {
-                        const succGeom = rowGeometry.get(task.id);
-                        if (!succGeom) return null;
-                        const succAnalysis = analysisMap.get(task.id);
+                      (() => {
+                        const svgBandTop = Math.max(0, virtualRange.paddingTop - ROW_HEIGHT * 2);
+                        const svgBandBottom = (virtualRange.endIndex + 2) * ROW_HEIGHT;
+                        return orderedRows.map(({ task }) => {
+                          const succGeom = rowGeometry.get(task.id);
+                          if (!succGeom) return null;
+                          const succAnalysis = analysisMap.get(task.id);
 
-                        return task.dependencies.map((dep) => {
-                          const predGeom = rowGeometry.get(dep.predecessorId);
-                          if (!predGeom) return null;
-                          const predAnalysis = analysisMap.get(dep.predecessorId);
-                          const isCritLink =
-                            showCriticalPath &&
-                            predAnalysis?.isCritical &&
-                            succAnalysis?.isCritical;
+                          return task.dependencies.map((dep) => {
+                            const predGeom = rowGeometry.get(dep.predecessorId);
+                            if (!predGeom) return null;
+                            const minY = Math.min(predGeom.centerY, succGeom.centerY);
+                            const maxY = Math.max(predGeom.centerY, succGeom.centerY);
+                            if (maxY < svgBandTop || minY > svgBandBottom) return null;
+                            const predAnalysis = analysisMap.get(dep.predecessorId);
+                            const isCritLink =
+                              showCriticalPath &&
+                              predAnalysis?.isCritical &&
+                              succAnalysis?.isCritical;
 
-                          const x1 =
-                            dep.type === 'SS' || dep.type === 'SF'
-                              ? predGeom.startX
-                              : predGeom.endX;
-                          const y1 = predGeom.centerY;
-                          const x2 =
-                            dep.type === 'FF' || dep.type === 'SF'
-                              ? succGeom.endX
-                              : succGeom.startX;
-                          const y2 = succGeom.centerY;
+                            const x1 =
+                              dep.type === 'SS' || dep.type === 'SF'
+                                ? predGeom.startX
+                                : predGeom.endX;
+                            const y1 = predGeom.centerY;
+                            const x2 =
+                              dep.type === 'FF' || dep.type === 'SF'
+                                ? succGeom.endX
+                                : succGeom.startX;
+                            const y2 = succGeom.centerY;
 
-                          const elbow = 10;
-                          let dPath: string;
-                          if (x2 >= x1 + elbow) {
-                            const midX = x1 + Math.max(elbow, (x2 - x1) / 2);
-                            dPath = `M ${x1} ${y1} L ${midX} ${y1} L ${midX} ${y2} L ${x2 - 2} ${y2}`;
-                          } else {
-                            const midY = y1 + (y2 > y1 ? ROW_HEIGHT / 2 : -ROW_HEIGHT / 2);
-                            dPath = `M ${x1} ${y1} L ${x1 + elbow} ${y1} L ${x1 + elbow} ${midY} L ${
-                              x2 - elbow
-                            } ${midY} L ${x2 - elbow} ${y2} L ${x2 - 2} ${y2}`;
-                          }
+                            const elbow = 10;
+                            let dPath: string;
+                            if (x2 >= x1 + elbow) {
+                              const midX = x1 + Math.max(elbow, (x2 - x1) / 2);
+                              dPath = `M ${x1} ${y1} L ${midX} ${y1} L ${midX} ${y2} L ${x2 - 2} ${y2}`;
+                            } else {
+                              const midY = y1 + (y2 > y1 ? ROW_HEIGHT / 2 : -ROW_HEIGHT / 2);
+                              dPath = `M ${x1} ${y1} L ${x1 + elbow} ${y1} L ${x1 + elbow} ${midY} L ${
+                                x2 - elbow
+                              } ${midY} L ${x2 - elbow} ${y2} L ${x2 - 2} ${y2}`;
+                            }
 
-                          return (
-                            <path
-                              key={`${dep.predecessorId}_${task.id}_${dep.type}`}
-                              d={dPath}
-                              fill="none"
-                              stroke={isCritLink ? ganttColors.criticalBorder : '#B5B3AB'}
-                              strokeWidth={isCritLink ? 1.5 : 1}
-                              strokeDasharray={dep.type === 'FS' ? undefined : '3 2'}
-                              markerEnd={isCritLink ? 'url(#arrow-crit)' : 'url(#arrow-std)'}
-                            />
-                          );
+                            return (
+                              <path
+                                key={`${dep.predecessorId}_${task.id}_${dep.type}`}
+                                d={dPath}
+                                fill="none"
+                                stroke={isCritLink ? ganttColors.criticalBorder : '#B5B3AB'}
+                                strokeWidth={isCritLink ? 1.5 : 1}
+                                strokeDasharray={dep.type === 'FS' ? undefined : '3 2'}
+                                markerEnd={isCritLink ? 'url(#arrow-crit)' : 'url(#arrow-std)'}
+                              />
+                            );
+                          });
                         });
-                      })}
+                      })()}
 
                     {linkDrag && (
                       <line
@@ -1931,7 +2017,8 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
                 )}
 
                 {/* Task Bars, Parent Summary Brackets, Baselines & Milestones */}
-                {orderedRows.map(({ task, hasChildren }, idx) => {
+                {barRowIndices.map((idx) => {
+                  const { task, hasChildren } = orderedRows[idx];
                   const analysis = analysisMap.get(task.id);
                   const isSummary = analysis?.isSummary || hasChildren;
                   const geom = rowGeometry.get(task.id);

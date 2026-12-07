@@ -1,5 +1,3 @@
-import { XMLParser } from 'fast-xml-parser';
-import * as XLSX from 'xlsx';
 import {
   ActivityLog,
   DependencyLink,
@@ -705,6 +703,7 @@ export async function analyzeUploadedFile(
       // Fallback to client-side parser when offline
     }
 
+    const { XMLParser } = await import('fast-xml-parser');
     const parser = new XMLParser({
       ignoreAttributes: false,
       parseTagValue: true,
@@ -819,6 +818,7 @@ export async function analyzeUploadedFile(
 
   // 5. Excel (.xlsx, .xls) or CSV (.csv)
   const buffer = await file.arrayBuffer();
+  const XLSX = await import('xlsx');
   const workbook = XLSX.read(buffer, { type: 'array', cellDates: true });
   const firstSheetName = workbook.SheetNames[0];
   const sheet = workbook.Sheets[firstSheetName];
@@ -1145,11 +1145,12 @@ ${taskXml}
   );
 }
 
-export function exportProjectToSpreadsheet(
+export async function exportProjectToSpreadsheet(
   project: Project,
   tasks: Task[],
   format: 'xlsx' | 'csv'
-): void {
+): Promise<void> {
+  const XLSX = await import('xlsx');
   const active = tasks
     .filter((t) => t.status !== 'archived')
     .toSorted((a, b) => a.orderIndex - b.orderIndex);

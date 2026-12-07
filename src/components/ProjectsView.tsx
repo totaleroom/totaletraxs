@@ -1466,9 +1466,19 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      exportProjectToSpreadsheet(activeProject, projectTasks, 'xlsx');
                       setShowExportMenu(false);
-                      pushToast('Exported Excel', 'Excel workbook (.xlsx) downloaded.');
+                      void (async () => {
+                        try {
+                          await exportProjectToSpreadsheet(activeProject, projectTasks, 'xlsx');
+                          pushToast('Exported Excel', 'Excel workbook (.xlsx) downloaded.');
+                        } catch {
+                          pushToast(
+                            'Export failed',
+                            'Could not generate Excel workbook (.xlsx).',
+                            'warning'
+                          );
+                        }
+                      })();
                     }}
                     className="w-full px-3.5 py-2 text-left hover:bg-[var(--bg-surface-hover)] text-[var(--text-primary)]"
                   >
@@ -1477,9 +1487,19 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      exportProjectToSpreadsheet(activeProject, projectTasks, 'csv');
                       setShowExportMenu(false);
-                      pushToast('Exported CSV', 'Comma-separated schedule (.csv) downloaded.');
+                      void (async () => {
+                        try {
+                          await exportProjectToSpreadsheet(activeProject, projectTasks, 'csv');
+                          pushToast('Exported CSV', 'Comma-separated schedule (.csv) downloaded.');
+                        } catch {
+                          pushToast(
+                            'Export failed',
+                            'Could not generate CSV spreadsheet.',
+                            'warning'
+                          );
+                        }
+                      })();
                     }}
                     className="w-full px-3.5 py-2 text-left hover:bg-[var(--bg-surface-hover)] text-[var(--text-primary)]"
                   >
@@ -2116,9 +2136,19 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    exportProjectToSpreadsheet(activeProject, projectTasks, 'xlsx');
                     setShowMobileControlsSheet(false);
-                    pushToast('Exported Excel', 'Excel workbook (.xlsx) downloaded.');
+                    void (async () => {
+                      try {
+                        await exportProjectToSpreadsheet(activeProject, projectTasks, 'xlsx');
+                        pushToast('Exported Excel', 'Excel workbook (.xlsx) downloaded.');
+                      } catch {
+                        pushToast(
+                          'Export failed',
+                          'Could not generate Excel workbook (.xlsx).',
+                          'warning'
+                        );
+                      }
+                    })();
                   }}
                   className="tactile-btn-secondary min-h-[40px] px-3 inline-flex items-center justify-center gap-1.5 text-xs font-medium"
                 >
