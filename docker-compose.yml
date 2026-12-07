@@ -22,7 +22,7 @@ services:
     container_name: totale-traxs
     restart: unless-stopped
     ports:
-      - "${HOST_PORT:-3000}:${PORT:-3000}"
+      - '${HOST_PORT:-3000}:${PORT:-3000}'
     environment:
       NODE_ENV: production
       PORT: ${PORT:-3000}
@@ -45,9 +45,9 @@ services:
     healthcheck:
       test:
         [
-          "CMD",
-          "node",
-          "-e",
+          'CMD',
+          'node',
+          '-e',
           "fetch('http://127.0.0.1:' + (process.env.PORT || 3000) + '/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
         ]
       interval: 30s
@@ -57,16 +57,16 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "1.50"
+          cpus: '1.50'
           memory: 1536M
         reservations:
-          cpus: "0.25"
+          cpus: '0.25'
           memory: 384M
     logging:
-      driver: "json-file"
+      driver: 'json-file'
       options:
-        max-size: "10m"
-        max-file: "3"
+        max-size: '10m'
+        max-file: '3'
     security_opt:
       - no-new-privileges:true
 
@@ -74,7 +74,7 @@ services:
   # Start with: docker compose --profile transit up -d transit-relay
   # Dedicated port 3090 avoids occupied Instabox ports (3000, 3001, 8088).
   transit-relay:
-    profiles: ["transit"]
+    profiles: ['transit']
     image: ${TRAXS_IMAGE:-totale-traxs:latest}
     build:
       context: .
@@ -82,7 +82,7 @@ services:
     container_name: totale-traxs-transit
     restart: unless-stopped
     ports:
-      - "${TRANSIT_HOST_PORT:-3090}:${TRANSIT_PORT:-3090}"
+      - '${TRANSIT_HOST_PORT:-3090}:${TRANSIT_PORT:-3090}'
     environment:
       NODE_ENV: production
       PORT: ${TRANSIT_PORT:-3090}
@@ -95,9 +95,9 @@ services:
     healthcheck:
       test:
         [
-          "CMD",
-          "node",
-          "-e",
+          'CMD',
+          'node',
+          '-e',
           "fetch('http://127.0.0.1:' + (process.env.PORT || 3090) + '/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
         ]
       interval: 30s
@@ -107,16 +107,16 @@ services:
     deploy:
       resources:
         limits:
-          cpus: "1.00"
+          cpus: '1.00'
           memory: 768M
         reservations:
-          cpus: "0.15"
+          cpus: '0.15'
           memory: 128M
     logging:
-      driver: "json-file"
+      driver: 'json-file'
       options:
-        max-size: "10m"
-        max-file: "3"
+        max-size: '10m'
+        max-file: '3'
     security_opt:
       - no-new-privileges:true
 

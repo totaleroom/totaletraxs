@@ -99,7 +99,10 @@ export const NetworkDiagramView: React.FC<NetworkDiagramViewProps> = ({
     }
 
     const width = Math.max(820, PAD * 2 + (maxCol + 1) * NODE_WIDTH + maxCol * COL_GAP);
-    const height = Math.max(420, PAD * 2 + maxRows * NODE_HEIGHT + Math.max(0, maxRows - 1) * ROW_GAP);
+    const height = Math.max(
+      420,
+      PAD * 2 + maxRows * NODE_HEIGHT + Math.max(0, maxRows - 1) * ROW_GAP
+    );
 
     return { positions, width, height };
   }, [visibleTasks, analysisMap]);
@@ -186,10 +189,24 @@ export const NetworkDiagramView: React.FC<NetworkDiagramViewProps> = ({
               className="absolute inset-0 pointer-events-none"
             >
               <defs>
-                <marker id="net-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+                <marker
+                  id="net-arrow"
+                  markerWidth="7"
+                  markerHeight="7"
+                  refX="6"
+                  refY="3.5"
+                  orient="auto"
+                >
                   <path d="M0,0 L7,3.5 L0,7 Z" fill="#9B9A94" />
                 </marker>
-                <marker id="net-arrow-crit" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+                <marker
+                  id="net-arrow-crit"
+                  markerWidth="7"
+                  markerHeight="7"
+                  refX="6"
+                  refY="3.5"
+                  orient="auto"
+                >
                   <path d="M0,0 L7,3.5 L0,7 Z" fill="#1E3A5F" />
                 </marker>
               </defs>
@@ -262,14 +279,16 @@ export const NetworkDiagramView: React.FC<NetworkDiagramViewProps> = ({
                     isDelayed
                       ? 'border-red-500/40'
                       : isCrit
-                      ? 'border-[var(--accent-primary)] bg-[#FAFBFD]'
-                      : 'border-[#D5D3CB]'
+                        ? 'border-[var(--accent-primary)] bg-[#FAFBFD]'
+                        : 'border-[#D5D3CB]'
                   }`}
                 >
                   {/* Top Row: WBS + Duration + Milestone/Critical tag */}
                   <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-1">
                     <span className="font-mono text-[10px] text-[var(--text-secondary)] flex items-center gap-1">
-                      {task.isMilestone && <Diamond className="w-3 h-3 text-[var(--accent-primary)] fill-[var(--accent-primary)]" />}
+                      {task.isMilestone && (
+                        <Diamond className="w-3 h-3 text-[var(--accent-primary)] fill-[var(--accent-primary)]" />
+                      )}
                       {task.wbsCode}
                     </span>
                     <span
@@ -277,8 +296,8 @@ export const NetworkDiagramView: React.FC<NetworkDiagramViewProps> = ({
                         isDelayed
                           ? 'text-red-600 dark:text-red-400 font-semibold'
                           : isCrit
-                          ? 'text-[var(--accent-primary)] font-semibold'
-                          : 'text-[var(--text-secondary)]'
+                            ? 'text-[var(--accent-primary)] font-semibold'
+                            : 'text-[var(--text-secondary)]'
                       }`}
                     >
                       {task.isMilestone ? '0d ◆' : `${task.durationDays}d`} · {task.progress}%
@@ -287,7 +306,9 @@ export const NetworkDiagramView: React.FC<NetworkDiagramViewProps> = ({
 
                   {/* Middle: Activity Name + Dates */}
                   <div className="my-1">
-                    <p className="text-xs font-semibold text-[var(--text-primary)] line-clamp-1">{task.name}</p>
+                    <p className="text-xs font-semibold text-[var(--text-primary)] line-clamp-1">
+                      {task.name}
+                    </p>
                     <p className="font-mono text-[10px] text-[var(--text-secondary)] mt-0.5">
                       {formatShortDate(task.startDate)} → {formatShortDate(task.endDate)}
                     </p>
@@ -309,7 +330,13 @@ export const NetworkDiagramView: React.FC<NetworkDiagramViewProps> = ({
                     </div>
                     <div className="text-right">
                       <span className="text-[var(--text-tertiary)]">Slk:</span>{' '}
-                      <span className={isCrit ? 'text-[var(--accent-primary)] font-semibold' : 'text-[var(--text-primary)]'}>
+                      <span
+                        className={
+                          isCrit
+                            ? 'text-[var(--accent-primary)] font-semibold'
+                            : 'text-[var(--text-primary)]'
+                        }
+                      >
                         {a?.floatDays ?? 0}d
                       </span>
                     </div>

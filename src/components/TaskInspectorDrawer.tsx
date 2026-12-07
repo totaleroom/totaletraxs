@@ -37,11 +37,7 @@ import {
 } from '../lib/scheduler';
 import { AsciiProgress, StateIcon } from './ui/EditorialPrimitives';
 import { MobileGenieSheet } from './ui/MobileGenieSheet';
-import {
-  TACTILE_WELL_COMPACT,
-  TACTILE_WELL_INPUT,
-  TactileSegmented,
-} from './ui/TactileUI';
+import { TACTILE_WELL_COMPACT, TACTILE_WELL_INPUT, TactileSegmented } from './ui/TactileUI';
 
 interface TaskInspectorDrawerProps {
   task: Task | null;
@@ -1277,15 +1273,15 @@ export const TaskInspectorDrawer: React.FC<TaskInspectorDrawerProps> = ({ task, 
     peekMode === 'side'
       ? 'justify-end'
       : peekMode === 'modal'
-      ? 'items-center justify-center p-6'
-      : 'items-stretch justify-stretch p-3';
+        ? 'items-center justify-center p-6'
+        : 'items-stretch justify-stretch p-3';
 
   const panelClass =
     peekMode === 'side'
       ? 'h-full border-l border-[var(--border-subtle)] animate-plane-peek'
       : peekMode === 'modal'
-      ? 'w-full max-w-3xl max-h-[88vh] rounded-xl border border-[var(--border-subtle)] shadow-2xl animate-plane-modal'
-      : 'w-full h-full rounded-xl border border-[var(--border-subtle)] shadow-2xl animate-plane-modal';
+        ? 'w-full max-w-3xl max-h-[88vh] rounded-xl border border-[var(--border-subtle)] shadow-2xl animate-plane-modal'
+        : 'w-full h-full rounded-xl border border-[var(--border-subtle)] shadow-2xl animate-plane-modal';
 
   return (
     <div
@@ -1335,8 +1331,16 @@ export const TaskInspectorDrawer: React.FC<TaskInspectorDrawerProps> = ({ task, 
               onChange={(mode) => updatePreferences({ peekMode: mode })}
               options={[
                 { value: 'side', label: 'Side peek', icon: <PanelRight className="w-3.5 h-3.5" /> },
-                { value: 'modal', label: 'Modal view', icon: <AppWindow className="w-3.5 h-3.5" /> },
-                { value: 'full', label: 'Full screen', icon: <Maximize2 className="w-3.5 h-3.5" /> },
+                {
+                  value: 'modal',
+                  label: 'Modal view',
+                  icon: <AppWindow className="w-3.5 h-3.5" />,
+                },
+                {
+                  value: 'full',
+                  label: 'Full screen',
+                  icon: <Maximize2 className="w-3.5 h-3.5" />,
+                },
               ]}
             />
 

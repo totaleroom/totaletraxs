@@ -1,9 +1,21 @@
-export type ProjectStatus = 'planning' | 'active' | 'at_risk' | 'on_hold' | 'completed' | 'archived';
+export type ProjectStatus =
+  | 'planning'
+  | 'active'
+  | 'at_risk'
+  | 'on_hold'
+  | 'completed'
+  | 'archived';
 export type PriorityLevel = 'low' | 'medium' | 'high' | 'critical';
 export type ProgressRollupMode = 'weighted' | 'average' | 'manual';
 
 export type TaskLevel = 'phase' | 'activity' | 'subactivity' | 'subtask';
-export type TaskStatus = 'not_started' | 'in_progress' | 'blocked' | 'in_review' | 'completed' | 'archived';
+export type TaskStatus =
+  | 'not_started'
+  | 'in_progress'
+  | 'blocked'
+  | 'in_review'
+  | 'completed'
+  | 'archived';
 export type TaskHighlightColor = 'none' | 'amber' | 'sage' | 'sky' | 'rose' | 'lavender' | 'sand';
 export type DependencyType = 'FS' | 'SS' | 'FF' | 'SF';
 export type SchedulingMode = 'auto' | 'manual';
@@ -12,8 +24,8 @@ export type DurationUnit = 'days' | 'hours' | 'weeks' | 'elapsed_days';
 export type ConstraintType =
   | 'ASAP' // As Soon As Possible
   | 'ALAP' // As Late As Possible
-  | 'MSO'  // Must Start On
-  | 'MFO'  // Must Finish On
+  | 'MSO' // Must Start On
+  | 'MFO' // Must Finish On
   | 'SNET' // Start No Earlier Than
   | 'SNLT' // Start No Later Than
   | 'FNET' // Finish No Earlier Than

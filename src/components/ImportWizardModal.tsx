@@ -249,7 +249,11 @@ export const ImportWizardModal: React.FC<ImportWizardModalProps> = ({
               },
             ],
           });
-          pushToast('Reference attached', `Attached ${bundle.fileName} to "${target.name}".`, 'accent');
+          pushToast(
+            'Reference attached',
+            `Attached ${bundle.fileName} to "${target.name}".`,
+            'accent'
+          );
           onProjectImported(target.id);
           handleClose();
           return;
@@ -281,7 +285,8 @@ export const ImportWizardModal: React.FC<ImportWizardModalProps> = ({
           baselineEndDate: meta.baselineEndDate || bundle.targetEndDate,
           statusDate: meta.statusDate,
           defaultDurationUnit: meta.defaultDurationUnit || 'days',
-          progressRollupMode: meta.progressRollupMode || preferences.progressRollupMode || 'weighted',
+          progressRollupMode:
+            meta.progressRollupMode || preferences.progressRollupMode || 'weighted',
           manualProgress: meta.manualProgress ?? 0,
           notes: meta.notes || `Imported from ${bundle.fileName}. ${bundle.workingDaysNote}`,
           attachments: meta.attachments || [],
@@ -323,9 +328,12 @@ export const ImportWizardModal: React.FC<ImportWizardModalProps> = ({
         {/* Modal Header */}
         <div className="px-6 py-4 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] flex items-center justify-between">
           <div>
-            <h2 className="text-base font-semibold text-[var(--text-primary)]">Import Project Schedule</h2>
+            <h2 className="text-base font-semibold text-[var(--text-primary)]">
+              Import Project Schedule
+            </h2>
             <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-              Microsoft Project (.mpp native, .pdf printout, .xml MSPDI), Totale Traxs (.traxs.json), Excel (.xlsx), CSV (.csv), or Backup (.json)
+              Microsoft Project (.mpp native, .pdf printout, .xml MSPDI), Totale Traxs
+              (.traxs.json), Excel (.xlsx), CSV (.csv), or Backup (.json)
             </p>
           </div>
           <button
@@ -422,7 +430,8 @@ export const ImportWizardModal: React.FC<ImportWizardModalProps> = ({
                       )}
                     </div>
                     <p className="text-xs text-[var(--text-secondary)] mt-1 leading-relaxed">
-                      Inspects OLE2 streams, XOR masks, MPP14 VarMeta/FixedMeta offsets, and TBkndCons predecessor links in memory.
+                      Inspects OLE2 streams, XOR masks, MPP14 VarMeta/FixedMeta offsets, and
+                      TBkndCons predecessor links in memory.
                     </p>
                   </div>
                   <div className="flex items-center justify-between gap-3 pt-2 border-t border-[var(--border-subtle)]">
@@ -464,7 +473,8 @@ export const ImportWizardModal: React.FC<ImportWizardModalProps> = ({
                       )}
                     </div>
                     <p className="text-xs text-[var(--text-secondary)] mt-1 leading-relaxed">
-                      Safely parses HTML notes or scripts as plain text (never executed) and fact-checks technical claims against your .mpp file.
+                      Safely parses HTML notes or scripts as plain text (never executed) and
+                      fact-checks technical claims against your .mpp file.
                     </p>
                   </div>
                   <div className="flex items-center justify-between gap-3 pt-2 border-t border-[var(--border-subtle)]">
@@ -505,7 +515,9 @@ export const ImportWizardModal: React.FC<ImportWizardModalProps> = ({
                     Upload a real .mpp file or an external .html report to start forensic inspection
                   </p>
                   <p className="text-xs text-[var(--text-secondary)] mt-1 max-w-lg mx-auto">
-                    You can inspect OLE2 streams and test our upgraded MPP14 native extractor right here, copy a compact diagnostic report for chat, or send extracted tasks straight to your Gantt chart.
+                    You can inspect OLE2 streams and test our upgraded MPP14 native extractor right
+                    here, copy a compact diagnostic report for chat, or send extracted tasks
+                    straight to your Gantt chart.
                   </p>
                 </div>
               )}
@@ -537,7 +549,9 @@ export const ImportWizardModal: React.FC<ImportWizardModalProps> = ({
                           </span>
                         </div>
                         <div>
-                          <span className="text-[var(--text-secondary)] block">Extracted Tasks</span>
+                          <span className="text-[var(--text-secondary)] block">
+                            Extracted Tasks
+                          </span>
                           <span className="font-mono text-base font-semibold text-[var(--text-primary)] tabular-nums">
                             {diagReport.extractionSummary.taskCount}
                           </span>
@@ -577,19 +591,25 @@ export const ImportWizardModal: React.FC<ImportWizardModalProps> = ({
                         </div>
                         <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 font-mono text-[11px]">
                           <div>
-                            <span className="text-[var(--text-tertiary)] block">VarMeta Layout</span>
+                            <span className="text-[var(--text-tertiary)] block">
+                              VarMeta Layout
+                            </span>
                             <span className="text-[var(--text-primary)]">
                               {diagReport.taskStreamProbe.varMetaLayout}
                             </span>
                           </div>
                           <div>
-                            <span className="text-[var(--text-tertiary)] block">Task Extraction Strategy</span>
+                            <span className="text-[var(--text-tertiary)] block">
+                              Task Extraction Strategy
+                            </span>
                             <span className="text-[var(--text-primary)]">
                               {diagReport.taskStreamProbe.parserStrategy}
                             </span>
                           </div>
                           <div>
-                            <span className="text-[var(--text-tertiary)] block">TBkndTask/FixedMeta</span>
+                            <span className="text-[var(--text-tertiary)] block">
+                              TBkndTask/FixedMeta
+                            </span>
                             <span className="text-[var(--text-primary)] tabular-nums">
                               {diagReport.taskStreamProbe.fixedMetaItemCount} items ×{' '}
                               {diagReport.taskStreamProbe.fixedMetaItemSize}B · Record Length{' '}
@@ -597,9 +617,12 @@ export const ImportWizardModal: React.FC<ImportWizardModalProps> = ({
                             </span>
                           </div>
                           <div>
-                            <span className="text-[var(--text-tertiary)] block">TBkndCons Links</span>
+                            <span className="text-[var(--text-tertiary)] block">
+                              TBkndCons Links
+                            </span>
                             <span className="text-[var(--text-primary)] tabular-nums">
-                              {diagReport.linkStreamProbe.consMetaCount} meta items ({diagReport.linkStreamProbe.consMetaItemSize}B) ·{' '}
+                              {diagReport.linkStreamProbe.consMetaCount} meta items (
+                              {diagReport.linkStreamProbe.consMetaItemSize}B) ·{' '}
                               {diagReport.linkStreamProbe.activeBinaryLinks} active ·{' '}
                               {diagReport.linkStreamProbe.deletedLinksSkipped} deleted skipped
                             </span>
@@ -618,7 +641,8 @@ export const ImportWizardModal: React.FC<ImportWizardModalProps> = ({
                               <ChevronRight className="w-3.5 h-3.5" />
                             )}
                             <span>
-                              {showStreamsDetail ? 'Hide' : 'Inspect'} OLE2 Stream Tree ({diagReport.container.streams.length}) & Header Hex
+                              {showStreamsDetail ? 'Hide' : 'Inspect'} OLE2 Stream Tree (
+                              {diagReport.container.streams.length}) & Header Hex
                             </span>
                           </button>
                           {showStreamsDetail && (
@@ -633,7 +657,9 @@ export const ImportWizardModal: React.FC<ImportWizardModalProps> = ({
                                       key={h.stream}
                                       className="font-mono text-[10px] p-2 bg-[var(--bg-surface)] border border-[var(--border-subtle)] overflow-x-auto"
                                     >
-                                      <span className="text-[var(--accent-primary)] mr-2">{h.stream}:</span>
+                                      <span className="text-[var(--accent-primary)] mr-2">
+                                        {h.stream}:
+                                      </span>
                                       <span className="text-[var(--text-secondary)]">{h.hex}</span>
                                     </div>
                                   ))}
@@ -650,7 +676,9 @@ export const ImportWizardModal: React.FC<ImportWizardModalProps> = ({
                                   <tbody className="divide-y divide-[var(--border-subtle)]">
                                     {diagReport.container.streams.map((st) => (
                                       <tr key={st.path}>
-                                        <td className="py-1 px-2.5 text-[var(--text-primary)]">{st.path}</td>
+                                        <td className="py-1 px-2.5 text-[var(--text-primary)]">
+                                          {st.path}
+                                        </td>
                                         <td className="py-1 px-2.5 text-right text-[var(--text-secondary)] tabular-nums">
                                           {st.sizeBytes.toLocaleString()}
                                         </td>
@@ -675,29 +703,43 @@ export const ImportWizardModal: React.FC<ImportWizardModalProps> = ({
                         </span>
                         <span className="font-mono text-[11px] text-[var(--text-secondary)]">
                           {diagReport.htmlAnalysis.claims.length} claim(s) evaluated ·{' '}
-                          {diagReport.htmlAnalysis.detectedScriptParser ? 'Embedded MPP script detected' : 'Text note'}
+                          {diagReport.htmlAnalysis.detectedScriptParser
+                            ? 'Embedded MPP script detected'
+                            : 'Text note'}
                         </span>
                       </div>
                       <div className="divide-y divide-[var(--border-subtle)]">
                         {diagReport.htmlAnalysis.claims.map((c) => {
                           const verdictMeta =
                             c.verdict === 'verified'
-                              ? { label: 'Verified Accurate', cls: 'text-emerald-700 dark:text-emerald-400' }
+                              ? {
+                                  label: 'Verified Accurate',
+                                  cls: 'text-emerald-700 dark:text-emerald-400',
+                                }
                               : c.verdict === 'partial'
-                              ? { label: 'Partially Accurate / Caveat', cls: 'text-amber-700 dark:text-amber-400' }
-                              : c.verdict === 'inaccurate'
-                              ? { label: 'Inaccurate', cls: 'text-red-700 dark:text-red-400' }
-                              : { label: 'Context Note', cls: 'text-[var(--accent-primary)]' };
+                                ? {
+                                    label: 'Partially Accurate / Caveat',
+                                    cls: 'text-amber-700 dark:text-amber-400',
+                                  }
+                                : c.verdict === 'inaccurate'
+                                  ? { label: 'Inaccurate', cls: 'text-red-700 dark:text-red-400' }
+                                  : { label: 'Context Note', cls: 'text-[var(--accent-primary)]' };
                           return (
                             <div key={c.id} className="p-3.5 space-y-1">
                               <div className="flex flex-wrap items-center justify-between gap-2">
-                                <span className="font-semibold text-[var(--text-primary)]">{c.topic}</span>
-                                <span className={`font-mono text-[11px] font-semibold ${verdictMeta.cls}`}>
+                                <span className="font-semibold text-[var(--text-primary)]">
+                                  {c.topic}
+                                </span>
+                                <span
+                                  className={`font-mono text-[11px] font-semibold ${verdictMeta.cls}`}
+                                >
                                   {verdictMeta.label}
                                 </span>
                               </div>
                               <p className="text-[var(--text-secondary)]">{c.claim}</p>
-                              <p className="text-[var(--text-primary)] leading-relaxed">{c.evidence}</p>
+                              <p className="text-[var(--text-primary)] leading-relaxed">
+                                {c.evidence}
+                              </p>
                             </div>
                           );
                         })}
@@ -713,11 +755,14 @@ export const ImportWizardModal: React.FC<ImportWizardModalProps> = ({
                           ) : (
                             <ChevronRight className="w-3.5 h-3.5" />
                           )}
-                          <span>{showHtmlExcerpt ? 'Hide' : 'View'} Sanitized Plain-Text Excerpt</span>
+                          <span>
+                            {showHtmlExcerpt ? 'Hide' : 'View'} Sanitized Plain-Text Excerpt
+                          </span>
                         </button>
                         {showHtmlExcerpt && (
                           <pre className="mt-2.5 p-3 border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[11px] font-mono text-[var(--text-secondary)] whitespace-pre-wrap break-words max-h-56 overflow-y-auto">
-                            {diagReport.htmlAnalysis.plainTextExcerpt || 'No readable text extracted.'}
+                            {diagReport.htmlAnalysis.plainTextExcerpt ||
+                              'No readable text extracted.'}
                           </pre>
                         )}
                       </div>
@@ -742,7 +787,9 @@ export const ImportWizardModal: React.FC<ImportWizardModalProps> = ({
                           {diagReport.extractionSummary.sampleTasks.map((t) => {
                             const indentClasses = ['pl-0', 'pl-3', 'pl-6', 'pl-9', 'pl-12'];
                             const indentClass =
-                              indentClasses[Math.min(indentClasses.length - 1, Math.max(0, t.outlineLevel - 1))];
+                              indentClasses[
+                                Math.min(indentClasses.length - 1, Math.max(0, t.outlineLevel - 1))
+                              ];
                             return (
                               <tr
                                 key={`${t.uid}-${t.wbsCode}`}
@@ -804,7 +851,8 @@ export const ImportWizardModal: React.FC<ImportWizardModalProps> = ({
                     : 'Drop a project file here, or browse from your device'}
                 </p>
                 <p className="text-xs text-[var(--text-secondary)] mt-1.5 max-w-md mx-auto">
-                  Preserves WBS hierarchy, start/finish dates, durations, milestones, progress, and FS/SS/FF/SF predecessors.
+                  Preserves WBS hierarchy, start/finish dates, durations, milestones, progress, and
+                  FS/SS/FF/SF predecessors.
                 </p>
                 <label className="tactile-btn-primary mt-5 inline-flex items-center gap-2 px-4 py-2 text-xs cursor-pointer">
                   <span>Select File</span>
@@ -824,7 +872,8 @@ export const ImportWizardModal: React.FC<ImportWizardModalProps> = ({
                     <span>Native .MPP & MS Project PDF</span>
                   </div>
                   <p className="text-[var(--text-secondary)] leading-relaxed">
-                    Extracts tasks, exact Start/Finish dates, days/wks durations, summary hierarchy, and numeric FS predecessor links directly into your Gantt chart.
+                    Extracts tasks, exact Start/Finish dates, days/wks durations, summary hierarchy,
+                    and numeric FS predecessor links directly into your Gantt chart.
                   </p>
                 </div>
                 <div className="space-y-1">
@@ -833,7 +882,8 @@ export const ImportWizardModal: React.FC<ImportWizardModalProps> = ({
                     <span>Microsoft Project XML</span>
                   </div>
                   <p className="text-[var(--text-secondary)] leading-relaxed">
-                    Full MSPDI XML decoding including OutlineLevel WBS, PredecessorLink types (FS/SS/FF/SF), lag days, milestones, calendars, and resources.
+                    Full MSPDI XML decoding including OutlineLevel WBS, PredecessorLink types
+                    (FS/SS/FF/SF), lag days, milestones, calendars, and resources.
                   </p>
                 </div>
                 <div className="space-y-1">
@@ -842,7 +892,8 @@ export const ImportWizardModal: React.FC<ImportWizardModalProps> = ({
                     <span>Excel & CSV Schedules</span>
                   </div>
                   <p className="text-[var(--text-secondary)] leading-relaxed">
-                    Supports dd/mm/yy weekday dates, wks/days units, numeric FS predecessors (e.g. 3, 9,11, 22,24,25,26), and interactive column mapping.
+                    Supports dd/mm/yy weekday dates, wks/days units, numeric FS predecessors (e.g.
+                    3, 9,11, 22,24,25,26), and interactive column mapping.
                   </p>
                 </div>
               </div>
@@ -854,9 +905,12 @@ export const ImportWizardModal: React.FC<ImportWizardModalProps> = ({
               {/* File Summary */}
               <div className="p-4 border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <p className="text-sm font-semibold text-[var(--text-primary)]">{bundle.fileName}</p>
+                  <p className="text-sm font-semibold text-[var(--text-primary)]">
+                    {bundle.fileName}
+                  </p>
                   <p className="text-xs font-mono text-[var(--text-secondary)] mt-0.5">
-                    {Math.max(1, Math.round(bundle.fileSizeBytes / 1024))} KB · {bundle.workingDaysNote}
+                    {Math.max(1, Math.round(bundle.fileSizeBytes / 1024))} KB ·{' '}
+                    {bundle.workingDaysNote}
                   </p>
                 </div>
                 <button
@@ -878,8 +932,8 @@ export const ImportWizardModal: React.FC<ImportWizardModalProps> = ({
                         issue.severity === 'error'
                           ? 'bg-red-500/10 border-[#FECACA] text-red-600 dark:text-red-400'
                           : issue.severity === 'warning'
-                          ? 'bg-amber-500/10 border-[#FDE68A] text-amber-600 dark:text-amber-400'
-                          : 'bg-[var(--accent-tint)] border-[#D1DCE8] text-[var(--accent-primary)]'
+                            ? 'bg-amber-500/10 border-[#FDE68A] text-amber-600 dark:text-amber-400'
+                            : 'bg-[var(--accent-tint)] border-[#D1DCE8] text-[var(--accent-primary)]'
                       }`}
                     >
                       <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -913,19 +967,27 @@ export const ImportWizardModal: React.FC<ImportWizardModalProps> = ({
                       </span>
                     </span>
                     <span className="font-mono text-[11px] text-[var(--accent-primary)]">
-                      {bundle.mppInspection.isValidOle2 ? 'Valid OLE2 Container' : 'Non-OLE2 / Invalid'}
+                      {bundle.mppInspection.isValidOle2
+                        ? 'Valid OLE2 Container'
+                        : 'Non-OLE2 / Invalid'}
                     </span>
                   </div>
                   <p className="text-[var(--text-secondary)]">{bundle.mppInspection.message}</p>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 font-mono text-[11px] pt-1 border-t border-[var(--border-subtle)]">
-                    <div>Version Hint: <strong>{bundle.mppInspection.mppVersionHint}</strong></div>
+                    <div>
+                      Version Hint: <strong>{bundle.mppInspection.mppVersionHint}</strong>
+                    </div>
                     {bundle.mppInspection.nativeExtracted ? (
                       <>
                         <div>
-                          Extracted Tasks: <strong>{bundle.mppInspection.extractedTaskCount ?? bundle.tasks.length}</strong>
+                          Extracted Tasks:{' '}
+                          <strong>
+                            {bundle.mppInspection.extractedTaskCount ?? bundle.tasks.length}
+                          </strong>
                         </div>
                         <div>
-                          Resources: <strong>{bundle.mppInspection.extractedResourceCount ?? 0}</strong>
+                          Resources:{' '}
+                          <strong>{bundle.mppInspection.extractedResourceCount ?? 0}</strong>
                         </div>
                       </>
                     ) : (
@@ -1035,11 +1097,14 @@ export const ImportWizardModal: React.FC<ImportWizardModalProps> = ({
                     <div>
                       <span className="text-[var(--text-secondary)] block">Date Span</span>
                       <span className="font-mono text-xs font-semibold text-[var(--text-primary)] tabular-nums block mt-1">
-                        {formatShortDate(bundle.startDate)} → {formatShortDate(bundle.targetEndDate)}
+                        {formatShortDate(bundle.startDate)} →{' '}
+                        {formatShortDate(bundle.targetEndDate)}
                       </span>
                     </div>
                     <div>
-                      <span className="text-[var(--text-secondary)] block">Resources / Milestones</span>
+                      <span className="text-[var(--text-secondary)] block">
+                        Resources / Milestones
+                      </span>
                       <span className="font-mono text-base font-semibold text-[var(--text-primary)] tabular-nums">
                         {bundle.projectMeta?.resources?.length || 0} / {totalMilestones}
                       </span>
@@ -1053,9 +1118,15 @@ export const ImportWizardModal: React.FC<ImportWizardModalProps> = ({
                           <tr>
                             <th className="py-2 px-2.5 font-mono w-10">ID</th>
                             <th className="py-2 px-2.5">Task Name</th>
-                            <th className="py-2 px-2.5 font-mono text-right whitespace-nowrap">Dur</th>
-                            <th className="py-2 px-2.5 font-mono whitespace-nowrap">Start → Finish</th>
-                            <th className="py-2 px-2.5 font-mono whitespace-nowrap">Predecessors</th>
+                            <th className="py-2 px-2.5 font-mono text-right whitespace-nowrap">
+                              Dur
+                            </th>
+                            <th className="py-2 px-2.5 font-mono whitespace-nowrap">
+                              Start → Finish
+                            </th>
+                            <th className="py-2 px-2.5 font-mono whitespace-nowrap">
+                              Predecessors
+                            </th>
                             <th className="py-2 px-2.5">Resource</th>
                           </tr>
                         </thead>
@@ -1063,10 +1134,20 @@ export const ImportWizardModal: React.FC<ImportWizardModalProps> = ({
                           {bundle.tasks.slice(0, 60).map((t, idx) => {
                             const isSummary = parentIdSet.has(t.id);
                             const indentClasses = ['pl-0', 'pl-3.5', 'pl-7', 'pl-10', 'pl-12'];
-                            const indentClass = indentClasses[Math.min(indentClasses.length - 1, Math.max(0, (t.outlineLevel || 1) - 1))];
+                            const indentClass =
+                              indentClasses[
+                                Math.min(
+                                  indentClasses.length - 1,
+                                  Math.max(0, (t.outlineLevel || 1) - 1)
+                                )
+                              ];
                             const predLabels = t.dependencies.map((d) => {
                               const ref = taskRowLabelById.get(d.predecessorId) || '?';
-                              const lag = d.lagDays ? (d.lagDays > 0 ? `+${d.lagDays}d` : `${d.lagDays}d`) : '';
+                              const lag = d.lagDays
+                                ? d.lagDays > 0
+                                  ? `+${d.lagDays}d`
+                                  : `${d.lagDays}d`
+                                : '';
                               return `${ref}${d.type}${lag}`;
                             });
                             return (
@@ -1082,9 +1163,7 @@ export const ImportWizardModal: React.FC<ImportWizardModalProps> = ({
                                     isSummary ? 'font-semibold' : 'font-normal'
                                   }`}
                                 >
-                                  <span className={`inline-block ${indentClass}`}>
-                                    {t.name}
-                                  </span>
+                                  <span className={`inline-block ${indentClass}`}>{t.name}</span>
                                 </td>
                                 <td className="py-1.5 px-2.5 font-mono text-right text-[var(--text-secondary)] tabular-nums whitespace-nowrap">
                                   {t.isMilestone ? '0d' : `${t.durationDays}d`}
@@ -1132,7 +1211,9 @@ export const ImportWizardModal: React.FC<ImportWizardModalProps> = ({
                   ] as [keyof ColumnMapping, string][]
                 ).map(([key, label]) => (
                   <div key={key} className="flex flex-col gap-1">
-                    <label className="text-xs font-medium text-[var(--text-primary)]">{label}</label>
+                    <label className="text-xs font-medium text-[var(--text-primary)]">
+                      {label}
+                    </label>
                     <select
                       value={mapping[key]}
                       onChange={(e) => handleUpdateMapping(key, e.target.value)}
@@ -1156,8 +1237,8 @@ export const ImportWizardModal: React.FC<ImportWizardModalProps> = ({
               <div className="flex items-center gap-2 text-xs text-[var(--accent-primary)] font-medium">
                 <CheckCircle2 className="w-4 h-4" />
                 <span>
-                  Ready to create editable project &ldquo;{projectName || bundle.projectName}&rdquo; with{' '}
-                  {bundle.tasks.length} activities and {totalDeps} dependency links.
+                  Ready to create editable project &ldquo;{projectName || bundle.projectName}&rdquo;
+                  with {bundle.tasks.length} activities and {totalDeps} dependency links.
                 </span>
               </div>
 
@@ -1178,10 +1259,17 @@ export const ImportWizardModal: React.FC<ImportWizardModalProps> = ({
                     {bundle.tasks.slice(0, 100).map((t, idx) => {
                       const isSummary = parentIdSet.has(t.id);
                       const indentClasses = ['pl-0', 'pl-3.5', 'pl-7', 'pl-10', 'pl-12'];
-                      const indentClass = indentClasses[Math.min(indentClasses.length - 1, Math.max(0, (t.outlineLevel || 1) - 1))];
+                      const indentClass =
+                        indentClasses[
+                          Math.min(indentClasses.length - 1, Math.max(0, (t.outlineLevel || 1) - 1))
+                        ];
                       const predLabels = t.dependencies.map((d) => {
                         const ref = taskRowLabelById.get(d.predecessorId) || '?';
-                        const lag = d.lagDays ? (d.lagDays > 0 ? `+${d.lagDays}d` : `${d.lagDays}d`) : '';
+                        const lag = d.lagDays
+                          ? d.lagDays > 0
+                            ? `+${d.lagDays}d`
+                            : `${d.lagDays}d`
+                          : '';
                         return `${ref}${d.type}${lag}`;
                       });
                       return (
@@ -1200,9 +1288,7 @@ export const ImportWizardModal: React.FC<ImportWizardModalProps> = ({
                               isSummary ? 'font-semibold' : 'font-medium'
                             }`}
                           >
-                            <span className={`inline-block ${indentClass}`}>
-                              {t.name}
-                            </span>
+                            <span className={`inline-block ${indentClass}`}>{t.name}</span>
                           </td>
                           <td className="py-2 px-2.5 font-mono text-right text-[var(--text-secondary)] tabular-nums whitespace-nowrap">
                             {t.isMilestone ? '0d' : `${t.durationDays}d`}
@@ -1304,8 +1390,7 @@ export const ImportWizardModal: React.FC<ImportWizardModalProps> = ({
                 <button
                   type="button"
                   disabled={
-                    isCommitting ||
-                    (bundle.kind === 'totale_backup' && !bundle.backupPayload)
+                    isCommitting || (bundle.kind === 'totale_backup' && !bundle.backupPayload)
                   }
                   onClick={handleConfirmImport}
                   className="tactile-btn-primary px-4 py-2 text-xs disabled:opacity-40"
@@ -1313,10 +1398,10 @@ export const ImportWizardModal: React.FC<ImportWizardModalProps> = ({
                   {isCommitting
                     ? 'Importing…'
                     : bundle.kind === 'totale_backup'
-                    ? 'Restore Workspace Backup'
-                    : bundle.kind === 'reference_attachment' || bundle.kind === 'mpp_unsupported'
-                    ? 'Attach as Reference'
-                    : 'Create Editable Project & Open Gantt'}
+                      ? 'Restore Workspace Backup'
+                      : bundle.kind === 'reference_attachment' || bundle.kind === 'mpp_unsupported'
+                        ? 'Attach as Reference'
+                        : 'Create Editable Project & Open Gantt'}
                 </button>
               )}
             </div>

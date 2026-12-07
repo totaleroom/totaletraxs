@@ -178,9 +178,7 @@ export const HoverProjectPreview: React.FC<HoverProjectPreviewProps> = ({
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const timerRef = useRef<number | null>(null);
 
-  const seed = project.id
-    .split('')
-    .reduce((acc, ch) => acc + ch.charCodeAt(0), 17);
+  const seed = project.id.split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 17);
 
   const handleEnter = () => {
     if (typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches) {

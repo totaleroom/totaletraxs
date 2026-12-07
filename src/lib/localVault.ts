@@ -456,7 +456,8 @@ export async function readVaultFromDirectory(
     preferences = (await readJsonFromDir<UserPreferences>(wsDir, 'preferences.json')) ?? undefined;
     timeEntries = (await readJsonFromDir<TimeEntry[]>(wsDir, 'time-entries.json')) ?? undefined;
     activityLogs = (await readJsonFromDir<ActivityLog[]>(wsDir, 'activity-logs.json')) ?? undefined;
-    checkpoints = (await readJsonFromDir<VersionCheckpoint[]>(wsDir, 'checkpoints.json')) ?? undefined;
+    checkpoints =
+      (await readJsonFromDir<VersionCheckpoint[]>(wsDir, 'checkpoints.json')) ?? undefined;
     recentProjectIds =
       (await readJsonFromDir<string[]>(wsDir, 'recent-projects.json')) ?? undefined;
   } catch {
@@ -507,7 +508,11 @@ export async function writeVaultToDirectory(
     if (typeof projDir.entries === 'function') {
       const staleFiles: string[] = [];
       for await (const [entryName, handle] of projDir.entries()) {
-        if (handle.kind === 'file' && entryName.endsWith('.traxs.json') && !expectedFileNames.has(entryName)) {
+        if (
+          handle.kind === 'file' &&
+          entryName.endsWith('.traxs.json') &&
+          !expectedFileNames.has(entryName)
+        ) {
           staleFiles.push(entryName);
         }
       }
@@ -558,7 +563,11 @@ export async function writeSnapshotBackupToDirectory(
     const backupsDir = await dir.getDirectoryHandle('backups', { create: true });
     const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
     const slug = label
-      ? `-${label.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 24)}`
+      ? `-${label
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .slice(0, 24)}`
       : '';
     const fileName = `snapshot-${stamp}${slug}.traxs.json`;
     await writeJsonToDir(backupsDir, fileName, {

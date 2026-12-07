@@ -214,7 +214,9 @@ export function buildTasksFromTabularRows(
       level = mapOutlineLevelToTaskLevel(outlineLevel);
     }
 
-    const rawMilestone = (mapping.isMilestone ? row[mapping.isMilestone] : '')?.trim().toLowerCase();
+    const rawMilestone = (mapping.isMilestone ? row[mapping.isMilestone] : '')
+      ?.trim()
+      .toLowerCase();
     const rawDur = (mapping.durationDays ? row[mapping.durationDays] : '')?.trim();
     const parsedDur = parseScheduleDuration(rawDur, 5, 8);
     const isMilestone =
@@ -232,8 +234,8 @@ export function buildTasksFromTabularRows(
       (isMilestone
         ? startDate
         : parsedDur
-        ? addWorkingDays(startDate, Math.max(0, parsedDur.days - 1), DEFAULT_PROJECT_CALENDAR)
-        : addWorkingDays(startDate, 4, DEFAULT_PROJECT_CALENDAR));
+          ? addWorkingDays(startDate, Math.max(0, parsedDur.days - 1), DEFAULT_PROJECT_CALENDAR)
+          : addWorkingDays(startDate, 4, DEFAULT_PROJECT_CALENDAR));
 
     if (endDate < startDate) {
       issues.push({
@@ -270,7 +272,8 @@ export function buildTasksFromTabularRows(
     const status: TaskStatus =
       progress >= 100 ? 'completed' : progress > 0 ? 'in_progress' : 'not_started';
 
-    const assigneeName = (mapping.assigneeName ? row[mapping.assigneeName] : '')?.trim() || 'Unassigned';
+    const assigneeName =
+      (mapping.assigneeName ? row[mapping.assigneeName] : '')?.trim() || 'Unassigned';
     const rawPred = (mapping.predecessors ? row[mapping.predecessors] : '')?.trim() || '';
     const numericUid = /^\d+$/.test(wbs) ? Number(wbs) : idx + 1;
 
@@ -376,8 +379,10 @@ export async function analyzeUploadedFile(
 ): Promise<ParsedImportBundle> {
   const lower = file.name.toLowerCase();
   const baseTitle =
-    file.name.replace(/(\.traxs\.json|\.[^.]+)$/i, '').replace(/[_-]+/g, ' ').trim() ||
-    'Imported Project';
+    file.name
+      .replace(/(\.traxs\.json|\.[^.]+)$/i, '')
+      .replace(/[_-]+/g, ' ')
+      .trim() || 'Imported Project';
   const today = todayIsoDate();
 
   // 1. Native Binary .mpp — send to Layer 3 Document Engine for real OLE2 inspection / sidecar parse
@@ -404,8 +409,8 @@ export async function analyzeUploadedFile(
           data.kind === 'mpp_sidecar_parsed'
             ? 'mpp_sidecar_parsed'
             : data.kind === 'msproject_xml'
-            ? 'msproject_xml'
-            : 'mpp_native_extracted';
+              ? 'msproject_xml'
+              : 'mpp_native_extracted';
         return {
           kind: importKind,
           fileName: file.name,
@@ -525,7 +530,8 @@ export async function analyzeUploadedFile(
       projectDescription: 'Reference PDF attachment',
       startDate: today,
       targetEndDate: addDays(today, 14),
-      workingDaysNote: 'Reference attachment only — no structured MS Project schedule table detected.',
+      workingDaysNote:
+        'Reference attachment only — no structured MS Project schedule table detected.',
       rawHeaders: [],
       rawRows: [],
       suggestedMapping: autoDetectMapping([]),
@@ -537,7 +543,9 @@ export async function analyzeUploadedFile(
             'No structured Microsoft Project task table was found in this PDF. You can attach it as a project reference file.',
         },
       ],
-      unsupportedFeatures: ['Automatic Gantt bar extraction from scanned or non-schedule PDF files.'],
+      unsupportedFeatures: [
+        'Automatic Gantt bar extraction from scanned or non-schedule PDF files.',
+      ],
     };
   }
 
@@ -551,7 +559,8 @@ export async function analyzeUploadedFile(
       projectDescription: 'Reference file attachment',
       startDate: today,
       targetEndDate: addDays(today, 14),
-      workingDaysNote: 'Reference attachment only — does not contain structured editable schedule rows.',
+      workingDaysNote:
+        'Reference attachment only — does not contain structured editable schedule rows.',
       rawHeaders: [],
       rawRows: [],
       suggestedMapping: autoDetectMapping([]),
@@ -572,17 +581,24 @@ export async function analyzeUploadedFile(
     const text = await file.text();
     try {
       const parsed = JSON.parse(text);
-      if (parsed && parsed.format === 'totale-traxs-project' && parsed.project && Array.isArray(parsed.tasks)) {
+      if (
+        parsed &&
+        parsed.format === 'totale-traxs-project' &&
+        parsed.project &&
+        Array.isArray(parsed.tasks)
+      ) {
         const nativePayload = parsed as NativeTraxsProjectFile;
         return {
           kind: 'traxs_project',
           fileName: file.name,
           fileSizeBytes: file.size,
           projectName: nativePayload.project.name || baseTitle,
-          projectDescription: nativePayload.project.description || 'Opened from native .traxs.json file',
+          projectDescription:
+            nativePayload.project.description || 'Opened from native .traxs.json file',
           startDate: nativePayload.project.startDate || today,
           targetEndDate: nativePayload.project.targetEndDate || addDays(today, 30),
-          workingDaysNote: nativePayload.project.calendar?.name || 'Full native Totale Traxs V2 schedule',
+          workingDaysNote:
+            nativePayload.project.calendar?.name || 'Full native Totale Traxs V2 schedule',
           rawHeaders: [],
           rawRows: [],
           suggestedMapping: autoDetectMapping([]),
@@ -642,7 +658,8 @@ export async function analyzeUploadedFile(
       issues: [
         {
           severity: 'error',
-          message: 'This JSON file is not a valid Totale Traxs project (.traxs.json) or workspace backup.',
+          message:
+            'This JSON file is not a valid Totale Traxs project (.traxs.json) or workspace backup.',
         },
       ],
       unsupportedFeatures: [],
@@ -675,10 +692,12 @@ export async function analyzeUploadedFile(
           suggestedMapping: autoDetectMapping([]),
           tasks: data.tasks || [],
           projectMeta: data.project,
-          issues: (data.issues || []).map((i: { severity: 'error' | 'warning' | 'info'; message: string }) => ({
-            severity: i.severity,
-            message: i.message,
-          })),
+          issues: (data.issues || []).map(
+            (i: { severity: 'error' | 'warning' | 'info'; message: string }) => ({
+              severity: i.severity,
+              message: i.message,
+            })
+          ),
           unsupportedFeatures: data.unsupportedFeatures || [],
         };
       }
@@ -686,7 +705,11 @@ export async function analyzeUploadedFile(
       // Fallback to client-side parser when offline
     }
 
-    const parser = new XMLParser({ ignoreAttributes: false, parseTagValue: true, trimValues: true });
+    const parser = new XMLParser({
+      ignoreAttributes: false,
+      parseTagValue: true,
+      trimValues: true,
+    });
     const parsed = parser.parse(xmlText);
     const projNode = parsed?.Project || parsed?.project;
     if (!projNode) {
@@ -706,7 +729,8 @@ export async function analyzeUploadedFile(
         issues: [
           {
             severity: 'error',
-            message: 'Missing <Project> root element. Ensure the XML uses Microsoft Project MSPDI schema.',
+            message:
+              'Missing <Project> root element. Ensure the XML uses Microsoft Project MSPDI schema.',
           },
         ],
         unsupportedFeatures: [],
@@ -717,8 +741,8 @@ export async function analyzeUploadedFile(
     const xmlTasks: Record<string, unknown>[] = Array.isArray(rawTasksNode)
       ? rawTasksNode
       : rawTasksNode
-      ? [rawTasksNode]
-      : [];
+        ? [rawTasksNode]
+        : [];
     const validXmlTasks = xmlTasks.filter(
       (t) => Number(t.UID ?? 0) !== 0 && String(t.Name || '').trim().length > 0
     );
@@ -1216,8 +1240,8 @@ export function exportProjectToGanttSvg(
       const bar = hasChildren
         ? `<rect x="${x1}" y="${y + 11}" width="${w}" height="6" fill="${palette.summary}" />`
         : task.isMilestone
-        ? `<polygon points="${x1},${y + 8} ${x1 + 7},${y + 15} ${x1},${y + 22} ${x1 - 7},${y + 15}" fill="${palette.milestone}" />`
-        : `<rect x="${x1}" y="${y + 7}" width="${w}" height="15" fill="${palette.standardBg}" stroke="${palette.standardBorder}" stroke-width="0.9" />
+          ? `<polygon points="${x1},${y + 8} ${x1 + 7},${y + 15} ${x1},${y + 22} ${x1 - 7},${y + 15}" fill="${palette.milestone}" />`
+          : `<rect x="${x1}" y="${y + 7}" width="${w}" height="15" fill="${palette.standardBg}" stroke="${palette.standardBorder}" stroke-width="0.9" />
            <rect x="${x1}" y="${y + 7}" width="${progW}" height="15" fill="${palette.progressFill}" opacity="0.9" />`;
 
       return `<line x1="0" y1="${y + rowH}" x2="${width}" y2="${y + rowH}" stroke="#EFECE6" stroke-width="1" />
@@ -1248,7 +1272,10 @@ export function exportProjectToGanttSvg(
 </svg>`;
 
   const safeSlug = project.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'gantt';
-  triggerDownload(new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }), `${safeSlug}-gantt.svg`);
+  triggerDownload(
+    new Blob([svg], { type: 'image/svg+xml;charset=utf-8' }),
+    `${safeSlug}-gantt.svg`
+  );
 }
 
 export function exportPortableWorkspaceBackup(backup: PortableWorkspaceBackup): void {

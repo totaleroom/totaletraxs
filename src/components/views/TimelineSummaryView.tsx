@@ -17,10 +17,7 @@ export const TimelineSummaryView: React.FC<TimelineSummaryViewProps> = ({
   analysisMap,
   onSelectTask,
 }) => {
-  const activeTasks = useMemo(
-    () => tasks.filter((t) => t.status !== 'archived'),
-    [tasks]
-  );
+  const activeTasks = useMemo(() => tasks.filter((t) => t.status !== 'archived'), [tasks]);
 
   const phases = useMemo(() => {
     const topPhases = activeTasks.filter((t) => t.level === 'phase' || !t.parentId);
@@ -77,9 +74,12 @@ export const TimelineSummaryView: React.FC<TimelineSummaryViewProps> = ({
       <section className="bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
         <div className="px-5 py-4 border-b border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-semibold text-[var(--text-primary)]">Phase & Deliverable Timeline</h3>
+            <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+              Phase & Deliverable Timeline
+            </h3>
             <p className="text-xs text-[var(--text-secondary)] mt-0.5 font-mono tabular-nums">
-              {formatFullDate(spanStart)} → {formatFullDate(spanEnd)} ({totalSpanDays} calendar days)
+              {formatFullDate(spanStart)} → {formatFullDate(spanEnd)} ({totalSpanDays} calendar
+              days)
             </p>
           </div>
           <span className="text-xs text-[var(--text-secondary)]">
@@ -93,10 +93,7 @@ export const TimelineSummaryView: React.FC<TimelineSummaryViewProps> = ({
             const effStart = analysis?.effectiveStartDate || phase.startDate;
             const effEnd = analysis?.effectiveEndDate || phase.endDate;
             const leftPct = Math.max(0, (diffDays(spanStart, effStart) / totalSpanDays) * 100);
-            const widthPct = Math.max(
-              3,
-              ((diffDays(effStart, effEnd) + 1) / totalSpanDays) * 100
-            );
+            const widthPct = Math.max(3, ((diffDays(effStart, effEnd) + 1) / totalSpanDays) * 100);
             const effProg = analysis?.effectiveProgress ?? phase.progress;
 
             return (
@@ -107,7 +104,9 @@ export const TimelineSummaryView: React.FC<TimelineSummaryViewProps> = ({
               >
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="font-mono text-xs text-[var(--text-tertiary)]">{phase.wbsCode}</span>
+                    <span className="font-mono text-xs text-[var(--text-tertiary)]">
+                      {phase.wbsCode}
+                    </span>
                     <span className="text-sm font-semibold text-[var(--text-primary)] truncate">
                       {phase.name}
                     </span>
@@ -148,7 +147,9 @@ export const TimelineSummaryView: React.FC<TimelineSummaryViewProps> = ({
             Project Milestones
           </h3>
           {milestones.length === 0 ? (
-            <p className="py-6 text-xs text-[var(--text-secondary)]">No milestones designated yet.</p>
+            <p className="py-6 text-xs text-[var(--text-secondary)]">
+              No milestones designated yet.
+            </p>
           ) : (
             <div className="divide-y divide-[var(--border-subtle)] mt-2">
               {milestones.map((m) => {
@@ -163,7 +164,9 @@ export const TimelineSummaryView: React.FC<TimelineSummaryViewProps> = ({
                     <div className="flex items-start gap-2 min-w-0">
                       <Diamond className="w-3.5 h-3.5 mt-0.5 text-[var(--accent-primary)] shrink-0" />
                       <div className="min-w-0">
-                        <p className="text-sm font-medium text-[var(--text-primary)] truncate">{m.name}</p>
+                        <p className="text-sm font-medium text-[var(--text-primary)] truncate">
+                          {m.name}
+                        </p>
                         <p className="text-xs text-[var(--text-secondary)] mt-0.5">
                           {m.assigneeName}
                           {a?.baselineVarianceDays ? (
@@ -204,7 +207,9 @@ export const TimelineSummaryView: React.FC<TimelineSummaryViewProps> = ({
                 >
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-[var(--text-primary)] truncate">
-                      <span className="font-mono text-xs text-[var(--accent-primary)] mr-2">{t.wbsCode}</span>
+                      <span className="font-mono text-xs text-[var(--accent-primary)] mr-2">
+                        {t.wbsCode}
+                      </span>
                       {t.name}
                     </p>
                     <p className="text-xs text-[var(--text-secondary)] mt-0.5 font-mono tabular-nums">
@@ -235,8 +240,13 @@ export const TimelineSummaryView: React.FC<TimelineSummaryViewProps> = ({
                   </p>
                 </div>
                 <div className="text-right font-mono text-xs tabular-nums">
-                  <span className="text-[var(--text-primary)] font-medium">{stats.actHours.toFixed(1)}h</span>
-                  <span className="text-[var(--text-tertiary)]"> / {stats.estHours.toFixed(0)}h</span>
+                  <span className="text-[var(--text-primary)] font-medium">
+                    {stats.actHours.toFixed(1)}h
+                  </span>
+                  <span className="text-[var(--text-tertiary)]">
+                    {' '}
+                    / {stats.estHours.toFixed(0)}h
+                  </span>
                 </div>
               </div>
             ))}

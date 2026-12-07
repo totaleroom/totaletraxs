@@ -74,7 +74,9 @@ export const AdminPanelPage: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'members' | 'codes'>('members');
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'active' | 'suspended'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'active' | 'suspended'>(
+    'all'
+  );
   const [expandedAccountId, setExpandedAccountId] = useState<string | null>(null);
   const [confirmDeleteAccountId, setConfirmDeleteAccountId] = useState<string | null>(null);
 
@@ -151,11 +153,7 @@ export const AdminPanelPage: React.FC = () => {
     try {
       await navigator.clipboard.writeText(text);
       setCopiedKey(keyId);
-      pushToast(
-        isId ? 'Kode Unik disalin' : 'Unique Code copied',
-        text,
-        'accent'
-      );
+      pushToast(isId ? 'Kode Unik disalin' : 'Unique Code copied', text, 'accent');
       window.setTimeout(() => setCopiedKey(null), 2200);
     } catch {
       pushToast(isId ? 'Gagal menyalin' : 'Copy failed', text, 'warning');
@@ -221,7 +219,11 @@ export const AdminPanelPage: React.FC = () => {
       });
       const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
       if (!res.ok || !data.ok) {
-        pushToast(isId ? 'Gagal memperbarui status' : 'Status update failed', data.error, 'warning');
+        pushToast(
+          isId ? 'Gagal memperbarui status' : 'Status update failed',
+          data.error,
+          'warning'
+        );
         return;
       }
       pushToast(
@@ -230,8 +232,8 @@ export const AdminPanelPage: React.FC = () => {
             ? 'Akun ditangguhkan'
             : 'Account suspended'
           : isId
-          ? 'Akun diaktifkan kembali'
-          : 'Account reactivated',
+            ? 'Akun diaktifkan kembali'
+            : 'Account reactivated',
         acc.email,
         nextStatus === 'suspended' ? 'warning' : 'accent'
       );
@@ -275,7 +277,11 @@ export const AdminPanelPage: React.FC = () => {
       );
       const data = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
       if (!res.ok || !data.ok) {
-        pushToast(isId ? 'Gagal mencabut perangkat' : 'Device revoke failed', data.error, 'warning');
+        pushToast(
+          isId ? 'Gagal mencabut perangkat' : 'Device revoke failed',
+          data.error,
+          'warning'
+        );
         return;
       }
       pushToast(
@@ -429,7 +435,9 @@ export const AdminPanelPage: React.FC = () => {
       <div className="tactile-card p-8 text-center space-y-2">
         <ShieldAlert className="w-8 h-8 text-[var(--red-9)] mx-auto" />
         <h2 className="text-base font-semibold text-[var(--text-primary)]">
-          {isId ? 'Akses Terbatas — Khusus Super Administrator' : 'Restricted — Super Administrator Only'}
+          {isId
+            ? 'Akses Terbatas — Khusus Super Administrator'
+            : 'Restricted — Super Administrator Only'}
         </h2>
         <p className="text-xs text-[var(--text-secondary)]">
           {isId
@@ -447,7 +455,9 @@ export const AdminPanelPage: React.FC = () => {
         <div>
           <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.08em] text-[var(--accent-primary)] font-semibold mb-1">
             <Shield className="w-3.5 h-3.5" />
-            <span>{isId ? 'KONTROL AKSES VPS · INVITE-ONLY' : 'VPS ACCESS CONTROL · INVITE-ONLY'}</span>
+            <span>
+              {isId ? 'KONTROL AKSES VPS · INVITE-ONLY' : 'VPS ACCESS CONTROL · INVITE-ONLY'}
+            </span>
           </div>
           <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
             {isId ? 'Panel Administrator' : 'Administrator Panel'}
@@ -584,7 +594,9 @@ export const AdminPanelPage: React.FC = () => {
               </h2>
             </div>
             <span className="font-mono text-[11px] text-[var(--accent-primary)]">
-              {isId ? 'Klik Aktivasi untuk langsung terbitkan Kode Unik' : 'Click Activate to issue a Unique Code'}
+              {isId
+                ? 'Klik Aktivasi untuk langsung terbitkan Kode Unik'
+                : 'Click Activate to issue a Unique Code'}
             </span>
           </div>
 
@@ -592,10 +604,7 @@ export const AdminPanelPage: React.FC = () => {
             {pendingAccounts.map((acc) => {
               const quota = pendingDeviceQuota[acc.id] || acc.maxDevices || 2;
               return (
-                <div
-                  key={acc.id}
-                  className="py-3 first:pt-0 last:pb-0 space-y-2.5"
-                >
+                <div key={acc.id} className="py-3 first:pt-0 last:pb-0 space-y-2.5">
                   <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                     <div className="space-y-0.5 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
@@ -615,7 +624,8 @@ export const AdminPanelPage: React.FC = () => {
                         </p>
                       )}
                       <p className="text-[11px] text-[var(--text-tertiary)]">
-                        {isId ? 'Diajukan pada' : 'Requested'}: {formatDateTime(acc.createdAtIso, isId)}
+                        {isId ? 'Diajukan pada' : 'Requested'}:{' '}
+                        {formatDateTime(acc.createdAtIso, isId)}
                       </p>
                     </div>
 
@@ -655,8 +665,8 @@ export const AdminPanelPage: React.FC = () => {
                               ? 'Memproses…'
                               : 'Activating…'
                             : isId
-                            ? 'Aktivasi & Buat Kode Unik'
-                            : 'Activate & Issue Code'}
+                              ? 'Aktivasi & Buat Kode Unik'
+                              : 'Activate & Issue Code'}
                         </span>
                       </button>
 
@@ -705,8 +715,8 @@ export const AdminPanelPage: React.FC = () => {
                               ? 'Menghapus…'
                               : 'Deleting…'
                             : isId
-                            ? 'Ya, Hapus'
-                            : 'Confirm Delete'}
+                              ? 'Ya, Hapus'
+                              : 'Confirm Delete'}
                         </button>
                       </div>
                     </div>
@@ -756,7 +766,9 @@ export const AdminPanelPage: React.FC = () => {
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={isId ? 'Cari nama, email, atau workspace…' : 'Search name, email, or workspace…'}
+                placeholder={
+                  isId ? 'Cari nama, email, atau workspace…' : 'Search name, email, or workspace…'
+                }
                 className={`w-full h-9 pl-8 pr-3 text-xs ${TACTILE_WELL_INPUT}`}
               />
             </div>
@@ -789,7 +801,9 @@ export const AdminPanelPage: React.FC = () => {
           <div className="divide-y divide-[var(--border-subtle)] border border-[var(--border-subtle)] rounded-[8px] overflow-hidden">
             {filteredAccounts.length === 0 ? (
               <p className="p-6 text-center text-xs text-[var(--text-secondary)]">
-                {isId ? 'Belum ada data member yang sesuai filter.' : 'No members match the current filter.'}
+                {isId
+                  ? 'Belum ada data member yang sesuai filter.'
+                  : 'No members match the current filter.'}
               </p>
             ) : (
               filteredAccounts.map((acc) => {
@@ -815,8 +829,8 @@ export const AdminPanelPage: React.FC = () => {
                               acc.status === 'active'
                                 ? 'border-emerald-500/40 text-emerald-700 dark:text-emerald-400'
                                 : acc.status === 'pending'
-                                ? 'border-amber-500/40 text-amber-700 dark:text-amber-400'
-                                : 'border-[var(--red-6)] text-[var(--red-11)]'
+                                  ? 'border-amber-500/40 text-amber-700 dark:text-amber-400'
+                                  : 'border-[var(--red-6)] text-[var(--red-11)]'
                             }`}
                           >
                             {acc.status}
@@ -896,8 +910,8 @@ export const AdminPanelPage: React.FC = () => {
                                     ? 'Aktivasi + Kode'
                                     : 'Activate + Code'
                                   : isId
-                                  ? 'Kode Baru'
-                                  : 'New Code'}
+                                    ? 'Kode Baru'
+                                    : 'New Code'}
                               </span>
                             </button>
 
@@ -935,7 +949,11 @@ export const AdminPanelPage: React.FC = () => {
                                 )
                               }
                               className="px-2.5 py-1.5 rounded-[7px] text-xs font-medium border border-[var(--red-6)] text-[var(--red-11)] hover:bg-[var(--red-2)] inline-flex items-center gap-1.5 transition-colors"
-                              title={isId ? 'Hapus permanen member dari VPS' : 'Permanently delete member from VPS'}
+                              title={
+                                isId
+                                  ? 'Hapus permanen member dari VPS'
+                                  : 'Permanently delete member from VPS'
+                              }
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                               <span>{isId ? 'Hapus' : 'Delete'}</span>
@@ -981,8 +999,8 @@ export const AdminPanelPage: React.FC = () => {
                                 ? 'Menghapus…'
                                 : 'Deleting…'
                               : isId
-                              ? 'Ya, Hapus Permanen'
-                              : 'Yes, Delete Permanently'}
+                                ? 'Ya, Hapus Permanen'
+                                : 'Yes, Delete Permanently'}
                           </button>
                         </div>
                       </div>
@@ -1150,7 +1168,9 @@ export const AdminPanelPage: React.FC = () => {
           {/* Codes Ledger */}
           <section className="tactile-card p-5 space-y-3">
             <h3 className="text-xs font-semibold uppercase font-mono tracking-wider text-[var(--text-tertiary)]">
-              {isId ? `Riwayat Kode Unik (${overview?.codes.length || 0})` : `Issued Codes (${overview?.codes.length || 0})`}
+              {isId
+                ? `Riwayat Kode Unik (${overview?.codes.length || 0})`
+                : `Issued Codes (${overview?.codes.length || 0})`}
             </h3>
 
             <div className="divide-y divide-[var(--border-subtle)] border border-[var(--border-subtle)] rounded-[8px] overflow-hidden">

@@ -1,15 +1,5 @@
 import React, { memo, useCallback, useMemo, useState } from 'react';
-import {
-  Copy,
-  Diamond,
-  ExternalLink,
-  Flag,
-  Link2,
-  Pause,
-  Play,
-  Plus,
-  Trash2,
-} from 'lucide-react';
+import { Copy, Diamond, ExternalLink, Flag, Link2, Pause, Play, Plus, Trash2 } from 'lucide-react';
 import {
   DisplayOptions,
   PriorityLevel,
@@ -19,12 +9,7 @@ import {
   TaskStatus,
 } from '../../types/project';
 import { useWorkspace } from '../../context/WorkspaceContext';
-import {
-  addDays,
-  buildTaskRowNumberMap,
-  formatShortDate,
-  todayIsoDate,
-} from '../../lib/scheduler';
+import { addDays, buildTaskRowNumberMap, formatShortDate, todayIsoDate } from '../../lib/scheduler';
 import { getTaskCardHighlightClass } from '../../lib/taskHighlights';
 import { AsciiProgress, PriorityText, StateIcon } from '../ui/EditorialPrimitives';
 import { normalizeDisplayOptions, sortTasksByOption } from '../ui/DisplayOptionsPopover';
@@ -289,8 +274,8 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
           targetStatus === 'completed'
             ? 100
             : targetStatus === 'not_started'
-            ? 0
-            : Math.max(10, task.progress),
+              ? 0
+              : Math.max(10, task.progress),
       },
       { cascadeDependencies: false }
     );
@@ -337,7 +322,7 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
     [runningTimerByTaskId, pauseTimer, startTimer, project.id]
   );
 
-  const contextTask = contextMenu ? taskById.get(contextMenu.taskId) ?? null : null;
+  const contextTask = contextMenu ? (taskById.get(contextMenu.taskId) ?? null) : null;
   const boardContextItems = useMemo<ContextMenuItem[]>(() => {
     if (!contextTask) return [];
     const isRunning = runningTimerByTaskId.has(contextTask.id);
@@ -366,8 +351,8 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
               col.status === 'completed'
                 ? 100
                 : col.status === 'not_started'
-                ? 0
-                : Math.max(10, contextTask.progress),
+                  ? 0
+                  : Math.max(10, contextTask.progress),
           },
           { cascadeDependencies: false }
         );
@@ -388,8 +373,8 @@ export const KanbanBoardView: React.FC<KanbanBoardViewProps> = ({
             ? 'Jeda Timer'
             : 'Pause Timer'
           : lang === 'id'
-          ? 'Mulai Timer'
-          : 'Start Timer',
+            ? 'Mulai Timer'
+            : 'Start Timer',
         icon: isRunning ? (
           <Pause className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
         ) : (

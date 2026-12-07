@@ -354,8 +354,8 @@ export const WelcomePortalPage: React.FC<WelcomePortalPageProps> = ({
                   ? 'Aplikasi Desktop'
                   : 'Desktop Studio'
                 : isId
-                ? 'Ruang Perencanaan Proyek'
-                : 'Project Planning Studio'}
+                  ? 'Ruang Perencanaan Proyek'
+                  : 'Project Planning Studio'}
             </span>
           </div>
 
@@ -419,9 +419,7 @@ export const WelcomePortalPage: React.FC<WelcomePortalPageProps> = ({
           <div className="lg:col-span-7 space-y-6 sm:space-y-8">
             <div className="space-y-4">
               <div className="flex items-center gap-3 text-[11px] font-mono uppercase tracking-[0.12em] text-[var(--accent-primary)] font-semibold">
-                <span>
-                  {isId ? 'BAB BARU MANAJEMEN PROYEK' : 'A NEW CHAPTER IN PLANNING'}
-                </span>
+                <span>{isId ? 'BAB BARU MANAJEMEN PROYEK' : 'A NEW CHAPTER IN PLANNING'}</span>
                 <span className="h-px flex-1 max-w-[84px] bg-[var(--accent-primary)]/45" />
                 <span className="text-[var(--text-secondary)]">
                   {isId ? 'AKSES UNDANGAN' : 'INVITE-ONLY'}
@@ -535,8 +533,8 @@ export const WelcomePortalPage: React.FC<WelcomePortalPageProps> = ({
                         ? 'Pasang di Layar Utama'
                         : 'Add to Home Screen'
                       : isId
-                      ? 'Pasang sebagai Aplikasi Desktop'
-                      : 'Install as Desktop App'}
+                        ? 'Pasang sebagai Aplikasi Desktop'
+                        : 'Install as Desktop App'}
                   </span>
                 </button>
               )}
@@ -549,8 +547,8 @@ export const WelcomePortalPage: React.FC<WelcomePortalPageProps> = ({
                         ? 'Di Safari, ketuk tombol Share lalu pilih "Add to Home Screen" untuk membuka Totale Traxs layar penuh layaknya aplikasi.'
                         : 'In Safari, tap Share and select "Add to Home Screen" to launch Totale Traxs full-screen like a native app.'
                       : isId
-                      ? 'Di Chrome, Edge, atau Brave, klik ikon Install di ujung kanan bilah alamat untuk membuka Totale Traxs langsung dari desktop Anda.'
-                      : 'In Chrome, Edge, or Brave, click the Install icon in the address bar to launch Totale Traxs directly from your desktop.'}
+                        ? 'Di Chrome, Edge, atau Brave, klik ikon Install di ujung kanan bilah alamat untuk membuka Totale Traxs langsung dari desktop Anda.'
+                        : 'In Chrome, Edge, or Brave, click the Install icon in the address bar to launch Totale Traxs directly from your desktop.'}
                   </p>
                   <button
                     type="button"
@@ -660,8 +658,8 @@ export const WelcomePortalPage: React.FC<WelcomePortalPageProps> = ({
                       portalNotice.tone === 'error'
                         ? 'border-[var(--red-6)] bg-[var(--red-2)]/60 text-[var(--red-11)]'
                         : portalNotice.tone === 'success'
-                        ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                        : 'border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-[var(--text-secondary)]'
+                          ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-[var(--text-secondary)]'
                     }`}
                   >
                     {portalNotice.tone === 'success' ? (
@@ -687,7 +685,9 @@ export const WelcomePortalPage: React.FC<WelcomePortalPageProps> = ({
                             </p>
                             <p className="text-[11px] text-[var(--text-secondary)] truncate">
                               {lastAccountHint.email}
-                              {deviceIdentity?.deviceLabel ? ` · ${deviceIdentity.deviceLabel}` : ''}
+                              {deviceIdentity?.deviceLabel
+                                ? ` · ${deviceIdentity.deviceLabel}`
+                                : ''}
                             </p>
                           </div>
                         </div>
@@ -706,8 +706,8 @@ export const WelcomePortalPage: React.FC<WelcomePortalPageProps> = ({
                                 ? 'Memverifikasi Perangkat…'
                                 : 'Verifying Device…'
                               : isId
-                              ? 'Masuk Otomatis dengan Perangkat Ini'
-                              : 'Instant Sign-In on This Device'}
+                                ? 'Masuk Otomatis dengan Perangkat Ini'
+                                : 'Instant Sign-In on This Device'}
                           </span>
                           <ArrowRight className="w-3.5 h-3.5 shrink-0" />
                         </button>
@@ -750,7 +750,9 @@ export const WelcomePortalPage: React.FC<WelcomePortalPageProps> = ({
                             {isId ? 'Email Anda' : 'Your Email'}
                           </label>
                           <span className="text-[10px] text-[var(--text-tertiary)]">
-                            {isId ? 'Opsional jika kode khusus email' : 'Optional if code is pre-assigned'}
+                            {isId
+                              ? 'Opsional jika kode khusus email'
+                              : 'Optional if code is pre-assigned'}
                           </span>
                         </div>
                         <div className="relative">
@@ -796,8 +798,8 @@ export const WelcomePortalPage: React.FC<WelcomePortalPageProps> = ({
                               ? 'Mengaktifkan Perangkat…'
                               : 'Activating Device…'
                             : isId
-                            ? 'Aktifkan Perangkat & Masuk'
-                            : 'Activate Device & Enter'}
+                              ? 'Aktifkan Perangkat & Masuk'
+                              : 'Activate Device & Enter'}
                         </span>
                         <ArrowRight className="w-4 h-4 shrink-0" />
                       </button>
@@ -830,8 +832,8 @@ export const WelcomePortalPage: React.FC<WelcomePortalPageProps> = ({
                                 ? 'Sembunyikan nama'
                                 : 'Hide name'
                               : isId
-                              ? '+ Tambah nama tampilan'
-                              : '+ Add display name'}
+                                ? '+ Tambah nama tampilan'
+                                : '+ Add display name'}
                           </button>
                         )}
 
@@ -889,9 +891,7 @@ export const WelcomePortalPage: React.FC<WelcomePortalPageProps> = ({
                             className="h-9 px-3.5 text-xs font-semibold tactile-btn-primary inline-flex items-center gap-1.5"
                           >
                             <KeyRound className="w-3.5 h-3.5" />
-                            <span>
-                              {isId ? 'Masukkan Kode Unik' : 'Enter Unique Code'}
-                            </span>
+                            <span>{isId ? 'Masukkan Kode Unik' : 'Enter Unique Code'}</span>
                           </button>
                           <button
                             type="button"
@@ -951,7 +951,11 @@ export const WelcomePortalPage: React.FC<WelcomePortalPageProps> = ({
                             type="text"
                             value={reqWorkspace}
                             onChange={(e) => setReqWorkspace(e.target.value)}
-                            placeholder={isId ? 'Studio Konstruksi / Tim Produk' : 'Architecture / Product Studio'}
+                            placeholder={
+                              isId
+                                ? 'Studio Konstruksi / Tim Produk'
+                                : 'Architecture / Product Studio'
+                            }
                             className={`w-full h-9 px-3 text-xs ${TACTILE_WELL_INPUT}`}
                           />
                         </div>
@@ -984,8 +988,8 @@ export const WelcomePortalPage: React.FC<WelcomePortalPageProps> = ({
                                 ? 'Mengirim Permintaan…'
                                 : 'Submitting Request…'
                               : isId
-                              ? 'Kirim Permintaan Akses'
-                              : 'Submit Access Request'}
+                                ? 'Kirim Permintaan Akses'
+                                : 'Submit Access Request'}
                           </span>
                           <ArrowRight className="w-4 h-4 shrink-0" />
                         </button>
@@ -999,7 +1003,9 @@ export const WelcomePortalPage: React.FC<WelcomePortalPageProps> = ({
                   <div className="space-y-3.5">
                     <div className="space-y-1">
                       <h2 className="font-display text-xl tracking-tight text-[var(--text-primary)]">
-                        {isId ? 'Setup Super Admin via CLI Server' : 'Server CLI Bootstrap Required'}
+                        {isId
+                          ? 'Setup Super Admin via CLI Server'
+                          : 'Server CLI Bootstrap Required'}
                       </h2>
                       <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
                         {isId
@@ -1031,8 +1037,8 @@ export const WelcomePortalPage: React.FC<WelcomePortalPageProps> = ({
                             ? 'Aktifkan Super Admin'
                             : 'Initialize Super Admin'
                           : isId
-                          ? 'Masuk Administrator'
-                          : 'Administrator Sign-In'}
+                            ? 'Masuk Administrator'
+                            : 'Administrator Sign-In'}
                       </h2>
                       <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
                         {needsAdminSetup
@@ -1040,8 +1046,8 @@ export const WelcomePortalPage: React.FC<WelcomePortalPageProps> = ({
                             ? 'Tetapkan kata sandi awal (min. 10 karakter) untuk akun Super Administrator utama guna mengelola undangan dan perangkat pengguna.'
                             : 'Set the initial password (min. 10 characters) for your primary Super Administrator account to approve members and issue Unique Codes.'
                           : isId
-                          ? 'Kelola permintaan akses pengguna, terbitkan Kode Unik, dan pantau perangkat aktif.'
-                          : 'Manage member access requests, issue Unique Codes, and monitor active devices.'}
+                            ? 'Kelola permintaan akses pengguna, terbitkan Kode Unik, dan pantau perangkat aktif.'
+                            : 'Manage member access requests, issue Unique Codes, and monitor active devices.'}
                       </p>
                     </div>
 
@@ -1128,12 +1134,12 @@ export const WelcomePortalPage: React.FC<WelcomePortalPageProps> = ({
                             ? 'Memverifikasi…'
                             : 'Verifying…'
                           : needsAdminSetup
-                          ? isId
-                            ? 'Simpan & Masuk sebagai Admin'
-                            : 'Initialize & Enter as Admin'
-                          : isId
-                          ? 'Masuk Panel Administrator'
-                          : 'Sign In as Administrator'}
+                            ? isId
+                              ? 'Simpan & Masuk sebagai Admin'
+                              : 'Initialize & Enter as Admin'
+                            : isId
+                              ? 'Masuk Panel Administrator'
+                              : 'Sign In as Administrator'}
                       </span>
                     </button>
 

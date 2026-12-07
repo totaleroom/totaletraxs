@@ -21,12 +21,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import {
-  GanttCustomColors,
-  Project,
-  ScheduledTaskAnalysis,
-  Task,
-} from '../../types/project';
+import { GanttCustomColors, Project, ScheduledTaskAnalysis, Task } from '../../types/project';
 import {
   addDays,
   addWorkingDays,
@@ -39,10 +34,7 @@ import {
   todayIsoDate,
 } from '../../lib/scheduler';
 import { getTaskRowHighlightClass } from '../../lib/taskHighlights';
-import {
-  getTaskMessageIndicatorInfo,
-  getTaskRealDateAlertKind,
-} from '../../lib/realDateRadar';
+import { getTaskMessageIndicatorInfo, getTaskRealDateAlertKind } from '../../lib/realDateRadar';
 import { exportProjectToGanttSvg } from '../../lib/importers';
 import {
   GANTT_COLOR_THEMES,
@@ -356,8 +348,8 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
           zoom === 'month'
             ? dt.toLocaleDateString('en-US', { month: 'short', year: '2-digit', timeZone: 'UTC' })
             : zoom === 'quarter'
-            ? `Q${Math.floor(dt.getUTCMonth() / 3) + 1} ${dt.getUTCFullYear()}`
-            : `H${dt.getUTCMonth() < 6 ? 1 : 2} ${dt.getUTCFullYear()}`;
+              ? `Q${Math.floor(dt.getUTCMonth() / 3) + 1} ${dt.getUTCFullYear()}`
+              : `H${dt.getUTCMonth() < 6 ? 1 : 2} ${dt.getUTCFullYear()}`;
         ticks.push({
           label,
           leftPx: i * pxPerDay,
@@ -410,7 +402,10 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
     const currentPinned = pinnedDateRef.current;
     if (currentPinned && nextClientWidth > 0) {
       const pinnedX = diffDays(timelineStart, currentPinned) * pxPerDay + pxPerDay / 2;
-      if (pinnedX < nextScrollLeft - pxPerDay || pinnedX > nextScrollLeft + nextClientWidth + pxPerDay) {
+      if (
+        pinnedX < nextScrollLeft - pxPerDay ||
+        pinnedX > nextScrollLeft + nextClientWidth + pxPerDay
+      ) {
         setPinnedDate(null);
       }
     }
@@ -502,7 +497,10 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
   }, []);
 
   // Combined click-to-pin (<5px drag deadzone) & grab-to-pan (>=5px movement)
-  const handleStartTimelinePan = (e: React.PointerEvent<HTMLDivElement>, allowVerticalPan = true) => {
+  const handleStartTimelinePan = (
+    e: React.PointerEvent<HTMLDivElement>,
+    allowVerticalPan = true
+  ) => {
     if (e.button !== 0 && e.button !== 1) return;
     if (dragState || linkDrag) return;
 
@@ -634,7 +632,16 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
       activeRowIds,
       activeLeafCount,
     };
-  }, [inspectedDate, timelineStart, totalDays, pxPerDay, headerTicks, orderedRows, analysisMap, lang]);
+  }, [
+    inspectedDate,
+    timelineStart,
+    totalDays,
+    pxPerDay,
+    headerTicks,
+    orderedRows,
+    analysisMap,
+    lang,
+  ]);
 
   const todayOffscreen: 'left' | 'right' | null = useMemo(() => {
     if (scrollMetrics.clientWidth <= 0) return null;
@@ -845,12 +852,7 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
     } else {
       const newEnd = addDays(initialEnd, deltaDays);
       if (newEnd >= initialStart) {
-        await updateTask(
-          project.id,
-          taskId,
-          { endDate: newEnd },
-          { cascadeDependencies: true }
-        );
+        await updateTask(project.id, taskId, { endDate: newEnd }, { cascadeDependencies: true });
       }
     }
   };
@@ -898,7 +900,7 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
   }, [orderedRows, analysisMap, dragState, timelineStart, pxPerDay, ROW_HEIGHT]);
 
   const draggedTask = dragState ? tasks.find((tk) => tk.id === dragState.taskId) : null;
-  const contextTask = contextMenu ? taskById.get(contextMenu.taskId) ?? null : null;
+  const contextTask = contextMenu ? (taskById.get(contextMenu.taskId) ?? null) : null;
 
   const ganttContextItems = useMemo<ContextMenuItem[]>(() => {
     if (!contextTask) return [];
@@ -920,8 +922,8 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
             ? 'Jeda Timer'
             : 'Pause Timer'
           : lang === 'id'
-          ? 'Mulai Timer'
-          : 'Start Timer',
+            ? 'Mulai Timer'
+            : 'Start Timer',
         icon: runningTimer ? (
           <Pause className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
         ) : (
@@ -940,8 +942,8 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
             ? 'Ubah ke Bar Aktivitas'
             : 'Convert to Activity Bar'
           : lang === 'id'
-          ? 'Tandai sebagai Milestone'
-          : 'Mark as Milestone',
+            ? 'Tandai sebagai Milestone'
+            : 'Mark as Milestone',
         icon: <Diamond className="w-3.5 h-3.5" />,
         dividerBefore: true,
         active: contextTask.isMilestone,
@@ -966,8 +968,8 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
             ? 'Aktifkan Jadwal Auto'
             : 'Switch to Auto Scheduled'
           : lang === 'id'
-          ? 'Kunci Jadwal Manual'
-          : 'Switch to Manual Scheduled',
+            ? 'Kunci Jadwal Manual'
+            : 'Switch to Manual Scheduled',
         icon: <SlidersHorizontal className="w-3.5 h-3.5" />,
         hint: isManual ? 'MAN' : 'AUTO',
         onSelect: () =>
@@ -985,8 +987,8 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
             ? 'Tandai Sedang Berjalan'
             : 'Mark In Progress'
           : lang === 'id'
-          ? 'Tandai Selesai (100%)'
-          : 'Mark Completed (100%)',
+            ? 'Tandai Selesai (100%)'
+            : 'Mark Completed (100%)',
         icon: <Check className="w-3.5 h-3.5" />,
         onSelect: () =>
           void updateTask(
@@ -1143,7 +1145,9 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
               <div className="fixed inset-x-3 top-28 md:absolute md:inset-x-auto md:top-auto md:left-0 mt-1.5 md:w-[440px] bg-[var(--bg-surface)] border border-[var(--border-subtle)] shadow-lg z-50 rounded-[8px] overflow-hidden">
                 <div className="px-4 py-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] flex items-center justify-between">
                   <div>
-                    <p className="text-xs font-semibold text-[var(--text-primary)]">Gantt Color Studio</p>
+                    <p className="text-xs font-semibold text-[var(--text-primary)]">
+                      Gantt Color Studio
+                    </p>
                     <p className="text-[11px] text-[var(--text-secondary)]">
                       Active: {preferences.ganttCustomColors ? 'Custom Palette' : activeTheme.name}
                     </p>
@@ -1213,7 +1217,9 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
                             <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
                               {theme.name}
                             </span>
-                            {isSelected && <Check className="w-3.5 h-3.5 text-[var(--accent-primary)] shrink-0" />}
+                            {isSelected && (
+                              <Check className="w-3.5 h-3.5 text-[var(--accent-primary)] shrink-0" />
+                            )}
                           </div>
                           {/* Dual-tone mini bar preview */}
                           <div className="space-y-1 mb-1.5">
@@ -1248,7 +1254,9 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
                               />
                             </div>
                           </div>
-                          <p className="text-[10px] text-[var(--text-secondary)] truncate">{theme.tagline}</p>
+                          <p className="text-[10px] text-[var(--text-secondary)] truncate">
+                            {theme.tagline}
+                          </p>
                         </button>
                       );
                     })}
@@ -1317,7 +1325,8 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
         {draggedTask && dragState ? (
           <div className="text-xs font-mono text-[var(--accent-primary)] font-medium">
             {dragState.mode === 'move' ? 'Shifting' : 'Resizing'} &ldquo;{draggedTask.name}&rdquo;{' '}
-            {dragState.deltaDays >= 0 ? `+${dragState.deltaDays}d` : `${dragState.deltaDays}d`} (auto-cascades dependents)
+            {dragState.deltaDays >= 0 ? `+${dragState.deltaDays}d` : `${dragState.deltaDays}d`}{' '}
+            (auto-cascades dependents)
           </div>
         ) : linkDrag ? (
           <div className="text-xs font-mono text-[var(--accent-primary)] font-medium flex items-center gap-1.5">
@@ -1381,9 +1390,7 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
         <StippleEmptyState
           eyebrow={lang === 'id' ? 'LINIMASA GANTT · KOSONG' : 'GANTT DRAFTING SHEET · EMPTY'}
           title={
-            lang === 'id'
-              ? 'Linimasa Anda siap digoreskan.'
-              : 'Your timeline canvas is wide open.'
+            lang === 'id' ? 'Linimasa Anda siap digoreskan.' : 'Your timeline canvas is wide open.'
           }
           description={
             lang === 'id'
@@ -1509,83 +1516,87 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
               </div>
 
               {/* Viewport-Pinned Clamped Date Inspection Badge (Always readable on vertical scroll & all zoom levels) */}
-              {inspectedInfo && scrollMetrics.clientWidth > 0 && (() => {
-                const viewportX = inspectedInfo.dayCenterX - scrollMetrics.scrollLeft;
-                const isInHorizontalView =
-                  viewportX >= -pxPerDay && viewportX <= scrollMetrics.clientWidth + pxPerDay;
-                if (!isInHorizontalView) return null;
+              {inspectedInfo &&
+                scrollMetrics.clientWidth > 0 &&
+                (() => {
+                  const viewportX = inspectedInfo.dayCenterX - scrollMetrics.scrollLeft;
+                  const isInHorizontalView =
+                    viewportX >= -pxPerDay && viewportX <= scrollMetrics.clientWidth + pxPerDay;
+                  if (!isInHorizontalView) return null;
 
-                const approxHalf = isDatePinned ? 132 : 92;
-                const minLeft = Math.min(approxHalf + 8, scrollMetrics.clientWidth / 2);
-                const maxLeft = Math.max(minLeft, scrollMetrics.clientWidth - approxHalf - 8);
-                const clampedLeft = Math.max(minLeft, Math.min(maxLeft, viewportX));
+                  const approxHalf = isDatePinned ? 132 : 92;
+                  const minLeft = Math.min(approxHalf + 8, scrollMetrics.clientWidth / 2);
+                  const maxLeft = Math.max(minLeft, scrollMetrics.clientWidth - approxHalf - 8);
+                  const clampedLeft = Math.max(minLeft, Math.min(maxLeft, viewportX));
 
-                const countLabel =
-                  lang === 'id'
-                    ? `${inspectedInfo.activeLeafCount} aktif`
-                    : `${inspectedInfo.activeLeafCount} active`;
+                  const countLabel =
+                    lang === 'id'
+                      ? `${inspectedInfo.activeLeafCount} aktif`
+                      : `${inspectedInfo.activeLeafCount} active`;
 
-                return (
-                  <div
-                    data-gantt-date-badge="true"
-                    style={{ left: clampedLeft }}
-                    className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 rounded-[6px] px-2 py-1 text-[11px] font-mono tabular-nums whitespace-nowrap transition-opacity ${
-                      isDatePinned
-                        ? 'pointer-events-auto bg-[var(--primary-bg)] text-[var(--primary-fg)] border border-[var(--border-strong)] shadow-[var(--shadow-menu)]'
-                        : 'pointer-events-none bg-[var(--bg-surface)]/95 text-[var(--text-primary)] border border-[var(--border-strong)] shadow-[var(--shadow-button)] backdrop-blur-xs'
-                    }`}
-                  >
-                    <span className="font-semibold tracking-tight">{inspectedInfo.formattedDate}</span>
-                    <span
-                      className={`text-[10px] px-1 py-0.25 rounded-[3px] ${
+                  return (
+                    <div
+                      data-gantt-date-badge="true"
+                      style={{ left: clampedLeft }}
+                      className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 rounded-[6px] px-2 py-1 text-[11px] font-mono tabular-nums whitespace-nowrap transition-opacity ${
                         isDatePinned
-                          ? 'bg-white/15 dark:bg-black/15 text-[var(--primary-fg)]'
-                          : 'bg-[var(--ink-3)] text-[var(--text-secondary)]'
+                          ? 'pointer-events-auto bg-[var(--primary-bg)] text-[var(--primary-fg)] border border-[var(--border-strong)] shadow-[var(--shadow-menu)]'
+                          : 'pointer-events-none bg-[var(--bg-surface)]/95 text-[var(--text-primary)] border border-[var(--border-strong)] shadow-[var(--shadow-button)] backdrop-blur-xs'
                       }`}
                     >
-                      {countLabel}
-                    </span>
-                    {isDatePinned && (
-                      <>
-                        <button
-                          type="button"
-                          onPointerDown={(e) => e.stopPropagation()}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleQuickAddFromDate(inspectedInfo.iso);
-                          }}
-                          title={
-                            lang === 'id'
-                              ? `Tambah tugas mulai ${inspectedInfo.iso}`
-                              : `Add task starting ${inspectedInfo.iso}`
-                          }
-                          aria-label={
-                            lang === 'id'
-                              ? `Tambah tugas mulai ${inspectedInfo.iso}`
-                              : `Add task starting ${inspectedInfo.iso}`
-                          }
-                          className="ml-0.5 w-5 h-5 rounded-[4px] inline-flex items-center justify-center bg-[var(--accent-primary)] text-white hover:brightness-110 transition-all"
-                        >
-                          <Plus className="w-3 h-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onPointerDown={(e) => e.stopPropagation()}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setPinnedDate(null);
-                          }}
-                          title={lang === 'id' ? 'Lepas sorotan (Esc)' : 'Clear highlight (Esc)'}
-                          aria-label={lang === 'id' ? 'Lepas sorotan' : 'Clear highlight'}
-                          className="w-5 h-5 rounded-[4px] inline-flex items-center justify-center opacity-75 hover:opacity-100 hover:bg-white/15 dark:hover:bg-black/15 transition-all"
-                        >
-                          <X className="w-3 h-3" />
-                        </button>
-                      </>
-                    )}
-                  </div>
-                );
-              })()}
+                      <span className="font-semibold tracking-tight">
+                        {inspectedInfo.formattedDate}
+                      </span>
+                      <span
+                        className={`text-[10px] px-1 py-0.25 rounded-[3px] ${
+                          isDatePinned
+                            ? 'bg-white/15 dark:bg-black/15 text-[var(--primary-fg)]'
+                            : 'bg-[var(--ink-3)] text-[var(--text-secondary)]'
+                        }`}
+                      >
+                        {countLabel}
+                      </span>
+                      {isDatePinned && (
+                        <>
+                          <button
+                            type="button"
+                            onPointerDown={(e) => e.stopPropagation()}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleQuickAddFromDate(inspectedInfo.iso);
+                            }}
+                            title={
+                              lang === 'id'
+                                ? `Tambah tugas mulai ${inspectedInfo.iso}`
+                                : `Add task starting ${inspectedInfo.iso}`
+                            }
+                            aria-label={
+                              lang === 'id'
+                                ? `Tambah tugas mulai ${inspectedInfo.iso}`
+                                : `Add task starting ${inspectedInfo.iso}`
+                            }
+                            className="ml-0.5 w-5 h-5 rounded-[4px] inline-flex items-center justify-center bg-[var(--accent-primary)] text-white hover:brightness-110 transition-all"
+                          >
+                            <Plus className="w-3 h-3" />
+                          </button>
+                          <button
+                            type="button"
+                            onPointerDown={(e) => e.stopPropagation()}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setPinnedDate(null);
+                            }}
+                            title={lang === 'id' ? 'Lepas sorotan (Esc)' : 'Clear highlight (Esc)'}
+                            aria-label={lang === 'id' ? 'Lepas sorotan' : 'Clear highlight'}
+                            className="w-5 h-5 rounded-[4px] inline-flex items-center justify-center opacity-75 hover:opacity-100 hover:bg-white/15 dark:hover:bg-black/15 transition-all"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  );
+                })()}
 
               {/* Off-Screen Horizontal Today Directional Indicator */}
               {todayOffscreen && (
@@ -1598,9 +1609,7 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
                     scrollToToday();
                   }}
                   title={
-                    lang === 'id'
-                      ? 'Lompat ke garis hari ini (Today)'
-                      : 'Jump back to Today marker'
+                    lang === 'id' ? 'Lompat ke garis hari ini (Today)' : 'Jump back to Today marker'
                   }
                   className={`absolute top-1/2 -translate-y-1/2 z-40 inline-flex items-center gap-1 px-2 py-1 rounded-[6px] bg-[var(--bg-surface)] text-[var(--accent-primary)] border border-[var(--accent-6)] font-mono text-[10px] font-semibold shadow-[var(--shadow-button)] hover:bg-[var(--accent-tint)] tactile-press ${
                     todayOffscreen === 'left' ? 'left-2' : 'right-2'
@@ -1629,8 +1638,7 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
                   const analysis = analysisMap.get(task.id);
                   const isSummary = analysis?.isSummary || hasChildren;
                   const isLinkTarget = linkDrag?.hoverTargetId === task.id;
-                  const isActiveOnInspectedDate =
-                    Boolean(inspectedInfo?.activeRowIds.has(task.id));
+                  const isActiveOnInspectedDate = Boolean(inspectedInfo?.activeRowIds.has(task.id));
                   const rowNum = rowNumberById.get(task.id) ?? 0;
                   const highlightBg = getTaskRowHighlightClass(task.highlightColor);
                   const realDateKind = getTaskRealDateAlertKind(task, analysis);
@@ -1649,12 +1657,12 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
                         isLinkTarget
                           ? 'bg-[var(--accent-tint)]'
                           : isActiveOnInspectedDate
-                          ? 'bg-[var(--accent-tint)]/60'
-                          : highlightBg
-                          ? highlightBg
-                          : isSummary
-                          ? 'bg-[var(--bg-surface-subtle)] hover:bg-[var(--bg-surface-hover)]'
-                          : 'hover:bg-[var(--bg-surface-hover)]'
+                            ? 'bg-[var(--accent-tint)]/60'
+                            : highlightBg
+                              ? highlightBg
+                              : isSummary
+                                ? 'bg-[var(--bg-surface-subtle)] hover:bg-[var(--bg-surface-hover)]'
+                                : 'hover:bg-[var(--bg-surface-hover)]'
                       } ${realDateKind !== 'none' ? 'aurora-red-row' : ''}`}
                     >
                       <div
@@ -1689,7 +1697,9 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
                             onSelectTask(task);
                           }}
                           className={`text-xs truncate text-left hover:text-[var(--accent-primary)] ${
-                            isSummary ? 'font-semibold text-[var(--text-primary)]' : 'font-medium text-[var(--text-primary)]'
+                            isSummary
+                              ? 'font-semibold text-[var(--text-primary)]'
+                              : 'font-medium text-[var(--text-primary)]'
                           }`}
                         >
                           {task.name}
@@ -1704,8 +1714,8 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
                             (analysis?.baselineVarianceDays ?? 0) > 0
                               ? 'text-red-600 dark:text-red-400 font-semibold'
                               : (analysis?.baselineVarianceDays ?? 0) < 0
-                              ? 'text-[var(--accent-primary)]'
-                              : 'text-[var(--text-tertiary)]'
+                                ? 'text-[var(--accent-primary)]'
+                                : 'text-[var(--text-tertiary)]'
                           }`}
                         >
                           {analysis?.baselineVarianceDays
@@ -1735,9 +1745,7 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
               onPointerLeave={handleTimelineHoverLeave}
               className={`flex-1 min-h-0 overflow-auto bg-[var(--bg-surface)] relative ${
                 isPanning ? 'cursor-grabbing' : 'cursor-crosshair'
-              } ${
-                mobilePane === 'timeline' ? 'block' : 'hidden md:block'
-              }`}
+              } ${mobilePane === 'timeline' ? 'block' : 'hidden md:block'}`}
             >
               {/* Full-Height Continuous Drafting Grid Body */}
               <div
@@ -1784,8 +1792,7 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
 
                 {/* Horizontal row hairlines + Synced Row Highlight + Active-Date Highlighting */}
                 {orderedRows.map(({ task }, idx) => {
-                  const isActiveOnInspectedDate =
-                    Boolean(inspectedInfo?.activeRowIds.has(task.id));
+                  const isActiveOnInspectedDate = Boolean(inspectedInfo?.activeRowIds.has(task.id));
                   const highlightBg = getTaskRowHighlightClass(task.highlightColor);
                   return (
                     <div
@@ -1795,10 +1802,10 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
                         linkDrag?.hoverTargetId === task.id
                           ? 'bg-[var(--accent-tint)]'
                           : isActiveOnInspectedDate
-                          ? 'bg-[var(--accent-tint)]/35'
-                          : highlightBg
-                          ? highlightBg
-                          : ''
+                            ? 'bg-[var(--accent-tint)]/35'
+                            : highlightBg
+                              ? highlightBg
+                              : ''
                       }`}
                     />
                   );
@@ -1835,10 +1842,24 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
                     className="absolute inset-0 pointer-events-none z-10"
                   >
                     <defs>
-                      <marker id="arrow-std" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+                      <marker
+                        id="arrow-std"
+                        markerWidth="6"
+                        markerHeight="6"
+                        refX="5"
+                        refY="3"
+                        orient="auto"
+                      >
                         <path d="M0,0 L6,3 L0,6 Z" fill="#9B9A94" />
                       </marker>
-                      <marker id="arrow-crit" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+                      <marker
+                        id="arrow-crit"
+                        markerWidth="6"
+                        markerHeight="6"
+                        refX="5"
+                        refY="3"
+                        orient="auto"
+                      >
                         <path d="M0,0 L6,3 L0,6 Z" fill={ganttColors.criticalBorder} />
                       </marker>
                     </defs>
@@ -1858,10 +1879,14 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
                             succAnalysis?.isCritical;
 
                           const x1 =
-                            dep.type === 'SS' || dep.type === 'SF' ? predGeom.startX : predGeom.endX;
+                            dep.type === 'SS' || dep.type === 'SF'
+                              ? predGeom.startX
+                              : predGeom.endX;
                           const y1 = predGeom.centerY;
                           const x2 =
-                            dep.type === 'FF' || dep.type === 'SF' ? succGeom.endX : succGeom.startX;
+                            dep.type === 'FF' || dep.type === 'SF'
+                              ? succGeom.endX
+                              : succGeom.startX;
                           const y2 = succGeom.centerY;
 
                           const elbow = 10;
@@ -2041,7 +2066,9 @@ export const GanttChartView: React.FC<GanttChartViewProps> = ({
                             onSelectTask(task);
                           }}
                           className={`absolute overflow-hidden cursor-grab active:cursor-grabbing touch-none ${
-                            dragState?.taskId === task.id ? 'ring-2 ring-[var(--accent-primary)] z-30' : ''
+                            dragState?.taskId === task.id
+                              ? 'ring-2 ring-[var(--accent-primary)] z-30'
+                              : ''
                           }`}
                           title={`${task.name} · ${task.startDate} → ${task.endDate} · ${effProg}%`}
                         >

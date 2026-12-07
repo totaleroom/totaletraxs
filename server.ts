@@ -356,7 +356,10 @@ async function startServer() {
         signal: AbortSignal.timeout(2500),
       });
       const latencyMs = Date.now() - started;
-      const payload = (await resp.json().catch(() => ({}))) as { ok?: boolean; serverRole?: string };
+      const payload = (await resp.json().catch(() => ({}))) as {
+        ok?: boolean;
+        serverRole?: string;
+      };
       const ok = resp.ok && payload.ok === true;
       remoteProbeCache = {
         checkedAt: now,
@@ -869,7 +872,11 @@ async function startServer() {
 
   const requireTransitRateLimit: express.RequestHandler = (req, res, next) => {
     const auth = (req as AuthenticatedRequest).auth!;
-    const rl = checkAuthRateLimit(`transit:${auth.account.id}:${getClientIp(req)}`, 60, 10 * 60 * 1000);
+    const rl = checkAuthRateLimit(
+      `transit:${auth.account.id}:${getClientIp(req)}`,
+      60,
+      10 * 60 * 1000
+    );
     if (!rl.allowed) {
       sendRateLimitError(
         res,
@@ -881,88 +888,117 @@ async function startServer() {
     next();
   };
 
-  app.get('/api/transit/status', requireAuthenticatedMember, requireTransitRateLimit, async (req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
-    const auth = (req as AuthenticatedRequest).auth!;
-    if (await proxyToRemoteTransitNode(res, 'GET', '/internal/transit/status', auth)) return;
-    res.json(getTransitDropStatus(auth.account.id));
-  });
-
-  app.post('/api/transit/push', requireAuthenticatedMember, requireTransitRateLimit, async (req, res) => {
-    const auth = (req as AuthenticatedRequest).auth!;
-    const { envelope, ttlMinutes } = (req.body || {}) as {
-      envelope?: TransitEnvelopePayload;
-      ttlMinutes?: number;
-    };
-    if (!envelope) {
-      res.status(400).json({ error: 'Paket terenkripsi diperlukan.' });
-      return;
+  app.get(
+    '/api/transit/status',
+    requireAuthenticatedMember,
+    requireTransitRateLimit,
+    async (req, res) => {
+      res.setHeader('Cache-Control', 'no-store');
+      const auth = (req as AuthenticatedRequest).auth!;
+      if (await proxyToRemoteTransitNode(res, 'GET', '/internal/transit/status', auth)) return;
+      res.json(getTransitDropStatus(auth.account.id));
     }
-    if (
-      await proxyToRemoteTransitNode(res, 'POST', '/internal/transit/push', auth, {
+  );
+
+  app.post(
+    '/api/transit/push',
+    requireAuthenticatedMember,
+    requireTransitRateLimit,
+    async (req, res) => {
+      const auth = (req as AuthenticatedRequest).auth!;
+      const { envelope, ttlMinutes } = (req.body || {}) as {
+        envelope?: TransitEnvelopePayload;
+        ttlMinutes?: number;
+      };
+      if (!envelope) {
+        res.status(400).json({ error: 'Paket terenkripsi diperlukan.' });
+        return;
+      }
+      if (
+        await proxyToRemoteTransitNode(res, 'POST', '/internal/transit/push', auth, {
+          envelope,
+          ttlMinutes,
+        })
+      ) {
+        return;
+      }
+      const result = pushEncryptedTransitDrop({
+        accountId: auth.account.id,
+        senderDeviceId: auth.device.deviceId,
+        senderDeviceLabel: auth.device.label,
         envelope,
         ttlMinutes,
-      })
-    ) {
-      return;
+      });
+      if (!result.ok) {
+        res.status(result.status).json({ error: result.error });
+        return;
+      }
+      res.json(result);
     }
-    const result = pushEncryptedTransitDrop({
-      accountId: auth.account.id,
-      senderDeviceId: auth.device.deviceId,
-      senderDeviceLabel: auth.device.label,
-      envelope,
-      ttlMinutes,
-    });
-    if (!result.ok) {
-      res.status(result.status).json({ error: result.error });
-      return;
-    }
-    res.json(result);
-  });
+  );
 
-  app.post('/api/transit/pull', requireAuthenticatedMember, requireTransitRateLimit, async (req, res) => {
-    const auth = (req as AuthenticatedRequest).auth!;
-    const { burnImmediately } = (req.body || {}) as { burnImmediately?: boolean };
-    if (
-      await proxyToRemoteTransitNode(res, 'POST', '/internal/transit/pull', auth, {
-        burnImmediately: Boolean(burnImmediately),
-      })
-    ) {
-      return;
+  app.post(
+    '/api/transit/pull',
+    requireAuthenticatedMember,
+    requireTransitRateLimit,
+    async (req, res) => {
+      const auth = (req as AuthenticatedRequest).auth!;
+      const { burnImmediately } = (req.body || {}) as { burnImmediately?: boolean };
+      if (
+        await proxyToRemoteTransitNode(res, 'POST', '/internal/transit/pull', auth, {
+          burnImmediately: Boolean(burnImmediately),
+        })
+      ) {
+        return;
+      }
+      const result = pullEncryptedTransitDrop(auth.account.id, Boolean(burnImmediately));
+      if (!result.ok) {
+        res.status(result.status).json({ error: result.error });
+        return;
+      }
+      res.json(result);
     }
-    const result = pullEncryptedTransitDrop(auth.account.id, Boolean(burnImmediately));
-    if (!result.ok) {
-      res.status(result.status).json({ error: result.error });
-      return;
-    }
-    res.json(result);
-  });
+  );
 
-  app.post('/api/transit/burn', requireAuthenticatedMember, requireTransitRateLimit, async (req, res) => {
-    const auth = (req as AuthenticatedRequest).auth!;
-    const { dropId, burnToken } = (req.body || {}) as { dropId?: string; burnToken?: string };
-    if (
-      await proxyToRemoteTransitNode(res, 'POST', '/internal/transit/burn', auth, {
-        dropId,
-        burnToken,
-      })
-    ) {
-      return;
+  app.post(
+    '/api/transit/burn',
+    requireAuthenticatedMember,
+    requireTransitRateLimit,
+    async (req, res) => {
+      const auth = (req as AuthenticatedRequest).auth!;
+      const { dropId, burnToken } = (req.body || {}) as { dropId?: string; burnToken?: string };
+      if (
+        await proxyToRemoteTransitNode(res, 'POST', '/internal/transit/burn', auth, {
+          dropId,
+          burnToken,
+        })
+      ) {
+        return;
+      }
+      res.json(burnTransitDrop(auth.account.id, dropId, burnToken));
     }
-    res.json(burnTransitDrop(auth.account.id, dropId, burnToken));
-  });
+  );
 
-  app.delete('/api/transit/drop', requireAuthenticatedMember, requireTransitRateLimit, async (req, res) => {
-    const auth = (req as AuthenticatedRequest).auth!;
-    if (await proxyToRemoteTransitNode(res, 'DELETE', '/internal/transit/drop', auth)) return;
-    res.json(burnTransitDrop(auth.account.id));
-  });
+  app.delete(
+    '/api/transit/drop',
+    requireAuthenticatedMember,
+    requireTransitRateLimit,
+    async (req, res) => {
+      const auth = (req as AuthenticatedRequest).auth!;
+      if (await proxyToRemoteTransitNode(res, 'DELETE', '/internal/transit/drop', auth)) return;
+      res.json(burnTransitDrop(auth.account.id));
+    }
+  );
 
   // === Layer 3 Document-Processing API Routes ===
 
   const requireDocOpsRateLimit: express.RequestHandler = (req, res, next) => {
     const auth = (req as AuthenticatedRequest).auth!;
-    const rl = checkAuthRateLimit(`doc_ops:${auth.account.id}:${getClientIp(req)}`, 40, 10 * 60 * 1000);
+    const rl = checkAuthRateLimit(
+      `doc_ops:${auth.account.id}:${getClientIp(req)}`,
+      40,
+      10 * 60 * 1000
+    );
     if (!rl.allowed) {
       sendRateLimitError(
         res,
@@ -1145,7 +1181,9 @@ async function startServer() {
           kind: 'reference_attachment',
           tasks: [],
           issues: extracted.issues,
-          unsupportedFeatures: ['Automatic Gantt bar extraction from flat or non-schedule PDF files.'],
+          unsupportedFeatures: [
+            'Automatic Gantt bar extraction from flat or non-schedule PDF files.',
+          ],
         });
         return;
       }
@@ -1189,14 +1227,13 @@ async function startServer() {
       return;
     }
     try {
-      const { fileName, base64Content, htmlContent, htmlFileName, projectId } =
-        req.body as {
-          fileName?: string;
-          base64Content?: string;
-          htmlContent?: string;
-          htmlFileName?: string;
-          projectId?: string;
-        };
+      const { fileName, base64Content, htmlContent, htmlFileName, projectId } = req.body as {
+        fileName?: string;
+        base64Content?: string;
+        htmlContent?: string;
+        htmlFileName?: string;
+        projectId?: string;
+      };
 
       const hasMpp = typeof base64Content === 'string' && base64Content.length > 0;
       const hasHtml = typeof htmlContent === 'string' && htmlContent.trim().length > 0;
@@ -1252,139 +1289,159 @@ async function startServer() {
     }
   });
 
-  app.post('/api/documents/validate-export', requireAuthenticatedMember, requireDocOpsRateLimit, (req, res) => {
-    try {
-      const { project, tasks, format } = req.body as {
-        project?: Project;
-        tasks?: Task[];
-        format?: string;
-      };
-      if (!project || !Array.isArray(tasks)) {
-        res.status(400).json({ error: 'project and tasks[] are required.' });
-        return;
+  app.post(
+    '/api/documents/validate-export',
+    requireAuthenticatedMember,
+    requireDocOpsRateLimit,
+    (req, res) => {
+      try {
+        const { project, tasks, format } = req.body as {
+          project?: Project;
+          tasks?: Task[];
+          format?: string;
+        };
+        if (!project || !Array.isArray(tasks)) {
+          res.status(400).json({ error: 'project and tasks[] are required.' });
+          return;
+        }
+        const report = validateProjectForExport(project, tasks, format || 'xml');
+        res.json(report);
+      } catch (err) {
+        console.error('[Traxs Docs] Export validation error:', err);
+        res.status(500).json({ error: 'Export validation failed.' });
       }
-      const report = validateProjectForExport(project, tasks, format || 'xml');
-      res.json(report);
-    } catch (err) {
-      console.error('[Traxs Docs] Export validation error:', err);
-      res.status(500).json({ error: 'Export validation failed.' });
     }
-  });
+  );
 
-  app.post('/api/documents/export-xml', requireAuthenticatedMember, requireDocOpsRateLimit, (req, res) => {
-    try {
-      const { project, tasks } = req.body as { project?: Project; tasks?: Task[] };
-      if (!project || !Array.isArray(tasks)) {
-        res.status(400).json({ error: 'project and tasks[] are required.' });
-        return;
+  app.post(
+    '/api/documents/export-xml',
+    requireAuthenticatedMember,
+    requireDocOpsRateLimit,
+    (req, res) => {
+      try {
+        const { project, tasks } = req.body as { project?: Project; tasks?: Task[] };
+        if (!project || !Array.isArray(tasks)) {
+          res.status(400).json({ error: 'project and tasks[] are required.' });
+          return;
+        }
+        const validation = validateProjectForExport(project, tasks, 'mspdi_xml');
+        const xml = serializeProjectToMspdiXml(project, tasks);
+        res.json({ xml, validation });
+      } catch (err) {
+        console.error('[Traxs Docs] XML export error:', err);
+        res.status(500).json({ error: 'MSPDI XML generation failed.' });
       }
-      const validation = validateProjectForExport(project, tasks, 'mspdi_xml');
-      const xml = serializeProjectToMspdiXml(project, tasks);
-      res.json({ xml, validation });
-    } catch (err) {
-      console.error('[Traxs Docs] XML export error:', err);
-      res.status(500).json({ error: 'MSPDI XML generation failed.' });
     }
-  });
+  );
 
   /**
    * Native binary .mpp export endpoint.
    * Explicitly NEVER renames XML to .mpp. Requires a licensed external Aspose.Tasks sidecar via MPP_SIDECAR_URL.
    */
-  app.post('/api/documents/export-mpp', requireAuthenticatedMember, requireDocOpsRateLimit, async (req, res) => {
-    try {
-      const { project, tasks } = req.body as { project?: Project; tasks?: Task[] };
-      if (!project || !Array.isArray(tasks)) {
-        res.status(400).json({ error: 'project and tasks[] are required.' });
-        return;
-      }
-      const sidecarUrl = getValidatedSidecarUrl();
-      if (!sidecarUrl) {
-        res.status(501).json({
-          error: 'NATIVE_MPP_WRITER_NOT_CONFIGURED',
-          message:
-            'True binary Microsoft Project (.mpp) writing requires an external licensed Aspose.Tasks (.NET) sidecar configured via MPP_SIDECAR_URL. Totale Traxs will never rename an XML file to .mpp.',
-          recommendedFallback:
-            'Export as validated Microsoft Project XML (.xml), which opens natively in Microsoft Project with calendars, resources, baselines, constraints, and predecessors preserved.',
+  app.post(
+    '/api/documents/export-mpp',
+    requireAuthenticatedMember,
+    requireDocOpsRateLimit,
+    async (req, res) => {
+      try {
+        const { project, tasks } = req.body as { project?: Project; tasks?: Task[] };
+        if (!project || !Array.isArray(tasks)) {
+          res.status(400).json({ error: 'project and tasks[] are required.' });
+          return;
+        }
+        const sidecarUrl = getValidatedSidecarUrl();
+        if (!sidecarUrl) {
+          res.status(501).json({
+            error: 'NATIVE_MPP_WRITER_NOT_CONFIGURED',
+            message:
+              'True binary Microsoft Project (.mpp) writing requires an external licensed Aspose.Tasks (.NET) sidecar configured via MPP_SIDECAR_URL. Totale Traxs will never rename an XML file to .mpp.',
+            recommendedFallback:
+              'Export as validated Microsoft Project XML (.xml), which opens natively in Microsoft Project with calendars, resources, baselines, constraints, and predecessors preserved.',
+          });
+          return;
+        }
+
+        const xml = serializeProjectToMspdiXml(project, tasks);
+        const sidecarResp = await fetch(`${sidecarUrl}/export-mpp`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ projectName: project.name, mspdiXml: xml }),
         });
-        return;
+
+        if (!sidecarResp.ok) {
+          res.status(502).json({
+            error: 'SIDECAR_EXPORT_FAILED',
+            message: `MPP sidecar returned HTTP ${sidecarResp.status}.`,
+          });
+          return;
+        }
+
+        const arrayBuf = await sidecarResp.arrayBuffer();
+        const buf = Buffer.from(arrayBuf);
+        const slug = project.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+        res.setHeader('Content-Type', 'application/vnd.ms-project');
+        res.setHeader('Content-Disposition', `attachment; filename="${slug}.mpp"`);
+        res.send(buf);
+      } catch (err) {
+        console.error('[Traxs Docs] MPP export error:', err);
+        res.status(500).json({ error: 'MPP export request failed.' });
       }
-
-      const xml = serializeProjectToMspdiXml(project, tasks);
-      const sidecarResp = await fetch(`${sidecarUrl}/export-mpp`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ projectName: project.name, mspdiXml: xml }),
-      });
-
-      if (!sidecarResp.ok) {
-        res.status(502).json({
-          error: 'SIDECAR_EXPORT_FAILED',
-          message: `MPP sidecar returned HTTP ${sidecarResp.status}.`,
-        });
-        return;
-      }
-
-      const arrayBuf = await sidecarResp.arrayBuffer();
-      const buf = Buffer.from(arrayBuf);
-      const slug = project.name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-      res.setHeader('Content-Type', 'application/vnd.ms-project');
-      res.setHeader('Content-Disposition', `attachment; filename="${slug}.mpp"`);
-      res.send(buf);
-    } catch (err) {
-      console.error('[Traxs Docs] MPP export error:', err);
-      res.status(500).json({ error: 'MPP export request failed.' });
     }
-  });
+  );
 
-  app.post('/api/documents/roundtrip-compare', requireAuthenticatedMember, requireDocOpsRateLimit, (req, res) => {
-    const auth = (req as AuthenticatedRequest).auth!;
-    try {
-      const { sourceTasks, targetTasks, sourceLabel, targetLabel, testXmlRoundTrip, project } =
-        req.body as {
-          sourceTasks?: Task[];
-          targetTasks?: Task[];
-          sourceLabel?: string;
-          targetLabel?: string;
-          testXmlRoundTrip?: boolean;
-          project?: Project;
-        };
+  app.post(
+    '/api/documents/roundtrip-compare',
+    requireAuthenticatedMember,
+    requireDocOpsRateLimit,
+    (req, res) => {
+      const auth = (req as AuthenticatedRequest).auth!;
+      try {
+        const { sourceTasks, targetTasks, sourceLabel, targetLabel, testXmlRoundTrip, project } =
+          req.body as {
+            sourceTasks?: Task[];
+            targetTasks?: Task[];
+            sourceLabel?: string;
+            targetLabel?: string;
+            testXmlRoundTrip?: boolean;
+            project?: Project;
+          };
 
-      if (testXmlRoundTrip && project && Array.isArray(sourceTasks)) {
-        const xml = serializeProjectToMspdiXml(project, sourceTasks);
-        const reimported = parseMspdiXmlToCanonical(
-          xml,
-          project.id,
-          auth.account.id,
-          project.name
-        );
+        if (testXmlRoundTrip && project && Array.isArray(sourceTasks)) {
+          const xml = serializeProjectToMspdiXml(project, sourceTasks);
+          const reimported = parseMspdiXmlToCanonical(
+            xml,
+            project.id,
+            auth.account.id,
+            project.name
+          );
+          const report = compareProjectsRoundTrip(
+            sourceTasks,
+            reimported.tasks,
+            `${project.name} (Canonical)`,
+            `${project.name} (MSPDI XML Round-Trip)`
+          );
+          res.json({ report, xmlBytes: Buffer.byteLength(xml, 'utf8') });
+          return;
+        }
+
+        if (!Array.isArray(sourceTasks) || !Array.isArray(targetTasks)) {
+          res.status(400).json({ error: 'sourceTasks[] and targetTasks[] are required.' });
+          return;
+        }
+
         const report = compareProjectsRoundTrip(
           sourceTasks,
-          reimported.tasks,
-          `${project.name} (Canonical)`,
-          `${project.name} (MSPDI XML Round-Trip)`
+          targetTasks,
+          sourceLabel || 'Source Schedule',
+          targetLabel || 'Target Schedule'
         );
-        res.json({ report, xmlBytes: Buffer.byteLength(xml, 'utf8') });
-        return;
+        res.json({ report });
+      } catch (err) {
+        console.error('[Traxs Docs] Round-trip compare error:', err);
+        res.status(500).json({ error: 'Round-trip comparison failed.' });
       }
-
-      if (!Array.isArray(sourceTasks) || !Array.isArray(targetTasks)) {
-        res.status(400).json({ error: 'sourceTasks[] and targetTasks[] are required.' });
-        return;
-      }
-
-      const report = compareProjectsRoundTrip(
-        sourceTasks,
-        targetTasks,
-        sourceLabel || 'Source Schedule',
-        targetLabel || 'Target Schedule'
-      );
-      res.json({ report });
-    } catch (err) {
-      console.error('[Traxs Docs] Round-trip compare error:', err);
-      res.status(500).json({ error: 'Round-trip comparison failed.' });
     }
-  });
+  );
 
   // === Intelligent Project Assistant Route (Server-side Gemini API) ===
 

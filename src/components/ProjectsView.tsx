@@ -51,19 +51,11 @@ import {
   validateAndExportMsProjectXml,
 } from '../lib/importers';
 import { motion } from 'motion/react';
-import {
-  AsciiProgress,
-  AsciiSkeleton,
-  PriorityText,
-  StatusText,
-} from './ui/EditorialPrimitives';
+import { AsciiProgress, AsciiSkeleton, PriorityText, StatusText } from './ui/EditorialPrimitives';
 import { HoverProjectPreview, StippleEmptyState } from './ui/KineticPrimitives';
 import { TaskSheetView } from './views/TaskSheetView';
 import { KanbanBoardView } from './views/KanbanBoardView';
-import {
-  DisplayOptionsPopover,
-  normalizeDisplayOptions,
-} from './ui/DisplayOptionsPopover';
+import { DisplayOptionsPopover, normalizeDisplayOptions } from './ui/DisplayOptionsPopover';
 import { MobileGenieSheet } from './ui/MobileGenieSheet';
 import { Tooltip } from './ui/Tooltip';
 import { MarqueeText } from './ui/MarqueeText';
@@ -72,15 +64,8 @@ import {
   ProductivityContextMenu,
   shouldIgnoreContextMenu,
 } from './ui/ProductivityContextMenu';
-import {
-  CoverIdentityStudio,
-  CoverIdentityStudioHandle,
-} from './ui/CoverIdentityStudio';
-import {
-  DEFAULT_PRIMARY_PROJECT_TABS,
-  normalizeProjectTabOrder,
-  translate,
-} from '../lib/i18n';
+import { CoverIdentityStudio, CoverIdentityStudioHandle } from './ui/CoverIdentityStudio';
+import { DEFAULT_PRIMARY_PROJECT_TABS, normalizeProjectTabOrder, translate } from '../lib/i18n';
 import { resolveGanttColors } from '../lib/ganttThemes';
 
 const TaskListView = lazy(() =>
@@ -262,10 +247,18 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
   useEffect(() => {
     if (!showMoreViews && !showExportMenu) return;
     const onDown = (e: MouseEvent) => {
-      if (showMoreViews && moreViewsRef.current && !moreViewsRef.current.contains(e.target as Node)) {
+      if (
+        showMoreViews &&
+        moreViewsRef.current &&
+        !moreViewsRef.current.contains(e.target as Node)
+      ) {
         setShowMoreViews(false);
       }
-      if (showExportMenu && exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+      if (
+        showExportMenu &&
+        exportMenuRef.current &&
+        !exportMenuRef.current.contains(e.target as Node)
+      ) {
         setShowExportMenu(false);
       }
     };
@@ -357,13 +350,13 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
   );
 
   const projectTasks = useMemo(
-    () => (activeProject ? tasks.filter((taskItem) => taskItem.projectId === activeProject.id) : []),
+    () =>
+      activeProject ? tasks.filter((taskItem) => taskItem.projectId === activeProject.id) : [],
     [activeProject, tasks]
   );
 
   const activeAnalysisMap = useMemo(
-    () =>
-      (activeProject ? taskAnalysisByProject.get(activeProject.id) : null) || new Map(),
+    () => (activeProject ? taskAnalysisByProject.get(activeProject.id) : null) || new Map(),
     [activeProject, taskAnalysisByProject]
   );
 
@@ -412,8 +405,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
   const handleCreateProject = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!npName.trim()) return;
-    const finalCoverUrl =
-      newCoverStudioRef.current?.exportCoverDataUrl() || npCover || '';
+    const finalCoverUrl = newCoverStudioRef.current?.exportCoverDataUrl() || npCover || '';
     const created = await createProject({
       workspaceName: npWorkspace.trim() || 'Main Workspace',
       category: npCategory.trim() || 'General',
@@ -448,9 +440,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
     setEditCoverProjectId(null);
     pushToast(
       lang === 'id' ? 'Cover Identity diperbarui' : 'Cover Identity updated',
-      lang === 'id'
-        ? 'Sampul proyek berhasil disimpan.'
-        : 'Project cover artwork has been saved.',
+      lang === 'id' ? 'Sampul proyek berhasil disimpan.' : 'Project cover artwork has been saved.',
       'accent'
     );
   };
@@ -1047,109 +1037,110 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
           </div>
         )}
 
-        {directoryProjectMenu && (() => {
-          const ctxProj = projects.find((p) => p.id === directoryProjectMenu.projectId);
-          if (!ctxProj) return null;
-          const items: ContextMenuItem[] = [
-            {
-              id: 'open-sheet',
-              label: lang === 'id' ? 'Buka Work Items' : 'Open Work Items',
-              icon: <Table2 className="w-3.5 h-3.5" />,
-              onSelect: () => {
-                onSelectProject(ctxProj.id);
-                onChangeViewMode('task_sheet');
+        {directoryProjectMenu &&
+          (() => {
+            const ctxProj = projects.find((p) => p.id === directoryProjectMenu.projectId);
+            if (!ctxProj) return null;
+            const items: ContextMenuItem[] = [
+              {
+                id: 'open-sheet',
+                label: lang === 'id' ? 'Buka Work Items' : 'Open Work Items',
+                icon: <Table2 className="w-3.5 h-3.5" />,
+                onSelect: () => {
+                  onSelectProject(ctxProj.id);
+                  onChangeViewMode('task_sheet');
+                },
               },
-            },
-            {
-              id: 'open-gantt',
-              label: lang === 'id' ? 'Buka Gantt Chart' : 'Open Gantt Chart',
-              icon: <GanttChartSquare className="w-3.5 h-3.5" />,
-              onSelect: () => {
-                onSelectProject(ctxProj.id);
-                onChangeViewMode('gantt');
+              {
+                id: 'open-gantt',
+                label: lang === 'id' ? 'Buka Gantt Chart' : 'Open Gantt Chart',
+                icon: <GanttChartSquare className="w-3.5 h-3.5" />,
+                onSelect: () => {
+                  onSelectProject(ctxProj.id);
+                  onChangeViewMode('gantt');
+                },
               },
-            },
-            {
-              id: 'open-board',
-              label: lang === 'id' ? 'Buka Kanban Board' : 'Open Kanban Board',
-              icon: <Kanban className="w-3.5 h-3.5" />,
-              onSelect: () => {
-                onSelectProject(ctxProj.id);
-                onChangeViewMode('board');
+              {
+                id: 'open-board',
+                label: lang === 'id' ? 'Buka Kanban Board' : 'Open Kanban Board',
+                icon: <Kanban className="w-3.5 h-3.5" />,
+                onSelect: () => {
+                  onSelectProject(ctxProj.id);
+                  onChangeViewMode('board');
+                },
               },
-            },
-            {
-              id: 'edit-cover',
-              label: lang === 'id' ? 'Ubah Cover Identity' : 'Edit Cover Identity',
-              icon: <Droplets className="w-3.5 h-3.5" />,
-              dividerBefore: true,
-              onSelect: () => setEditCoverProjectId(ctxProj.id),
-            },
-            {
-              id: 'duplicate',
-              label: lang === 'id' ? 'Duplikat Proyek' : 'Duplicate Project',
-              icon: <Copy className="w-3.5 h-3.5" />,
-              onSelect: () => void duplicateProject(ctxProj.id),
-            },
-            {
-              id: 'status-hold',
-              label:
-                ctxProj.status === 'on_hold'
-                  ? lang === 'id'
-                    ? 'Aktifkan Kembali'
-                    : 'Resume Active'
-                  : lang === 'id'
-                  ? 'Tandai Ditunda (On Hold)'
-                  : 'Mark On Hold',
-              icon: <PauseCircle className="w-3.5 h-3.5" />,
-              onSelect: () =>
-                void updateProject(ctxProj.id, {
-                  status: ctxProj.status === 'on_hold' ? 'active' : 'on_hold',
-                }),
-            },
-            {
-              id: 'status-complete',
-              label: lang === 'id' ? 'Tandai Selesai' : 'Mark Completed',
-              icon: <CheckCircle2 className="w-3.5 h-3.5" />,
-              active: ctxProj.status === 'completed',
-              onSelect: () => void updateProject(ctxProj.id, { status: 'completed' }),
-            },
-            {
-              id: 'archive',
-              label:
-                ctxProj.status === 'archived'
-                  ? lang === 'id'
-                    ? 'Kembalikan dari Arsip'
-                    : 'Restore from Archive'
-                  : lang === 'id'
-                  ? 'Arsipkan Proyek'
-                  : 'Archive Project',
-              icon: <Archive className="w-3.5 h-3.5" />,
-              dividerBefore: true,
-              onSelect: () =>
-                void updateProject(ctxProj.id, {
-                  status: ctxProj.status === 'archived' ? 'active' : 'archived',
-                }),
-            },
-            {
-              id: 'delete',
-              label: lang === 'id' ? 'Hapus Proyek' : 'Delete Project',
-              icon: <Trash2 className="w-3.5 h-3.5" />,
-              danger: true,
-              onSelect: () => void deleteProject(ctxProj.id),
-            },
-          ];
-          return (
-            <ProductivityContextMenu
-              x={directoryProjectMenu.x}
-              y={directoryProjectMenu.y}
-              title={ctxProj.name}
-              subtitle={`${ctxProj.workspaceName} / ${ctxProj.category}`}
-              items={items}
-              onClose={() => setDirectoryProjectMenu(null)}
-            />
-          );
-        })()}
+              {
+                id: 'edit-cover',
+                label: lang === 'id' ? 'Ubah Cover Identity' : 'Edit Cover Identity',
+                icon: <Droplets className="w-3.5 h-3.5" />,
+                dividerBefore: true,
+                onSelect: () => setEditCoverProjectId(ctxProj.id),
+              },
+              {
+                id: 'duplicate',
+                label: lang === 'id' ? 'Duplikat Proyek' : 'Duplicate Project',
+                icon: <Copy className="w-3.5 h-3.5" />,
+                onSelect: () => void duplicateProject(ctxProj.id),
+              },
+              {
+                id: 'status-hold',
+                label:
+                  ctxProj.status === 'on_hold'
+                    ? lang === 'id'
+                      ? 'Aktifkan Kembali'
+                      : 'Resume Active'
+                    : lang === 'id'
+                      ? 'Tandai Ditunda (On Hold)'
+                      : 'Mark On Hold',
+                icon: <PauseCircle className="w-3.5 h-3.5" />,
+                onSelect: () =>
+                  void updateProject(ctxProj.id, {
+                    status: ctxProj.status === 'on_hold' ? 'active' : 'on_hold',
+                  }),
+              },
+              {
+                id: 'status-complete',
+                label: lang === 'id' ? 'Tandai Selesai' : 'Mark Completed',
+                icon: <CheckCircle2 className="w-3.5 h-3.5" />,
+                active: ctxProj.status === 'completed',
+                onSelect: () => void updateProject(ctxProj.id, { status: 'completed' }),
+              },
+              {
+                id: 'archive',
+                label:
+                  ctxProj.status === 'archived'
+                    ? lang === 'id'
+                      ? 'Kembalikan dari Arsip'
+                      : 'Restore from Archive'
+                    : lang === 'id'
+                      ? 'Arsipkan Proyek'
+                      : 'Archive Project',
+                icon: <Archive className="w-3.5 h-3.5" />,
+                dividerBefore: true,
+                onSelect: () =>
+                  void updateProject(ctxProj.id, {
+                    status: ctxProj.status === 'archived' ? 'active' : 'archived',
+                  }),
+              },
+              {
+                id: 'delete',
+                label: lang === 'id' ? 'Hapus Proyek' : 'Delete Project',
+                icon: <Trash2 className="w-3.5 h-3.5" />,
+                danger: true,
+                onSelect: () => void deleteProject(ctxProj.id),
+              },
+            ];
+            return (
+              <ProductivityContextMenu
+                x={directoryProjectMenu.x}
+                y={directoryProjectMenu.y}
+                title={ctxProj.name}
+                subtitle={`${ctxProj.workspaceName} / ${ctxProj.category}`}
+                items={items}
+                onClose={() => setDirectoryProjectMenu(null)}
+              />
+            );
+          })()}
       </div>
     );
   }
@@ -1158,7 +1149,9 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
   const moreViewsMenuContent = (
     <div className="space-y-1">
       <div className="px-2.5 py-1.5 text-[11px] font-medium text-[var(--text-tertiary)] flex items-center justify-between">
-        <span>{lang === 'id' ? 'Tampilan Tambahan & MS Project' : 'Additional & MS Project Views'}</span>
+        <span>
+          {lang === 'id' ? 'Tampilan Tambahan & MS Project' : 'Additional & MS Project Views'}
+        </span>
         <span>{lang === 'id' ? 'Sematkan' : 'Pin'}</span>
       </div>
       {orderedTabs.map((tabId) => {
@@ -1309,9 +1302,13 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Projects</span>
               </button>
-              <span aria-hidden="true" className="text-[var(--text-tertiary)]">/</span>
+              <span aria-hidden="true" className="text-[var(--text-tertiary)]">
+                /
+              </span>
               <span>{activeProject.workspaceName}</span>
-              <span aria-hidden="true" className="text-[var(--text-tertiary)]">/</span>
+              <span aria-hidden="true" className="text-[var(--text-tertiary)]">
+                /
+              </span>
               <span>{activeProject.category}</span>
             </div>
 
@@ -1333,11 +1330,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                 isFullHeightDrafting ? 'mt-2' : 'mt-3'
               } flex flex-wrap items-center gap-x-4 gap-y-1 text-xs`}
             >
-              <AsciiProgress
-                percent={activeHealth?.completionPercent ?? 0}
-                slots={10}
-                accent
-              />
+              <AsciiProgress percent={activeHealth?.completionPercent ?? 0} slots={10} accent />
               {!isFullHeightDrafting && (
                 <span className="text-[var(--text-secondary)]">
                   {activeHealth?.rollupExplanation}
@@ -1527,9 +1520,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
               <span className="whitespace-nowrap">
                 {lang === 'id' ? 'JADWAL REAL' : 'LIVE SCHEDULE'}
               </span>
-              <span className="tabular-nums">
-                ({activeRealDateSummary.allAlerts.length})
-              </span>
+              <span className="tabular-nums">({activeRealDateSummary.allAlerts.length})</span>
             </div>
 
             <div className="header-ticker-viewport flex-1 min-w-0">
@@ -1564,8 +1555,8 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                               ? '[TERLAMBAT]'
                               : '[OVERDUE]'
                             : lang === 'id'
-                            ? '[HARI INI]'
-                            : '[TODAY]'}
+                              ? '[HARI INI]'
+                              : '[TODAY]'}
                         </span>
                         <span className="font-medium">{alert.task.name}</span>
                         <span className="font-mono text-[10px] text-[var(--text-secondary)] tabular-nums">
@@ -1720,9 +1711,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                       className="inline-flex items-center gap-1.5 px-2.5 md:pr-3 md:pl-1 py-2 min-h-[38px] text-xs font-medium whitespace-nowrap"
                     >
                       <Icon
-                        className={`w-3.5 h-3.5 ${
-                          active ? 'text-[var(--accent-primary)]' : ''
-                        }`}
+                        className={`w-3.5 h-3.5 ${active ? 'text-[var(--accent-primary)]' : ''}`}
                       />
                       <span>{t(meta.labelKey)}</span>
                     </button>
@@ -1934,7 +1923,9 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                       type="text"
                       value={taskSearch}
                       onChange={(e) => setTaskSearch(e.target.value)}
-                      placeholder={lang === 'id' ? 'Cari item kerja atau WBS…' : 'Filter work items…'}
+                      placeholder={
+                        lang === 'id' ? 'Cari item kerja atau WBS…' : 'Filter work items…'
+                      }
                       className="tactile-well w-full min-h-[40px] pl-8 pr-3 text-xs"
                     />
                   </div>
@@ -2139,7 +2130,11 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                   onClick={() => {
                     exportProjectToTraxsJson(activeProject, projectTasks);
                     setShowMobileControlsSheet(false);
-                    pushToast('Saved Native Snapshot', 'Totale Traxs (.traxs.json) downloaded.', 'accent');
+                    pushToast(
+                      'Saved Native Snapshot',
+                      'Totale Traxs (.traxs.json) downloaded.',
+                      'accent'
+                    );
                   }}
                   className="tactile-btn-secondary min-h-[40px] px-3 inline-flex items-center justify-center gap-1.5 text-xs font-medium"
                 >
@@ -2166,9 +2161,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                   type="button"
                   onClick={() => setTrackingMode((v) => !v)}
                   className={`inline-flex items-center gap-1.5 h-[30px] px-3 rounded-[6px] text-xs font-medium tactile-press whitespace-nowrap ${
-                    trackingMode
-                      ? 'tactile-btn-primary'
-                      : 'tactile-btn-secondary'
+                    trackingMode ? 'tactile-btn-primary' : 'tactile-btn-secondary'
                   }`}
                 >
                   <Activity className="w-3.5 h-3.5" />
@@ -2212,10 +2205,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                 </Tooltip>
               )}
 
-              <Tooltip
-                content="Toggle predecessor-to-successor connector arrows"
-                side="bottom"
-              >
+              <Tooltip content="Toggle predecessor-to-successor connector arrows" side="bottom">
                 <button
                   type="button"
                   onClick={() => setShowDependencies((v) => !v)}

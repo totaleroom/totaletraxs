@@ -317,7 +317,7 @@ export function parsePredecessorExpressions(
     }
     if (targetId === selfTaskId) continue;
 
-    const type = ((m[2] || 'FS').toUpperCase() as DependencyType);
+    const type = (m[2] || 'FS').toUpperCase() as DependencyType;
     let lagDays = 0;
     let lagUnit: 'working_days' | 'elapsed_days' = 'working_days';
 
@@ -477,7 +477,7 @@ export function reconcileImportedSchedule(
     childrenCountByParent.set(pKey, seq);
 
     const parentWbs = t.parentId ? wbsById.get(t.parentId) : undefined;
-    const parentDepth = t.parentId ? depthById.get(t.parentId) ?? 0 : -1;
+    const parentDepth = t.parentId ? (depthById.get(t.parentId) ?? 0) : -1;
     const depth = parentDepth + 1;
     const wbs = parentWbs ? `${parentWbs}.${seq}` : String(seq);
 
@@ -498,7 +498,9 @@ export function reconcileImportedSchedule(
     const safeDeps: DependencyLink[] = [];
     for (const dep of t.dependencies) {
       if (!validTaskIds.has(dep.predecessorId) || dep.predecessorId === t.id) continue;
-      const candidateList = tasks.map((x) => (x.id === t.id ? { ...x, dependencies: safeDeps } : x));
+      const candidateList = tasks.map((x) =>
+        x.id === t.id ? { ...x, dependencies: safeDeps } : x
+      );
       const check = validateNewDependency(candidateList, t.id, dep.predecessorId);
       if (check.valid) {
         safeDeps.push(dep);

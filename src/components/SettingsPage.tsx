@@ -45,16 +45,8 @@ import {
   ThemeMode,
 } from '../types/project';
 import { exportPortableWorkspaceBackup } from '../lib/importers';
-import {
-  GANTT_COLOR_THEMES,
-  getThemeById,
-  resolveGanttColors,
-} from '../lib/ganttThemes';
-import {
-  DEFAULT_PROJECT_TAB_ORDER,
-  normalizeProjectTabOrder,
-  translate,
-} from '../lib/i18n';
+import { GANTT_COLOR_THEMES, getThemeById, resolveGanttColors } from '../lib/ganttThemes';
+import { DEFAULT_PROJECT_TAB_ORDER, normalizeProjectTabOrder, translate } from '../lib/i18n';
 import { PWAInstallButton } from './ui/EditorialPrimitives';
 import { TACTILE_WELL_COMPACT, TACTILE_WELL_INPUT, TactileSegmented } from './ui/TactileUI';
 import { BUILTIN_RESOURCE_COLUMNS } from './views/ResourceSheetView';
@@ -161,9 +153,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [profileName, setProfileName] = useState(
     user?.displayName || preferences.displayName || 'Workspace Owner'
   );
-  const [workspaceLabel, setWorkspaceLabel] = useState(
-    user?.workspaceLabel || 'Primary Studio'
-  );
+  const [workspaceLabel, setWorkspaceLabel] = useState(user?.workspaceLabel || 'Primary Studio');
   const [profileEmail, setProfileEmail] = useState(user?.email || '');
   const [vaultBusy, setVaultBusy] = useState(false);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
@@ -240,7 +230,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     if (!label) return;
     const existing = preferences.defaultCustomResourceColumns || [];
     const col: CustomResourceColumn = {
-      id: `def_${label.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 18)}_${Date.now().toString(36).slice(-3)}`,
+      id: `def_${label
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '_')
+        .slice(0, 18)}_${Date.now().toString(36).slice(-3)}`,
       label: label.slice(0, 40),
       type: newDefColType,
     };
@@ -338,7 +331,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           {activeSection === 'general' && (
             <section className="tactile-card p-6 space-y-6">
               <div className="pb-3 border-b border-[var(--border-subtle)]">
-                <h2 className="text-sm font-semibold text-[var(--text-primary)]">{t('settings.cat.general')}</h2>
+                <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+                  {t('settings.cat.general')}
+                </h2>
                 <p className="text-xs text-[var(--text-secondary)] mt-0.5">
                   Profile display identity and bilingual interface language
                 </p>
@@ -391,7 +386,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                           <span className="text-xs font-semibold">{name}</span>
                           {lang === code && <Check className="w-3.5 h-3.5" />}
                         </div>
-                        <span className="text-[11px] text-[var(--text-secondary)] block mt-0.5">{desc}</span>
+                        <span className="text-[11px] text-[var(--text-secondary)] block mt-0.5">
+                          {desc}
+                        </span>
                       </button>
                     ))}
                   </div>
@@ -409,7 +406,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     {t('settings.cat.appearance')}
                   </h2>
                   <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-                    Customize Gantt bar color pairs and custom hex tokens while keeping the main workspace clean and tactile
+                    Customize Gantt bar color pairs and custom hex tokens while keeping the main
+                    workspace clean and tactile
                   </p>
                 </div>
                 <button
@@ -431,82 +429,113 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               />
 
               <div className="border-t border-[var(--border-subtle)] pt-5 space-y-4">
-              {/* Interface Theme (Light / Dark / System) */}
-              <div className="p-4 rounded-[var(--radius-container)] border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] space-y-2.5">
-                <div>
-                  <p className="text-xs font-semibold text-[var(--text-primary)]">
-                    {lang === 'id' ? 'Tema Antarmuka (Light & Dark)' : 'Interface Theme (Light & Dark)'}
-                  </p>
-                  <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">
-                    {lang === 'id'
-                      ? 'Pilih tampilan terang, gelap, atau ikuti preferensi sistem perangkat Anda.'
-                      : 'Switch seamlessly between Light, Dark, or follow your OS theme.'}
-                  </p>
+                {/* Interface Theme (Light / Dark / System) */}
+                <div className="p-4 rounded-[var(--radius-container)] border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] space-y-2.5">
+                  <div>
+                    <p className="text-xs font-semibold text-[var(--text-primary)]">
+                      {lang === 'id'
+                        ? 'Tema Antarmuka (Light & Dark)'
+                        : 'Interface Theme (Light & Dark)'}
+                    </p>
+                    <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">
+                      {lang === 'id'
+                        ? 'Pilih tampilan terang, gelap, atau ikuti preferensi sistem perangkat Anda.'
+                        : 'Switch seamlessly between Light, Dark, or follow your OS theme.'}
+                    </p>
+                  </div>
+                  <TactileSegmented<ThemeMode>
+                    layoutId="settings-theme-mode"
+                    fullWidth
+                    value={preferences.themeMode || 'system'}
+                    onChange={(mode) => updatePreferences({ themeMode: mode })}
+                    options={[
+                      {
+                        value: 'light',
+                        label: t('theme.light'),
+                        icon: <Sun className="w-3.5 h-3.5" />,
+                      },
+                      {
+                        value: 'dark',
+                        label: t('theme.dark'),
+                        icon: <Moon className="w-3.5 h-3.5" />,
+                      },
+                      {
+                        value: 'system',
+                        label: t('theme.system'),
+                        icon: <Monitor className="w-3.5 h-3.5" />,
+                      },
+                    ]}
+                  />
                 </div>
-                <TactileSegmented<ThemeMode>
-                  layoutId="settings-theme-mode"
-                  fullWidth
-                  value={preferences.themeMode || 'system'}
-                  onChange={(mode) => updatePreferences({ themeMode: mode })}
-                  options={[
-                    { value: 'light', label: t('theme.light'), icon: <Sun className="w-3.5 h-3.5" /> },
-                    { value: 'dark', label: t('theme.dark'), icon: <Moon className="w-3.5 h-3.5" /> },
-                    { value: 'system', label: t('theme.system'), icon: <Monitor className="w-3.5 h-3.5" /> },
-                  ]}
-                />
-              </div>
 
-              {/* Default Work Item Peek Mode */}
-              <div className="p-4 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] space-y-2.5">
-                <div>
-                  <p className="text-xs font-semibold text-[var(--text-primary)]">
-                    {lang === 'id' ? 'Mode Detail Tugas (Desktop)' : 'Work Item Peek Layout (Desktop)'}
-                  </p>
-                  <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">
-                    {lang === 'id'
-                      ? 'Atur tampilan default saat membuka detail tugas (di ponsel otomatis menjadi Genie Sheet).'
-                      : 'Choose default desktop drawer layout (automatically adapts to a swipeable Genie Sheet on mobile).'}
-                  </p>
+                {/* Default Work Item Peek Mode */}
+                <div className="p-4 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] space-y-2.5">
+                  <div>
+                    <p className="text-xs font-semibold text-[var(--text-primary)]">
+                      {lang === 'id'
+                        ? 'Mode Detail Tugas (Desktop)'
+                        : 'Work Item Peek Layout (Desktop)'}
+                    </p>
+                    <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">
+                      {lang === 'id'
+                        ? 'Atur tampilan default saat membuka detail tugas (di ponsel otomatis menjadi Genie Sheet).'
+                        : 'Choose default desktop drawer layout (automatically adapts to a swipeable Genie Sheet on mobile).'}
+                    </p>
+                  </div>
+                  <TactileSegmented<PeekMode>
+                    layoutId="settings-peek-mode"
+                    fullWidth
+                    value={preferences.peekMode || 'side'}
+                    onChange={(mode) => updatePreferences({ peekMode: mode })}
+                    options={[
+                      {
+                        value: 'side',
+                        label: t('peek.side'),
+                        icon: <PanelRight className="w-3.5 h-3.5" />,
+                      },
+                      {
+                        value: 'modal',
+                        label: t('peek.modal'),
+                        icon: <Square className="w-3.5 h-3.5" />,
+                      },
+                      {
+                        value: 'full',
+                        label: t('peek.full'),
+                        icon: <Maximize2 className="w-3.5 h-3.5" />,
+                      },
+                    ]}
+                  />
                 </div>
-                <TactileSegmented<PeekMode>
-                  layoutId="settings-peek-mode"
-                  fullWidth
-                  value={preferences.peekMode || 'side'}
-                  onChange={(mode) => updatePreferences({ peekMode: mode })}
-                  options={[
-                    { value: 'side', label: t('peek.side'), icon: <PanelRight className="w-3.5 h-3.5" /> },
-                    { value: 'modal', label: t('peek.modal'), icon: <Square className="w-3.5 h-3.5" /> },
-                    { value: 'full', label: t('peek.full'), icon: <Maximize2 className="w-3.5 h-3.5" /> },
-                  ]}
-                />
-              </div>
 
-              {/* Sidebar Mode */}
-              <div className="flex items-center justify-between gap-4 p-4 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)]">
-                <div>
-                  <p className="text-xs font-semibold text-[var(--text-primary)]">
-                    Minimize Desktop Sidebar (Focus Mode)
-                  </p>
-                  <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">
-                    Collapse sidebar to a slim icon rail (shortcut: Ctrl/Cmd + B).
-                  </p>
+                {/* Sidebar Mode */}
+                <div className="flex items-center justify-between gap-4 p-4 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)]">
+                  <div>
+                    <p className="text-xs font-semibold text-[var(--text-primary)]">
+                      Minimize Desktop Sidebar (Focus Mode)
+                    </p>
+                    <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">
+                      Collapse sidebar to a slim icon rail (shortcut: Ctrl/Cmd + B).
+                    </p>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(preferences.sidebarCollapsed)}
+                    onChange={(e) => updatePreferences({ sidebarCollapsed: e.target.checked })}
+                    className="w-4 h-4 accent-[var(--accent-primary)]"
+                  />
                 </div>
-                <input
-                  type="checkbox"
-                  checked={Boolean(preferences.sidebarCollapsed)}
-                  onChange={(e) => updatePreferences({ sidebarCollapsed: e.target.checked })}
-                  className="w-4 h-4 accent-[var(--accent-primary)]"
-                />
-              </div>
               </div>
 
               {/* Live Mini Gantt Preview */}
               <div className="p-4 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] space-y-2.5">
                 <div className="flex items-center justify-between text-xs">
                   <span className="font-semibold text-[var(--text-primary)]">
-                    Live Gantt Preview — {preferences.ganttCustomColors ? 'Custom Palette' : activeTheme.name}
+                    Live Gantt Preview —{' '}
+                    {preferences.ganttCustomColors ? 'Custom Palette' : activeTheme.name}
                   </span>
-                  <span className="font-mono text-[11px] text-[var(--text-secondary)]">{activeTheme.tagline}</span>
+                  <span className="font-mono text-[11px] text-[var(--text-secondary)]">
+                    {activeTheme.tagline}
+                  </span>
                 </div>
                 <div className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-[7px] p-3 space-y-2.5">
                   {/* Summary */}
@@ -515,15 +544,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       1.0 Phase Summary
                     </span>
                     <div className="flex-1">
-                      <div
-                        className="h-2 w-4/5"
-                        style={{ backgroundColor: ganttColors.summary }}
-                      />
+                      <div className="h-2 w-4/5" style={{ backgroundColor: ganttColors.summary }} />
                     </div>
                   </div>
                   {/* Standard Bar */}
                   <div className="flex items-center gap-3">
-                    <span className="w-28 text-[11px] text-[var(--text-secondary)] truncate">1.1 Standard Task</span>
+                    <span className="w-28 text-[11px] text-[var(--text-secondary)] truncate">
+                      1.1 Standard Task
+                    </span>
                     <div className="flex-1">
                       <div
                         className="h-5 w-3/5 border relative overflow-hidden"
@@ -545,7 +573,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   </div>
                   {/* Critical Bar */}
                   <div className="flex items-center gap-3">
-                    <span className="w-28 text-[11px] text-[var(--text-secondary)] truncate">1.2 Critical Path</span>
+                    <span className="w-28 text-[11px] text-[var(--text-secondary)] truncate">
+                      1.2 Critical Path
+                    </span>
                     <div className="flex-1 flex items-center gap-3">
                       <div
                         className="h-5 w-1/2 border relative overflow-hidden"
@@ -568,7 +598,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   </div>
                   {/* Delayed Bar */}
                   <div className="flex items-center gap-3">
-                    <span className="w-28 text-[11px] text-[var(--text-secondary)] truncate">1.3 Delayed Task</span>
+                    <span className="w-28 text-[11px] text-[var(--text-secondary)] truncate">
+                      1.3 Delayed Task
+                    </span>
                     <div className="flex-1">
                       <div
                         className="h-5 w-2/5 border relative overflow-hidden"
@@ -602,7 +634,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         key={theme.id}
                         type="button"
                         onClick={() =>
-                          updatePreferences({ ganttThemeId: theme.id, ganttCustomColors: undefined })
+                          updatePreferences({
+                            ganttThemeId: theme.id,
+                            ganttCustomColors: undefined,
+                          })
                         }
                         className={`p-3 rounded-[8px] text-left border transition-all tactile-press ${
                           isSelected
@@ -614,7 +649,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                           <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
                             {theme.name}
                           </span>
-                          {isSelected && <Check className="w-3.5 h-3.5 text-[var(--accent-primary)] shrink-0" />}
+                          {isSelected && (
+                            <Check className="w-3.5 h-3.5 text-[var(--accent-primary)] shrink-0" />
+                          )}
                         </div>
                         <div className="flex items-center gap-1.5 mb-2">
                           <span
@@ -643,7 +680,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                             style={{ backgroundColor: theme.milestone }}
                           />
                         </div>
-                        <p className="text-[11px] text-[var(--text-secondary)] truncate">{theme.tagline}</p>
+                        <p className="text-[11px] text-[var(--text-secondary)] truncate">
+                          {theme.tagline}
+                        </p>
                       </button>
                     );
                   })}
@@ -693,7 +732,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     {t('settings.cat.workspace')}
                   </h2>
                   <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-                    Arrange the order of project workspace tabs (you can also drag tabs directly inside any project)
+                    Arrange the order of project workspace tabs (you can also drag tabs directly
+                    inside any project)
                   </p>
                 </div>
                 <button
@@ -763,7 +803,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   <select
                     value={preferences.progressRollupMode}
                     onChange={(e) =>
-                      updatePreferences({ progressRollupMode: e.target.value as ProgressRollupMode })
+                      updatePreferences({
+                        progressRollupMode: e.target.value as ProgressRollupMode,
+                      })
                     }
                     className={TACTILE_WELL_COMPACT}
                   >
@@ -840,7 +882,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
               <div className="pt-3 border-t border-[var(--border-subtle)] flex items-center justify-between gap-4">
                 <div>
-                  <p className="text-xs font-medium text-[var(--text-primary)]">Allow Concurrent Active Timers</p>
+                  <p className="text-xs font-medium text-[var(--text-primary)]">
+                    Allow Concurrent Active Timers
+                  </p>
                   <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">
                     Off by default to prevent accidental overlapping time sessions.
                   </p>
@@ -859,9 +903,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           {activeSection === 'resources' && (
             <section className="tactile-card p-6 space-y-6 text-xs">
               <div className="pb-3 border-b border-[var(--border-subtle)]">
-                <h2 className="text-sm font-semibold text-[var(--text-primary)]">{t('settings.cat.resources')}</h2>
+                <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+                  {t('settings.cat.resources')}
+                </h2>
                 <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-                  Configure workspace-wide default columns and custom Resource Types for newly created projects
+                  Configure workspace-wide default columns and custom Resource Types for newly
+                  created projects
                 </p>
               </div>
 
@@ -872,7 +919,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 </p>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {BUILTIN_RESOURCE_COLUMNS.map((col) => {
-                    const isHidden = (preferences.defaultHiddenResourceColumns || []).includes(col.id);
+                    const isHidden = (preferences.defaultHiddenResourceColumns || []).includes(
+                      col.id
+                    );
                     return (
                       <label
                         key={col.id}
@@ -896,7 +945,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 <p className="font-semibold text-[var(--text-primary)]">
                   Global Custom Resource Types (in addition to Work, Material, Cost)
                 </p>
-                <form onSubmit={handleAddDefaultResourceType} className="flex flex-wrap gap-2 max-w-md">
+                <form
+                  onSubmit={handleAddDefaultResourceType}
+                  className="flex flex-wrap gap-2 max-w-md"
+                >
                   <input
                     type="text"
                     value={newDefType}
@@ -913,7 +965,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 </form>
                 <div className="flex flex-wrap gap-2">
                   {(preferences.defaultCustomResourceTypes || []).length === 0 ? (
-                    <span className="text-[var(--text-secondary)]">No global custom types configured yet.</span>
+                    <span className="text-[var(--text-secondary)]">
+                      No global custom types configured yet.
+                    </span>
                   ) : (
                     (preferences.defaultCustomResourceTypes || []).map((rt) => (
                       <span
@@ -945,7 +999,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 <p className="font-semibold text-[var(--text-primary)]">
                   Default Custom Parameter Columns for New Projects
                 </p>
-                <form onSubmit={handleAddDefaultResourceCol} className="flex flex-wrap gap-2 max-w-lg">
+                <form
+                  onSubmit={handleAddDefaultResourceCol}
+                  className="flex flex-wrap gap-2 max-w-lg"
+                >
                   <input
                     type="text"
                     value={newDefColLabel}
@@ -955,7 +1012,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   />
                   <select
                     value={newDefColType}
-                    onChange={(e) => setNewDefColType(e.target.value as 'text' | 'number' | 'currency')}
+                    onChange={(e) =>
+                      setNewDefColType(e.target.value as 'text' | 'number' | 'currency')
+                    }
                     className="tactile-well px-2.5 py-1.5"
                   >
                     <option value="text">Text</option>
@@ -1018,7 +1077,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       Show Helpful Contextual Tooltips
                     </p>
                     <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">
-                      Display concise explanations when hovering or focusing toolbar controls, drag handles, and collapsed sidebar icons.
+                      Display concise explanations when hovering or focusing toolbar controls, drag
+                      handles, and collapsed sidebar icons.
                     </p>
                   </div>
                   <input
@@ -1032,12 +1092,18 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 <div className="p-4 rounded-[8px] border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] space-y-2.5">
                   <div className="flex items-center gap-2">
                     <SlidersHorizontal className="w-4 h-4 text-[var(--accent-primary)]" />
-                    <p className="text-xs font-semibold text-[var(--text-primary)]">Touchscreen Ergonomics</p>
+                    <p className="text-xs font-semibold text-[var(--text-primary)]">
+                      Touchscreen Ergonomics
+                    </p>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                     {(
                       [
-                        ['auto', 'Auto (Adaptive)', 'Balanced desktop density with touch-ready pointer gestures'],
+                        [
+                          'auto',
+                          'Auto (Adaptive)',
+                          'Balanced desktop density with touch-ready pointer gestures',
+                        ],
                         [
                           'comfortable',
                           'Comfortable Touch (≥44px)',
@@ -1082,7 +1148,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                         className="flex items-center justify-between gap-2 p-2 rounded-[6px] bg-[var(--bg-surface-subtle)] border border-[var(--border-subtle)]"
                       >
                         <span className="text-[var(--text-secondary)]">{desc}</span>
-                        <span className="font-mono text-[11px] text-[var(--text-primary)] shrink-0">{keys}</span>
+                        <span className="font-mono text-[11px] text-[var(--text-primary)] shrink-0">
+                          {keys}
+                        </span>
                       </div>
                     ))}
                   </div>
@@ -1153,7 +1221,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   <PWAInstallButton />
                 </div>
                 <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
-                  Install Totale Traxs as a standalone desktop or mobile application. Runs at local device speed using your browser &amp; Local Vault folder while verifying live connection to the core server.
+                  Install Totale Traxs as a standalone desktop or mobile application. Runs at local
+                  device speed using your browser &amp; Local Vault folder while verifying live
+                  connection to the core server.
                 </p>
               </div>
             </section>
@@ -1214,7 +1284,9 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       >
                         <FolderCog className="w-3.5 h-3.5" />
                         <span>
-                          {lang === 'id' ? 'Tautkan Folder OS (Opsional)' : 'Link OS Folder (Optional)'}
+                          {lang === 'id'
+                            ? 'Tautkan Folder OS (Opsional)'
+                            : 'Link OS Folder (Optional)'}
                         </span>
                       </button>
                     )}
@@ -1263,8 +1335,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                             ? 'Dilindungi'
                             : 'Protected'
                           : lang === 'id'
-                          ? 'Standar'
-                          : 'Standard'}
+                            ? 'Standar'
+                            : 'Standard'}
                       </span>
                       {!storagePersistence.persisted && storagePersistence.supported && (
                         <button
@@ -1277,8 +1349,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                                   ? 'Persistent Storage aktif'
                                   : 'Persistent Storage enabled'
                                 : lang === 'id'
-                                ? 'Browser memakai mode standar'
-                                : 'Browser kept standard storage',
+                                  ? 'Browser memakai mode standar'
+                                  : 'Browser kept standard storage',
                               undefined,
                               res.persisted ? 'accent' : 'neutral'
                             );
@@ -1396,7 +1468,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 </div>
 
                 <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                  Write a timestamped snapshot straight into your vault&apos;s <span className="font-mono">backups/</span> directory, or download a portable JSON bundle containing all projects, WBS hierarchies, dependencies, custom resource schemas, Gantt palettes, and time logs.
+                  Write a timestamped snapshot straight into your vault&apos;s{' '}
+                  <span className="font-mono">backups/</span> directory, or download a portable JSON
+                  bundle containing all projects, WBS hierarchies, dependencies, custom resource
+                  schemas, Gantt palettes, and time logs.
                 </p>
 
                 <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -1476,8 +1551,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                               ? 'Memuat…'
                               : 'Loading…'
                             : lang === 'id'
-                            ? 'Tambahkan Proyek Template FMCG'
-                            : 'Add FMCG Template Project'}
+                              ? 'Tambahkan Proyek Template FMCG'
+                              : 'Add FMCG Template Project'}
                         </span>
                       </button>
                     )}
@@ -1500,8 +1575,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                               ? 'Memuat…'
                               : 'Loading…'
                             : lang === 'id'
-                            ? 'Muat Proyek Template FMCG'
-                            : 'Load FMCG Showcase Template'}
+                              ? 'Muat Proyek Template FMCG'
+                              : 'Load FMCG Showcase Template'}
                         </span>
                       </button>
                     ) : !confirmResetTemplate ? (
@@ -1549,8 +1624,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                               ? 'Memuat…'
                               : 'Resetting…'
                             : lang === 'id'
-                            ? 'Ya, Reset'
-                            : 'Confirm Reset'}
+                              ? 'Ya, Reset'
+                              : 'Confirm Reset'}
                         </button>
                       </div>
                     )}
@@ -1564,9 +1639,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   <AlertTriangle className="w-4 h-4 text-[var(--red-9)] mt-0.5 shrink-0" />
                   <div>
                     <h2 className="text-sm font-semibold text-[var(--text-primary)]">
-                      {lang === 'id'
-                        ? 'Bersihkan Data untuk Go Live'
-                        : 'Clear Data for Go-Live'}
+                      {lang === 'id' ? 'Bersihkan Data untuk Go Live' : 'Clear Data for Go-Live'}
                     </h2>
                     <p className="text-xs text-[var(--text-secondary)] mt-0.5 leading-relaxed">
                       {lang === 'id'
@@ -1600,9 +1673,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                       <span>
-                        {lang === 'id'
-                          ? 'Hapus Semua Proyek & Data'
-                          : 'Clear All Projects & Data'}
+                        {lang === 'id' ? 'Hapus Semua Proyek & Data' : 'Clear All Projects & Data'}
                       </span>
                     </button>
                   ) : (
@@ -1638,8 +1709,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                               ? 'Menghapus…'
                               : 'Clearing…'
                             : lang === 'id'
-                            ? 'Ya, Hapus Semua'
-                            : 'Yes, Clear All'}
+                              ? 'Ya, Hapus Semua'
+                              : 'Yes, Clear All'}
                         </span>
                       </button>
                     </div>

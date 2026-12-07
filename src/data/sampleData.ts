@@ -23,7 +23,11 @@ export interface ProjectTemplateDescriptor {
   name: string;
   category: string;
   description: string;
-  build: (ownerId: string, ownerName: string, startDate: string) => {
+  build: (
+    ownerId: string,
+    ownerName: string,
+    startDate: string
+  ) => {
     project: Omit<Project, 'id' | 'ownerId'>;
     tasks: Task[];
   };
@@ -343,7 +347,11 @@ export function createFmcgLaunchShowcaseTemplate(
       remainingHours: 0,
       checklist: [
         { id: 'c_1_2_a', text: 'Confirm target COGS <= Rp 3.150/bottle', done: true },
-        { id: 'c_1_2_b', text: 'Align cross-dept PICs (R&D, Packaging, QA, Plant, Trade)', done: true },
+        {
+          id: 'c_1_2_b',
+          text: 'Align cross-dept PICs (R&D, Packaging, QA, Plant, Trade)',
+          done: true,
+        },
       ],
       comments: [],
       attachments: [
@@ -369,7 +377,8 @@ export function createFmcgLaunchShowcaseTemplate(
       orderIndex: 3,
       level: 'activity',
       name: 'Gate 1 Milestone: Project Brief & Budget Sign-Off',
-      description: 'Executive approval to initiate parallel R&D formulation and Packaging development.',
+      description:
+        'Executive approval to initiate parallel R&D formulation and Packaging development.',
       schedulingMode: 'auto',
       startDate: w(-10),
       endDate: w(-10),
@@ -586,7 +595,8 @@ export function createFmcgLaunchShowcaseTemplate(
       orderIndex: 8,
       level: 'subactivity',
       name: '40°C Accelerated Carbonation & Organoleptic Check',
-      description: 'Measure CO2 loss, color browning index, and aroma intensity in stability chamber.',
+      description:
+        'Measure CO2 loss, color browning index, and aroma intensity in stability chamber.',
       schedulingMode: 'auto',
       startDate: w(-2),
       endDate: w(-1),
@@ -623,7 +633,8 @@ export function createFmcgLaunchShowcaseTemplate(
       orderIndex: 9,
       level: 'subactivity',
       name: 'Microbiological TPC, Yeast & Mold Release Report',
-      description: 'Accredited QA lab incubation and formal safety release certificate for pilot production.',
+      description:
+        'Accredited QA lab incubation and formal safety release certificate for pilot production.',
       schedulingMode: 'auto',
       startDate: w(0),
       endDate: w(2),
@@ -662,7 +673,8 @@ export function createFmcgLaunchShowcaseTemplate(
       orderIndex: 10,
       level: 'activity',
       name: 'Gate 2 Milestone: Final Formula & BOM Lock',
-      description: 'Freeze master formula specification and Bill of Materials for Procurement PO release.',
+      description:
+        'Freeze master formula specification and Bill of Materials for Procurement PO release.',
       schedulingMode: 'auto',
       startDate: w(2),
       endDate: w(2),
@@ -798,7 +810,11 @@ export function createFmcgLaunchShowcaseTemplate(
       checklist: [
         { id: 'c_3_2_a', text: 'Lock shrink distortion grid with print converter', done: true },
         { id: 'c_3_2_b', text: 'Verify EAN-13 barcode Grade-A scan readability', done: true },
-        { id: 'c_3_2_c', text: 'Regulatory check on nutrition table & claim font size', done: true },
+        {
+          id: 'c_3_2_c',
+          text: 'Regulatory check on nutrition table & claim font size',
+          done: true,
+        },
         { id: 'c_3_2_d', text: 'Approve revised wet-proof Pantone 368C match', done: false },
       ],
       comments: [
@@ -904,7 +920,11 @@ export function createFmcgLaunchShowcaseTemplate(
       remainingHours: 20,
       checklist: [
         { id: 'c_3_4_a', text: 'Inspect 8-cavity blow mold wall-thickness uniformity', done: true },
-        { id: 'c_3_4_b', text: 'Validate steam-tunnel shrink registration at 180 bpm', done: false },
+        {
+          id: 'c_3_4_b',
+          text: 'Validate steam-tunnel shrink registration at 180 bpm',
+          done: false,
+        },
       ],
       comments: [],
       attachments: [],
@@ -921,7 +941,8 @@ export function createFmcgLaunchShowcaseTemplate(
       orderIndex: 16,
       level: 'activity',
       name: 'Gate 2B Milestone: Packaging Spec & Artwork Approved',
-      description: 'Final release of bottle mold, shrink sleeve cylinders, and master carton spec for bulk PO.',
+      description:
+        'Final release of bottle mold, shrink sleeve cylinders, and master carton spec for bulk PO.',
       schedulingMode: 'auto',
       startDate: w(4),
       endDate: w(4),
@@ -1018,7 +1039,11 @@ export function createFmcgLaunchShowcaseTemplate(
       remainingHours: 30,
       checklist: [
         { id: 'c_4_1_a', text: 'Upload accredited nutrition & heavy-metal lab COA', done: true },
-        { id: 'c_4_1_b', text: 'Attach signed shrink sleeve artwork & MD barcode layout', done: false },
+        {
+          id: 'c_4_1_b',
+          text: 'Attach signed shrink sleeve artwork & MD barcode layout',
+          done: false,
+        },
         { id: 'c_4_1_c', text: 'Clear BPOM evaluator clarification round', done: false },
       ],
       comments: [
@@ -1073,7 +1098,11 @@ export function createFmcgLaunchShowcaseTemplate(
       actualHours: 0,
       remainingHours: 36,
       checklist: [
-        { id: 'c_4_2_a', text: 'Validate supplier Halal certs for 100% BOM materials', done: false },
+        {
+          id: 'c_4_2_a',
+          text: 'Validate supplier Halal certs for 100% BOM materials',
+          done: false,
+        },
         { id: 'c_4_2_b', text: 'Complete Line-2 CIP sanitation verification', done: false },
       ],
       comments: [],
@@ -1127,7 +1156,8 @@ export function createFmcgLaunchShowcaseTemplate(
       orderIndex: 21,
       level: 'activity',
       name: 'Gate 3 Milestone: BPOM MD & Halal Clearance Issued',
-      description: 'Official BPOM MD registration number (NIE) and Halal approval received prior to commercial batch.',
+      description:
+        'Official BPOM MD registration number (NIE) and Halal approval received prior to commercial batch.',
       schedulingMode: 'auto',
       startDate: w(10),
       endDate: w(10),
@@ -1226,7 +1256,11 @@ export function createFmcgLaunchShowcaseTemplate(
       checklist: [
         { id: 'c_5_1_a', text: 'Release PO for PET preforms & carbonated caps', done: false },
         { id: 'c_5_1_b', text: 'Release PO for printed shrink sleeves & cartons', done: false },
-        { id: 'c_5_1_c', text: 'Confirm incoming QC arrival schedule at Cikarang Plant', done: false },
+        {
+          id: 'c_5_1_c',
+          text: 'Confirm incoming QC arrival schedule at Cikarang Plant',
+          done: false,
+        },
       ],
       comments: [],
       attachments: [],
@@ -1266,8 +1300,16 @@ export function createFmcgLaunchShowcaseTemplate(
       actualHours: 0,
       remainingHours: 64,
       checklist: [
-        { id: 'c_5_2_a', text: 'Verify filler CO2 foaming & fill-height tolerance (+/- 1.5ml)', done: false },
-        { id: 'c_5_2_b', text: 'Achieve >= 94% packaging line yield across 5,000 units', done: false },
+        {
+          id: 'c_5_2_a',
+          text: 'Verify filler CO2 foaming & fill-height tolerance (+/- 1.5ml)',
+          done: false,
+        },
+        {
+          id: 'c_5_2_b',
+          text: 'Achieve >= 94% packaging line yield across 5,000 units',
+          done: false,
+        },
         { id: 'c_5_2_c', text: 'Collect QA positive-release & trade sample kits', done: false },
       ],
       comments: [],
@@ -1401,27 +1443,216 @@ export function createFmcgLaunchShowcaseTemplate(
   ];
 
   const assignments: ResourceAssignment[] = [
-    { id: 'asg_1_1', taskId: tId('1_1'), resourceId: 'res_fmcg_brand', units: 100, workHours: 24, actualWorkHours: 24, remainingWorkHours: 0, cost: 2760 },
-    { id: 'asg_1_2a', taskId: tId('1_2'), resourceId: 'res_fmcg_brand', units: 75, workHours: 18, actualWorkHours: 16, remainingWorkHours: 0, cost: 2070 },
-    { id: 'asg_1_2b', taskId: tId('1_2'), resourceId: 'res_fmcg_proc', units: 25, workHours: 6, actualWorkHours: 6, remainingWorkHours: 0, cost: 570 },
-    { id: 'asg_2_1', taskId: tId('2_1'), resourceId: 'res_fmcg_rd', units: 100, workHours: 32, actualWorkHours: 34, remainingWorkHours: 0, cost: 4000 },
-    { id: 'asg_2_2', taskId: tId('2_2'), resourceId: 'res_fmcg_rd', units: 80, workHours: 18, actualWorkHours: 18, remainingWorkHours: 0, cost: 2250 },
-    { id: 'asg_2_3_1', taskId: tId('2_3_1'), resourceId: 'res_fmcg_rd', units: 100, workHours: 16, actualWorkHours: 16, remainingWorkHours: 0, cost: 2000 },
-    { id: 'asg_2_3_2', taskId: tId('2_3_2'), resourceId: 'res_fmcg_reg', units: 70, workHours: 24, actualWorkHours: 10, remainingWorkHours: 14, cost: 2640 },
-    { id: 'asg_3_1', taskId: tId('3_1'), resourceId: 'res_fmcg_pkg', units: 100, workHours: 32, actualWorkHours: 30, remainingWorkHours: 0, cost: 3360 },
-    { id: 'asg_3_2a', taskId: tId('3_2'), resourceId: 'res_fmcg_pkg', units: 100, workHours: 40, actualWorkHours: 36, remainingWorkHours: 8, cost: 4200 },
-    { id: 'asg_3_2b', taskId: tId('3_2'), resourceId: 'res_fmcg_mold', units: 100, workHours: 8, actualWorkHours: 6, remainingWorkHours: 2, cost: 6800 },
-    { id: 'asg_3_3', taskId: tId('3_3'), resourceId: 'res_fmcg_pkg', units: 80, workHours: 32, actualWorkHours: 14, remainingWorkHours: 18, cost: 3360 },
-    { id: 'asg_3_4a', taskId: tId('3_4'), resourceId: 'res_fmcg_pkg', units: 80, workHours: 26, actualWorkHours: 6, remainingWorkHours: 20, cost: 2730 },
-    { id: 'asg_3_4b', taskId: tId('3_4'), resourceId: 'res_fmcg_mold', units: 100, workHours: 6, actualWorkHours: 2, remainingWorkHours: 4, cost: 5100 },
-    { id: 'asg_4_1', taskId: tId('4_1'), resourceId: 'res_fmcg_reg', units: 75, workHours: 42, actualWorkHours: 12, remainingWorkHours: 30, cost: 4620 },
-    { id: 'asg_4_2', taskId: tId('4_2'), resourceId: 'res_fmcg_reg', units: 65, workHours: 36, actualWorkHours: 0, remainingWorkHours: 36, cost: 3960 },
-    { id: 'asg_4_3', taskId: tId('4_3'), resourceId: 'res_fmcg_reg', units: 60, workHours: 24, actualWorkHours: 0, remainingWorkHours: 24, cost: 2640 },
-    { id: 'asg_5_1', taskId: tId('5_1'), resourceId: 'res_fmcg_proc', units: 100, workHours: 32, actualWorkHours: 0, remainingWorkHours: 32, cost: 3040 },
-    { id: 'asg_5_2a', taskId: tId('5_2'), resourceId: 'res_fmcg_plant', units: 150, workHours: 48, actualWorkHours: 0, remainingWorkHours: 48, cost: 4800 },
-    { id: 'asg_5_2b', taskId: tId('5_2'), resourceId: 'res_fmcg_rd', units: 50, workHours: 16, actualWorkHours: 0, remainingWorkHours: 16, cost: 2000 },
-    { id: 'asg_5_3', taskId: tId('5_3'), resourceId: 'res_fmcg_trade', units: 100, workHours: 48, actualWorkHours: 0, remainingWorkHours: 48, cost: 4800 },
-    { id: 'asg_5_4', taskId: tId('5_4'), resourceId: 'res_fmcg_plant', units: 200, workHours: 80, actualWorkHours: 0, remainingWorkHours: 80, cost: 8000 },
+    {
+      id: 'asg_1_1',
+      taskId: tId('1_1'),
+      resourceId: 'res_fmcg_brand',
+      units: 100,
+      workHours: 24,
+      actualWorkHours: 24,
+      remainingWorkHours: 0,
+      cost: 2760,
+    },
+    {
+      id: 'asg_1_2a',
+      taskId: tId('1_2'),
+      resourceId: 'res_fmcg_brand',
+      units: 75,
+      workHours: 18,
+      actualWorkHours: 16,
+      remainingWorkHours: 0,
+      cost: 2070,
+    },
+    {
+      id: 'asg_1_2b',
+      taskId: tId('1_2'),
+      resourceId: 'res_fmcg_proc',
+      units: 25,
+      workHours: 6,
+      actualWorkHours: 6,
+      remainingWorkHours: 0,
+      cost: 570,
+    },
+    {
+      id: 'asg_2_1',
+      taskId: tId('2_1'),
+      resourceId: 'res_fmcg_rd',
+      units: 100,
+      workHours: 32,
+      actualWorkHours: 34,
+      remainingWorkHours: 0,
+      cost: 4000,
+    },
+    {
+      id: 'asg_2_2',
+      taskId: tId('2_2'),
+      resourceId: 'res_fmcg_rd',
+      units: 80,
+      workHours: 18,
+      actualWorkHours: 18,
+      remainingWorkHours: 0,
+      cost: 2250,
+    },
+    {
+      id: 'asg_2_3_1',
+      taskId: tId('2_3_1'),
+      resourceId: 'res_fmcg_rd',
+      units: 100,
+      workHours: 16,
+      actualWorkHours: 16,
+      remainingWorkHours: 0,
+      cost: 2000,
+    },
+    {
+      id: 'asg_2_3_2',
+      taskId: tId('2_3_2'),
+      resourceId: 'res_fmcg_reg',
+      units: 70,
+      workHours: 24,
+      actualWorkHours: 10,
+      remainingWorkHours: 14,
+      cost: 2640,
+    },
+    {
+      id: 'asg_3_1',
+      taskId: tId('3_1'),
+      resourceId: 'res_fmcg_pkg',
+      units: 100,
+      workHours: 32,
+      actualWorkHours: 30,
+      remainingWorkHours: 0,
+      cost: 3360,
+    },
+    {
+      id: 'asg_3_2a',
+      taskId: tId('3_2'),
+      resourceId: 'res_fmcg_pkg',
+      units: 100,
+      workHours: 40,
+      actualWorkHours: 36,
+      remainingWorkHours: 8,
+      cost: 4200,
+    },
+    {
+      id: 'asg_3_2b',
+      taskId: tId('3_2'),
+      resourceId: 'res_fmcg_mold',
+      units: 100,
+      workHours: 8,
+      actualWorkHours: 6,
+      remainingWorkHours: 2,
+      cost: 6800,
+    },
+    {
+      id: 'asg_3_3',
+      taskId: tId('3_3'),
+      resourceId: 'res_fmcg_pkg',
+      units: 80,
+      workHours: 32,
+      actualWorkHours: 14,
+      remainingWorkHours: 18,
+      cost: 3360,
+    },
+    {
+      id: 'asg_3_4a',
+      taskId: tId('3_4'),
+      resourceId: 'res_fmcg_pkg',
+      units: 80,
+      workHours: 26,
+      actualWorkHours: 6,
+      remainingWorkHours: 20,
+      cost: 2730,
+    },
+    {
+      id: 'asg_3_4b',
+      taskId: tId('3_4'),
+      resourceId: 'res_fmcg_mold',
+      units: 100,
+      workHours: 6,
+      actualWorkHours: 2,
+      remainingWorkHours: 4,
+      cost: 5100,
+    },
+    {
+      id: 'asg_4_1',
+      taskId: tId('4_1'),
+      resourceId: 'res_fmcg_reg',
+      units: 75,
+      workHours: 42,
+      actualWorkHours: 12,
+      remainingWorkHours: 30,
+      cost: 4620,
+    },
+    {
+      id: 'asg_4_2',
+      taskId: tId('4_2'),
+      resourceId: 'res_fmcg_reg',
+      units: 65,
+      workHours: 36,
+      actualWorkHours: 0,
+      remainingWorkHours: 36,
+      cost: 3960,
+    },
+    {
+      id: 'asg_4_3',
+      taskId: tId('4_3'),
+      resourceId: 'res_fmcg_reg',
+      units: 60,
+      workHours: 24,
+      actualWorkHours: 0,
+      remainingWorkHours: 24,
+      cost: 2640,
+    },
+    {
+      id: 'asg_5_1',
+      taskId: tId('5_1'),
+      resourceId: 'res_fmcg_proc',
+      units: 100,
+      workHours: 32,
+      actualWorkHours: 0,
+      remainingWorkHours: 32,
+      cost: 3040,
+    },
+    {
+      id: 'asg_5_2a',
+      taskId: tId('5_2'),
+      resourceId: 'res_fmcg_plant',
+      units: 150,
+      workHours: 48,
+      actualWorkHours: 0,
+      remainingWorkHours: 48,
+      cost: 4800,
+    },
+    {
+      id: 'asg_5_2b',
+      taskId: tId('5_2'),
+      resourceId: 'res_fmcg_rd',
+      units: 50,
+      workHours: 16,
+      actualWorkHours: 0,
+      remainingWorkHours: 16,
+      cost: 2000,
+    },
+    {
+      id: 'asg_5_3',
+      taskId: tId('5_3'),
+      resourceId: 'res_fmcg_trade',
+      units: 100,
+      workHours: 48,
+      actualWorkHours: 0,
+      remainingWorkHours: 48,
+      cost: 4800,
+    },
+    {
+      id: 'asg_5_4',
+      taskId: tId('5_4'),
+      resourceId: 'res_fmcg_plant',
+      units: 200,
+      workHours: 80,
+      actualWorkHours: 0,
+      remainingWorkHours: 80,
+      cost: 8000,
+    },
   ];
 
   const baseline0: BaselineSnapshot = {
@@ -1534,7 +1765,10 @@ function remapSampleFmcgId(id: string): string {
   return id.replace(/^tpl_fmcg_npd/, 't_fmcg');
 }
 
-export function createSampleWorkspaceData(ownerId: string, ownerName: string): {
+export function createSampleWorkspaceData(
+  ownerId: string,
+  ownerName: string
+): {
   projects: Project[];
   tasks: Task[];
   timeEntries: TimeEntry[];
@@ -1680,8 +1914,7 @@ export function createSampleWorkspaceData(ownerId: string, ownerName: string): {
       taskId: 't_fmcg_4_1',
       actorName: 'Budi Santoso (Regulatory & QA)',
       actionType: 'dependency',
-      summary:
-        'Started BPOM MD E-Registration dossier filing (linked FS to Artwork Proofing).',
+      summary: 'Started BPOM MD E-Registration dossier filing (linked FS to Artwork Proofing).',
       isRead: false,
       createdAtIso: `${d(-1)}T16:20:00.000Z`,
     },

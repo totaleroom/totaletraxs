@@ -50,7 +50,9 @@ export const AssistantDrawer: React.FC<AssistantDrawerProps> = ({
   const [tab, setTab] = useState<'audit' | 'whatif' | 'recovery' | 'command'>('audit');
 
   // What-If state
-  const [simType, setSimType] = useState<'shift_task' | 'change_duration' | 'parallelize'>('shift_task');
+  const [simType, setSimType] = useState<'shift_task' | 'change_duration' | 'parallelize'>(
+    'shift_task'
+  );
   const [simTaskId, setSimTaskId] = useState<string>('');
   const [simDeltaDays, setSimDeltaDays] = useState<number>(5);
   const [simNewDur, setSimNewDur] = useState<number>(5);
@@ -91,11 +93,19 @@ export const AssistantDrawer: React.FC<AssistantDrawerProps> = ({
     if (simType === 'shift_task') {
       action = { type: 'shift_task', taskId: targetId, deltaDays: simDeltaDays };
     } else if (simType === 'change_duration') {
-      action = { type: 'change_duration', taskId: targetId, newDurationDays: Math.max(1, simNewDur) };
+      action = {
+        type: 'change_duration',
+        taskId: targetId,
+        newDurationDays: Math.max(1, simNewDur),
+      };
     } else {
       const firstPred = t.dependencies[0]?.predecessorId;
       if (!firstPred) {
-        pushToast('No predecessor found', `"${t.name}" has no predecessor to parallelize with.`, 'warning');
+        pushToast(
+          'No predecessor found',
+          `"${t.name}" has no predecessor to parallelize with.`,
+          'warning'
+        );
         return;
       }
       action = { type: 'parallelize', predecessorId: firstPred, successorId: targetId };
@@ -176,12 +186,11 @@ export const AssistantDrawer: React.FC<AssistantDrawerProps> = ({
 
   const handleApproveCommand = async () => {
     if (!proposedCmd) return;
-    if (cmdPreviewTasks && proposedCmd.mutations.some((m) => m.type === 'shift_task' || m.type === 'update_task')) {
-      await applyProjectTasksBatch(
-        project.id,
-        cmdPreviewTasks,
-        `Assistant: ${proposedCmd.intent}`
-      );
+    if (
+      cmdPreviewTasks &&
+      proposedCmd.mutations.some((m) => m.type === 'shift_task' || m.type === 'update_task')
+    ) {
+      await applyProjectTasksBatch(project.id, cmdPreviewTasks, `Assistant: ${proposedCmd.intent}`);
     }
     for (const m of proposedCmd.mutations) {
       if (m.type === 'add_task' && m.taskName) {
@@ -237,7 +246,9 @@ export const AssistantDrawer: React.FC<AssistantDrawerProps> = ({
           <div>
             <div className="flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-[var(--accent-primary)]" />
-              <h2 className="text-base font-semibold text-[var(--text-primary)]">Intelligent Project Assistant</h2>
+              <h2 className="text-base font-semibold text-[var(--text-primary)]">
+                Intelligent Project Assistant
+              </h2>
             </div>
             <p className="text-xs text-[var(--text-secondary)] mt-0.5">
               {project.name} · Grounded in live CPM engine · Every change requires your approval
@@ -283,12 +294,15 @@ export const AssistantDrawer: React.FC<AssistantDrawerProps> = ({
           {tab === 'audit' && (
             <div className="space-y-3">
               <p className="text-xs text-[var(--text-secondary)]">
-                Deterministic schedule audit across delays, blocked dependencies, constraints, deadlines, open-ended tasks, and resource over-allocations.
+                Deterministic schedule audit across delays, blocked dependencies, constraints,
+                deadlines, open-ended tasks, and resource over-allocations.
               </p>
               {diagnostics.length === 0 ? (
                 <div className="p-6 border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-center space-y-1">
                   <CheckCircle2 className="w-5 h-5 text-[var(--accent-primary)] mx-auto" />
-                  <p className="text-sm font-medium text-[var(--text-primary)]">No scheduling risks detected</p>
+                  <p className="text-sm font-medium text-[var(--text-primary)]">
+                    No scheduling risks detected
+                  </p>
                   <p className="text-xs text-[var(--text-secondary)]">
                     All active tasks are assigned, linked, and within baseline tolerances.
                   </p>
@@ -298,7 +312,10 @@ export const AssistantDrawer: React.FC<AssistantDrawerProps> = ({
                   {diagnostics.map((d) => {
                     const linkedTask = d.taskId ? taskById.get(d.taskId) : undefined;
                     return (
-                      <div key={d.id} className="p-3.5 hover:bg-[var(--bg-surface-hover)] flex items-start justify-between gap-3">
+                      <div
+                        key={d.id}
+                        className="p-3.5 hover:bg-[var(--bg-surface-hover)] flex items-start justify-between gap-3"
+                      >
                         <div className="min-w-0 space-y-1">
                           <div className="flex items-center gap-2">
                             <span
@@ -306,15 +323,19 @@ export const AssistantDrawer: React.FC<AssistantDrawerProps> = ({
                                 d.severity === 'high'
                                   ? 'text-red-600 dark:text-red-400 font-semibold'
                                   : d.severity === 'medium'
-                                  ? 'text-amber-600 dark:text-amber-400 font-medium'
-                                  : 'text-[var(--text-secondary)]'
+                                    ? 'text-amber-600 dark:text-amber-400 font-medium'
+                                    : 'text-[var(--text-secondary)]'
                               }`}
                             >
                               [{d.severity}]
                             </span>
-                            <p className="text-xs font-semibold text-[var(--text-primary)] truncate">{d.title}</p>
+                            <p className="text-xs font-semibold text-[var(--text-primary)] truncate">
+                              {d.title}
+                            </p>
                           </div>
-                          <p className="text-xs text-[var(--text-secondary)] leading-relaxed">{d.explanation}</p>
+                          <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                            {d.explanation}
+                          </p>
                         </div>
                         {linkedTask && (
                           <button
@@ -335,7 +356,10 @@ export const AssistantDrawer: React.FC<AssistantDrawerProps> = ({
 
           {tab === 'whatif' && (
             <div className="space-y-5">
-              <form onSubmit={handleRunSimulation} className="p-4 border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] space-y-3 text-xs">
+              <form
+                onSubmit={handleRunSimulation}
+                className="p-4 border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] space-y-3 text-xs"
+              >
                 <div className="flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
                   <FlaskConical className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
                   <span>Simulate Schedule Change (Non-Destructive)</span>
@@ -356,7 +380,9 @@ export const AssistantDrawer: React.FC<AssistantDrawerProps> = ({
                   </div>
 
                   <div>
-                    <label className="block text-[var(--text-secondary)] mb-1">Target Activity</label>
+                    <label className="block text-[var(--text-secondary)] mb-1">
+                      Target Activity
+                    </label>
                     <select
                       value={simTaskId || activeTasks[0]?.id || ''}
                       onChange={(e) => setSimTaskId(e.target.value)}
@@ -387,7 +413,9 @@ export const AssistantDrawer: React.FC<AssistantDrawerProps> = ({
 
                 {simType === 'change_duration' && (
                   <div>
-                    <label className="block text-[var(--text-secondary)] mb-1">Simulated Working Duration (Days)</label>
+                    <label className="block text-[var(--text-secondary)] mb-1">
+                      Simulated Working Duration (Days)
+                    </label>
                     <input
                       type="number"
                       min={1}
@@ -398,10 +426,7 @@ export const AssistantDrawer: React.FC<AssistantDrawerProps> = ({
                   </div>
                 )}
 
-                <button
-                  type="submit"
-                  className="tactile-btn-primary px-4 py-2 text-xs"
-                >
+                <button type="submit" className="tactile-btn-primary px-4 py-2 text-xs">
                   Run What-If Simulation
                 </button>
               </form>
@@ -410,7 +435,9 @@ export const AssistantDrawer: React.FC<AssistantDrawerProps> = ({
                 <div className="border border-[var(--accent-primary)] bg-[var(--bg-surface)] p-4 space-y-4 text-xs">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <p className="font-semibold text-[var(--text-primary)]">{simResult.summary}</p>
+                      <p className="font-semibold text-[var(--text-primary)]">
+                        {simResult.summary}
+                      </p>
                       <p className="font-mono text-[var(--text-secondary)] mt-1">
                         Project Finish: {simResult.originalEndDate} →{' '}
                         <span
@@ -418,16 +445,16 @@ export const AssistantDrawer: React.FC<AssistantDrawerProps> = ({
                             simResult.finishDeltaDays > 0
                               ? 'text-red-600 dark:text-red-400 font-semibold'
                               : simResult.finishDeltaDays < 0
-                              ? 'text-[var(--accent-primary)] font-semibold'
-                              : 'text-[var(--text-primary)]'
+                                ? 'text-[var(--accent-primary)] font-semibold'
+                                : 'text-[var(--text-primary)]'
                           }
                         >
                           {simResult.simulatedEndDate} (
                           {simResult.finishDeltaDays > 0
                             ? `+${simResult.finishDeltaDays}d slip`
                             : simResult.finishDeltaDays < 0
-                            ? `${simResult.finishDeltaDays}d saved`
-                            : 'No finish impact'}
+                              ? `${simResult.finishDeltaDays}d saved`
+                              : 'No finish impact'}
                           )
                         </span>
                       </p>
@@ -440,12 +467,16 @@ export const AssistantDrawer: React.FC<AssistantDrawerProps> = ({
                         Impacted Activities ({simResult.affectedTasks.length})
                       </p>
                       {simResult.affectedTasks.map((at) => (
-                        <div key={at.taskId} className="flex items-center justify-between font-mono text-[11px]">
+                        <div
+                          key={at.taskId}
+                          className="flex items-center justify-between font-mono text-[11px]"
+                        >
                           <span className="truncate font-sans text-[var(--text-primary)] pr-2">
                             {at.wbsCode} {at.taskName}
                           </span>
                           <span className="shrink-0 text-[var(--text-secondary)]">
-                            {at.oldEnd} → <strong className="text-[var(--text-primary)]">{at.newEnd}</strong>
+                            {at.oldEnd} →{' '}
+                            <strong className="text-[var(--text-primary)]">{at.newEnd}</strong>
                           </span>
                         </div>
                       ))}
@@ -476,16 +507,21 @@ export const AssistantDrawer: React.FC<AssistantDrawerProps> = ({
           {tab === 'recovery' && (
             <div className="space-y-4">
               <p className="text-xs text-[var(--text-secondary)]">
-                Data-driven schedule recovery options computed directly by the CPM engine (fast-tracking sequential critical links and compressing bottleneck durations).
+                Data-driven schedule recovery options computed directly by the CPM engine
+                (fast-tracking sequential critical links and compressing bottleneck durations).
               </p>
               {recoverySuggestions.length === 0 ? (
                 <div className="p-6 border border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-xs text-[var(--text-secondary)] text-center">
-                  No automatic compression options available right now. Try simulating a custom change in the What-If tab.
+                  No automatic compression options available right now. Try simulating a custom
+                  change in the What-If tab.
                 </div>
               ) : (
                 <div className="space-y-3">
                   {recoverySuggestions.map((rec) => (
-                    <div key={rec.id} className="p-4 border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-2.5 text-xs">
+                    <div
+                      key={rec.id}
+                      className="p-4 border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-2.5 text-xs"
+                    >
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
                           <Wrench className="w-3.5 h-3.5 text-[var(--accent-primary)] shrink-0" />
@@ -495,7 +531,9 @@ export const AssistantDrawer: React.FC<AssistantDrawerProps> = ({
                           Saves {rec.daysSaved}d
                         </span>
                       </div>
-                      <p className="text-[var(--text-secondary)] leading-relaxed">{rec.rationale}</p>
+                      <p className="text-[var(--text-secondary)] leading-relaxed">
+                        {rec.rationale}
+                      </p>
                       <div className="flex items-center justify-between pt-2 border-t border-[var(--border-subtle)]">
                         <span className="font-mono text-[11px] text-[var(--text-secondary)]">
                           {rec.simulation.originalEndDate} → {rec.simulation.simulatedEndDate}
@@ -518,7 +556,8 @@ export const AssistantDrawer: React.FC<AssistantDrawerProps> = ({
           {tab === 'command' && (
             <div className="space-y-4">
               <p className="text-xs text-[var(--text-secondary)]">
-                Ask a scheduling question or request an adjustment in plain English. Every proposed mutation shows a preview before anything is changed.
+                Ask a scheduling question or request an adjustment in plain English. Every proposed
+                mutation shows a preview before anything is changed.
               </p>
 
               <div className="flex flex-wrap gap-1.5">
@@ -565,30 +604,37 @@ export const AssistantDrawer: React.FC<AssistantDrawerProps> = ({
 
               {proposedCmd && (
                 <div className="border border-[var(--accent-primary)] bg-[var(--bg-surface-subtle)] p-4 space-y-3 text-xs">
-                  <p className="font-semibold text-[var(--text-primary)]">{proposedCmd.plainLanguageExplanation}</p>
+                  <p className="font-semibold text-[var(--text-primary)]">
+                    {proposedCmd.plainLanguageExplanation}
+                  </p>
 
-                  {proposedCmd.filterResponseTaskIds && proposedCmd.filterResponseTaskIds.length > 0 && (
-                    <div className="divide-y divide-[var(--border-subtle)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
-                      {proposedCmd.filterResponseTaskIds.map((id) => {
-                        const t = taskById.get(id);
-                        if (!t) return null;
-                        return (
-                          <button
-                            key={id}
-                            type="button"
-                            onClick={() => onSelectTask(t)}
-                            className="w-full px-3 py-2 text-left hover:bg-[var(--bg-surface-hover)] flex items-center justify-between"
-                          >
-                            <span className="font-medium text-[var(--text-primary)]">
-                              <span className="font-mono text-[var(--text-secondary)] mr-2">{t.wbsCode}</span>
-                              {t.name}
-                            </span>
-                            <span className="font-mono text-[var(--text-secondary)]">{t.endDate}</span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
+                  {proposedCmd.filterResponseTaskIds &&
+                    proposedCmd.filterResponseTaskIds.length > 0 && (
+                      <div className="divide-y divide-[var(--border-subtle)] border border-[var(--border-subtle)] bg-[var(--bg-surface)]">
+                        {proposedCmd.filterResponseTaskIds.map((id) => {
+                          const t = taskById.get(id);
+                          if (!t) return null;
+                          return (
+                            <button
+                              key={id}
+                              type="button"
+                              onClick={() => onSelectTask(t)}
+                              className="w-full px-3 py-2 text-left hover:bg-[var(--bg-surface-hover)] flex items-center justify-between"
+                            >
+                              <span className="font-medium text-[var(--text-primary)]">
+                                <span className="font-mono text-[var(--text-secondary)] mr-2">
+                                  {t.wbsCode}
+                                </span>
+                                {t.name}
+                              </span>
+                              <span className="font-mono text-[var(--text-secondary)]">
+                                {t.endDate}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
 
                   {proposedCmd.mutations.length > 0 && (
                     <div className="space-y-2 border-t border-[var(--border-subtle)] pt-3">
@@ -596,11 +642,20 @@ export const AssistantDrawer: React.FC<AssistantDrawerProps> = ({
                         Proposed Changes ({proposedCmd.mutations.length})
                       </p>
                       {proposedCmd.mutations.map((m, idx) => (
-                        <div key={idx} className="p-2.5 bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center gap-2 font-mono text-[11px]">
+                        <div
+                          key={idx}
+                          className="p-2.5 bg-[var(--bg-surface)] border border-[var(--border-subtle)] flex items-center gap-2 font-mono text-[11px]"
+                        >
                           <ArrowRight className="w-3 h-3 text-[var(--accent-primary)] shrink-0" />
                           <span>
-                            {m.type}: {m.taskName || taskById.get(m.taskId || '')?.name || m.taskId || 'Project'}
-                            {typeof m.deltaDays === 'number' ? ` (${m.deltaDays > 0 ? `+${m.deltaDays}` : m.deltaDays}d)` : ''}
+                            {m.type}:{' '}
+                            {m.taskName ||
+                              taskById.get(m.taskId || '')?.name ||
+                              m.taskId ||
+                              'Project'}
+                            {typeof m.deltaDays === 'number'
+                              ? ` (${m.deltaDays > 0 ? `+${m.deltaDays}` : m.deltaDays}d)`
+                              : ''}
                             {typeof m.durationDays === 'number' ? ` (${m.durationDays}d)` : ''}
                           </span>
                         </div>

@@ -221,10 +221,7 @@ const TotaleTraxsShell: React.FC = () => {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [preferences.sidebarCollapsed, showGlobalSearch, updatePreferences]);
 
-  const unreadCount = useMemo(
-    () => activityLogs.filter((a) => !a.isRead).length,
-    [activityLogs]
-  );
+  const unreadCount = useMemo(() => activityLogs.filter((a) => !a.isRead).length, [activityLogs]);
 
   const openProject = (projectId: string, initialView: ProjectViewMode = 'task_sheet') => {
     markProjectOpened(projectId);
@@ -262,7 +259,8 @@ const TotaleTraxsShell: React.FC = () => {
   );
 
   const activeProjectTasks = useMemo(
-    () => (activeProject ? tasks.filter((taskItem) => taskItem.projectId === activeProject.id) : []),
+    () =>
+      activeProject ? tasks.filter((taskItem) => taskItem.projectId === activeProject.id) : [],
     [activeProject, tasks]
   );
 
@@ -376,7 +374,9 @@ const TotaleTraxsShell: React.FC = () => {
         <div className="flex flex-col items-center gap-3">
           <TotaleTraxsLogo height={18} />
           <span className="font-mono text-[11px] text-[var(--text-tertiary)]">
-            {lang === 'id' ? 'Memverifikasi perangkat & ruang kerja…' : 'Verifying device & workspace…'}
+            {lang === 'id'
+              ? 'Memverifikasi perangkat & ruang kerja…'
+              : 'Verifying device & workspace…'}
           </span>
         </div>
       </div>
@@ -386,10 +386,7 @@ const TotaleTraxsShell: React.FC = () => {
   // Independent Welcome Portal when not authenticated (Auto-Login enters workspace directly!)
   if (!isAuthenticated) {
     return (
-      <WelcomePortalPage
-        onlineGate={onlineGate}
-        onEnterWorkspace={() => setSection('overview')}
-      />
+      <WelcomePortalPage onlineGate={onlineGate} onEnterWorkspace={() => setSection('overview')} />
     );
   }
 
@@ -490,8 +487,8 @@ const TotaleTraxsShell: React.FC = () => {
                 item.id === 'activity'
                   ? unreadCount
                   : item.id === 'admin'
-                  ? pendingAccessRequestsCount
-                  : 0;
+                    ? pendingAccessRequestsCount
+                    : 0;
               const btn = (
                 <button
                   key={item.id}
@@ -580,9 +577,7 @@ const TotaleTraxsShell: React.FC = () => {
               </div>
             )}
             <div
-              className={`flex flex-col ${
-                sidebarCollapsed ? 'items-center gap-1.5' : 'gap-0.5'
-              }`}
+              className={`flex flex-col ${sidebarCollapsed ? 'items-center gap-1.5' : 'gap-0.5'}`}
             >
               {projects
                 .filter((p) => p.status !== 'archived')
@@ -696,9 +691,7 @@ const TotaleTraxsShell: React.FC = () => {
                     className="w-9 h-9 rounded-[8px] flex items-center justify-center hover:bg-[var(--bg-surface-subtle)] tactile-press"
                   >
                     <span className="w-7 h-7 rounded-[6px] bg-[var(--primary-bg)] text-[var(--primary-fg)] font-mono text-xs font-semibold flex items-center justify-center shrink-0">
-                      {(account?.displayName || user?.displayName || 'O')
-                        .charAt(0)
-                        .toUpperCase()}
+                      {(account?.displayName || user?.displayName || 'O').charAt(0).toUpperCase()}
                     </span>
                   </button>
                 </Tooltip>
@@ -733,9 +726,7 @@ const TotaleTraxsShell: React.FC = () => {
                   className="flex-1 min-w-0 py-1.5 gap-2 px-2 rounded-[8px] text-left hover:bg-[var(--bg-surface-subtle)] tactile-press flex items-center"
                 >
                   <span className="w-7 h-7 rounded-[6px] bg-[var(--primary-bg)] text-[var(--primary-fg)] font-mono text-xs font-semibold flex items-center justify-center shrink-0">
-                    {(account?.displayName || user?.displayName || 'O')
-                      .charAt(0)
-                      .toUpperCase()}
+                    {(account?.displayName || user?.displayName || 'O').charAt(0).toUpperCase()}
                   </span>
                   <div className="min-w-0 flex-1">
                     <MarqueeText className="text-xs font-medium text-[var(--text-primary)]">
@@ -804,7 +795,10 @@ const TotaleTraxsShell: React.FC = () => {
                 onOpenAssistant={() => setShowAssistantDrawer(true)}
               />
 
-              <span className="hidden xl:inline text-[var(--border-strong)] shrink-0" aria-hidden="true">
+              <span
+                className="hidden xl:inline text-[var(--border-strong)] shrink-0"
+                aria-hidden="true"
+              >
                 /
               </span>
               <div className="hidden xl:block min-w-0 max-w-[260px]">
@@ -916,58 +910,58 @@ const TotaleTraxsShell: React.FC = () => {
                   : 'w-full max-w-[1380px] mx-auto px-3 sm:px-5 lg:px-7 py-3 sm:py-5 pb-20 lg:pb-10'
               }
             >
-            <Suspense fallback={<AsciiSkeleton rows={7} title="Loading view…" />}>
-              {section === 'overview' && (
-                <OverviewPage
-                  onOpenProject={openProject}
-                  onSelectTask={setInspectedTask}
-                  onOpenImport={() => setShowImportModal(true)}
-                  onCreateNewProject={() => {
-                    setSection('projects');
-                    setSelectedProjectId(null);
-                    setShowNewProjectModal(true);
-                  }}
-                />
-              )}
+              <Suspense fallback={<AsciiSkeleton rows={7} title="Loading view…" />}>
+                {section === 'overview' && (
+                  <OverviewPage
+                    onOpenProject={openProject}
+                    onSelectTask={setInspectedTask}
+                    onOpenImport={() => setShowImportModal(true)}
+                    onCreateNewProject={() => {
+                      setSection('projects');
+                      setSelectedProjectId(null);
+                      setShowNewProjectModal(true);
+                    }}
+                  />
+                )}
 
-              {section === 'projects' && (
-                <ProjectsView
-                  selectedProjectId={selectedProjectId}
-                  viewMode={projectViewMode}
-                  onSelectProject={(pid) => {
-                    if (pid) markProjectOpened(pid);
-                    setSelectedProjectId(pid);
-                  }}
-                  onChangeViewMode={setProjectViewMode}
-                  onSelectTask={setInspectedTask}
-                  onOpenImport={() => setShowImportModal(true)}
-                  onOpenAssistant={() => setShowAssistantDrawer(true)}
-                  showNewProjectModal={showNewProjectModal}
-                  onOpenNewProjectModal={() => setShowNewProjectModal(true)}
-                  onCloseNewProjectModal={() => setShowNewProjectModal(false)}
-                />
-              )}
+                {section === 'projects' && (
+                  <ProjectsView
+                    selectedProjectId={selectedProjectId}
+                    viewMode={projectViewMode}
+                    onSelectProject={(pid) => {
+                      if (pid) markProjectOpened(pid);
+                      setSelectedProjectId(pid);
+                    }}
+                    onChangeViewMode={setProjectViewMode}
+                    onSelectTask={setInspectedTask}
+                    onOpenImport={() => setShowImportModal(true)}
+                    onOpenAssistant={() => setShowAssistantDrawer(true)}
+                    showNewProjectModal={showNewProjectModal}
+                    onOpenNewProjectModal={() => setShowNewProjectModal(true)}
+                    onCloseNewProjectModal={() => setShowNewProjectModal(false)}
+                  />
+                )}
 
-              {section === 'calendar' && <CalendarPage onSelectTask={setInspectedTask} />}
+                {section === 'calendar' && <CalendarPage onSelectTask={setInspectedTask} />}
 
-              {section === 'activity' && (
-                <ActivityInboxPage
-                  onSelectTask={setInspectedTask}
-                  onOpenProject={(pid) => openProject(pid, 'task_sheet')}
-                />
-              )}
+                {section === 'activity' && (
+                  <ActivityInboxPage
+                    onSelectTask={setInspectedTask}
+                    onOpenProject={(pid) => openProject(pid, 'task_sheet')}
+                  />
+                )}
 
-              {section === 'settings' && (
-                <SettingsPage
-                  key={settingsInitialTab}
-                  initialSection={settingsInitialTab}
-                  onOpenImport={() => setShowImportModal(true)}
-                  onLockToPortal={() => setSection('overview')}
-                />
-              )}
+                {section === 'settings' && (
+                  <SettingsPage
+                    key={settingsInitialTab}
+                    initialSection={settingsInitialTab}
+                    onOpenImport={() => setShowImportModal(true)}
+                    onLockToPortal={() => setSection('overview')}
+                  />
+                )}
 
-              {section === 'admin' && isSuperAdmin && <AdminPanelPage />}
-            </Suspense>
+                {section === 'admin' && isSuperAdmin && <AdminPanelPage />}
+              </Suspense>
             </div>
           </main>
         </div>
@@ -997,8 +991,8 @@ const TotaleTraxsShell: React.FC = () => {
               item.id === 'activity'
                 ? unreadCount
                 : item.id === 'admin'
-                ? pendingAccessRequestsCount
-                : 0;
+                  ? pendingAccessRequestsCount
+                  : 0;
             return (
               <button
                 key={item.id}
@@ -1102,8 +1096,8 @@ const TotaleTraxsShell: React.FC = () => {
                 toast.tone === 'warning'
                   ? 'border-[var(--red-6)]'
                   : toast.tone === 'accent'
-                  ? 'border-[var(--accent-6)]'
-                  : 'border-[var(--border-subtle)]'
+                    ? 'border-[var(--accent-6)]'
+                    : 'border-[var(--border-subtle)]'
               }`}
             >
               <div className="min-w-0 flex-1">
@@ -1137,90 +1131,91 @@ const TotaleTraxsShell: React.FC = () => {
         </div>
       )}
       {/* Sidebar Project Right-Click Context Menu */}
-      {sidebarProjectMenu && (() => {
-        const ctxProj = projects.find((p) => p.id === sidebarProjectMenu.projectId);
-        if (!ctxProj) return null;
-        const items: ContextMenuItem[] = [
-          {
-            id: 'open-sheet',
-            label: lang === 'id' ? 'Buka Work Items' : 'Open Work Items',
-            icon: <Table2 className="w-3.5 h-3.5" />,
-            onSelect: () => openProject(ctxProj.id, 'task_sheet'),
-          },
-          {
-            id: 'open-gantt',
-            label: lang === 'id' ? 'Buka Gantt Chart' : 'Open Gantt Chart',
-            icon: <GanttChartSquare className="w-3.5 h-3.5" />,
-            onSelect: () => openProject(ctxProj.id, 'gantt'),
-          },
-          {
-            id: 'open-board',
-            label: lang === 'id' ? 'Buka Kanban Board' : 'Open Kanban Board',
-            icon: <Kanban className="w-3.5 h-3.5" />,
-            onSelect: () => openProject(ctxProj.id, 'board'),
-          },
-          {
-            id: 'duplicate',
-            label: lang === 'id' ? 'Duplikat Proyek' : 'Duplicate Project',
-            icon: <Copy className="w-3.5 h-3.5" />,
-            dividerBefore: true,
-            onSelect: () => void duplicateProject(ctxProj.id),
-          },
-          {
-            id: 'status-hold',
-            label:
-              ctxProj.status === 'on_hold'
-                ? lang === 'id'
-                  ? 'Aktifkan Kembali'
-                  : 'Resume Active'
-                : lang === 'id'
-                ? 'Tandai Ditunda (On Hold)'
-                : 'Mark On Hold',
-            icon: <PauseCircle className="w-3.5 h-3.5" />,
-            onSelect: () =>
-              void updateProject(ctxProj.id, {
-                status: ctxProj.status === 'on_hold' ? 'active' : 'on_hold',
-              }),
-          },
-          {
-            id: 'status-complete',
-            label: lang === 'id' ? 'Tandai Selesai' : 'Mark Completed',
-            icon: <CheckCircle2 className="w-3.5 h-3.5" />,
-            active: ctxProj.status === 'completed',
-            onSelect: () => void updateProject(ctxProj.id, { status: 'completed' }),
-          },
-          {
-            id: 'archive',
-            label: lang === 'id' ? 'Arsipkan Proyek' : 'Archive Project',
-            icon: <Archive className="w-3.5 h-3.5" />,
-            dividerBefore: true,
-            onSelect: () => {
-              void updateProject(ctxProj.id, { status: 'archived' });
-              if (selectedProjectId === ctxProj.id) setSelectedProjectId(null);
+      {sidebarProjectMenu &&
+        (() => {
+          const ctxProj = projects.find((p) => p.id === sidebarProjectMenu.projectId);
+          if (!ctxProj) return null;
+          const items: ContextMenuItem[] = [
+            {
+              id: 'open-sheet',
+              label: lang === 'id' ? 'Buka Work Items' : 'Open Work Items',
+              icon: <Table2 className="w-3.5 h-3.5" />,
+              onSelect: () => openProject(ctxProj.id, 'task_sheet'),
             },
-          },
-          {
-            id: 'delete',
-            label: lang === 'id' ? 'Hapus Proyek' : 'Delete Project',
-            icon: <Trash2 className="w-3.5 h-3.5" />,
-            danger: true,
-            onSelect: () => {
-              void deleteProject(ctxProj.id);
-              if (selectedProjectId === ctxProj.id) setSelectedProjectId(null);
+            {
+              id: 'open-gantt',
+              label: lang === 'id' ? 'Buka Gantt Chart' : 'Open Gantt Chart',
+              icon: <GanttChartSquare className="w-3.5 h-3.5" />,
+              onSelect: () => openProject(ctxProj.id, 'gantt'),
             },
-          },
-        ];
-        return (
-          <ProductivityContextMenu
-            x={sidebarProjectMenu.x}
-            y={sidebarProjectMenu.y}
-            title={ctxProj.name}
-            subtitle={`${ctxProj.workspaceName} / ${ctxProj.category}`}
-            items={items}
-            onClose={() => setSidebarProjectMenu(null)}
-          />
-        );
-      })()}
+            {
+              id: 'open-board',
+              label: lang === 'id' ? 'Buka Kanban Board' : 'Open Kanban Board',
+              icon: <Kanban className="w-3.5 h-3.5" />,
+              onSelect: () => openProject(ctxProj.id, 'board'),
+            },
+            {
+              id: 'duplicate',
+              label: lang === 'id' ? 'Duplikat Proyek' : 'Duplicate Project',
+              icon: <Copy className="w-3.5 h-3.5" />,
+              dividerBefore: true,
+              onSelect: () => void duplicateProject(ctxProj.id),
+            },
+            {
+              id: 'status-hold',
+              label:
+                ctxProj.status === 'on_hold'
+                  ? lang === 'id'
+                    ? 'Aktifkan Kembali'
+                    : 'Resume Active'
+                  : lang === 'id'
+                    ? 'Tandai Ditunda (On Hold)'
+                    : 'Mark On Hold',
+              icon: <PauseCircle className="w-3.5 h-3.5" />,
+              onSelect: () =>
+                void updateProject(ctxProj.id, {
+                  status: ctxProj.status === 'on_hold' ? 'active' : 'on_hold',
+                }),
+            },
+            {
+              id: 'status-complete',
+              label: lang === 'id' ? 'Tandai Selesai' : 'Mark Completed',
+              icon: <CheckCircle2 className="w-3.5 h-3.5" />,
+              active: ctxProj.status === 'completed',
+              onSelect: () => void updateProject(ctxProj.id, { status: 'completed' }),
+            },
+            {
+              id: 'archive',
+              label: lang === 'id' ? 'Arsipkan Proyek' : 'Archive Project',
+              icon: <Archive className="w-3.5 h-3.5" />,
+              dividerBefore: true,
+              onSelect: () => {
+                void updateProject(ctxProj.id, { status: 'archived' });
+                if (selectedProjectId === ctxProj.id) setSelectedProjectId(null);
+              },
+            },
+            {
+              id: 'delete',
+              label: lang === 'id' ? 'Hapus Proyek' : 'Delete Project',
+              icon: <Trash2 className="w-3.5 h-3.5" />,
+              danger: true,
+              onSelect: () => {
+                void deleteProject(ctxProj.id);
+                if (selectedProjectId === ctxProj.id) setSelectedProjectId(null);
+              },
+            },
+          ];
+          return (
+            <ProductivityContextMenu
+              x={sidebarProjectMenu.x}
+              y={sidebarProjectMenu.y}
+              title={ctxProj.name}
+              subtitle={`${ctxProj.workspaceName} / ${ctxProj.category}`}
+              items={items}
+              onClose={() => setSidebarProjectMenu(null)}
+            />
+          );
+        })()}
     </div>
   );
 };

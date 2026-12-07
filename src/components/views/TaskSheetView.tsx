@@ -229,25 +229,25 @@ const TaskSheetRow = memo<TaskSheetRowProps>(
       reorderDropPlacement === 'before'
         ? 'shadow-[inset_0_2px_0_0_var(--accent-primary)]'
         : reorderDropPlacement === 'after'
-        ? 'shadow-[inset_0_-2px_0_0_var(--accent-primary)]'
-        : reorderDropPlacement === 'inside'
-        ? 'bg-[var(--accent-tint)] ring-2 ring-inset ring-[var(--accent-primary)]'
-        : '';
+          ? 'shadow-[inset_0_-2px_0_0_var(--accent-primary)]'
+          : reorderDropPlacement === 'inside'
+            ? 'bg-[var(--accent-tint)] ring-2 ring-inset ring-[var(--accent-primary)]'
+            : '';
 
     const baseBgClass =
       reorderDropPlacement === 'inside'
         ? ''
         : isDateLinkRowHover
-        ? 'bg-[var(--accent-tint)]/75 ring-1 ring-inset ring-[var(--accent-primary)]'
-        : isReorderSource
-        ? 'bg-[var(--bg-surface-hover)] opacity-60'
-        : isSelected
-        ? 'bg-[var(--accent-tint)]/60'
-        : highlightBg
-        ? highlightBg
-        : isSummary
-        ? 'bg-[var(--bg-surface-subtle)]/70'
-        : 'hover:bg-[var(--bg-surface-hover)]';
+          ? 'bg-[var(--accent-tint)]/75 ring-1 ring-inset ring-[var(--accent-primary)]'
+          : isReorderSource
+            ? 'bg-[var(--bg-surface-hover)] opacity-60'
+            : isSelected
+              ? 'bg-[var(--accent-tint)]/60'
+              : highlightBg
+                ? highlightBg
+                : isSummary
+                  ? 'bg-[var(--bg-surface-subtle)]/70'
+                  : 'hover:bg-[var(--bg-surface-hover)]';
 
     const msgTooltipParts: string[] = [];
     if (msgInfo.previewNote) {
@@ -258,9 +258,7 @@ const TaskSheetRow = memo<TaskSheetRowProps>(
       msgTooltipParts.push(clipped);
     }
     if (msgInfo.hasChecklist) {
-      msgTooltipParts.push(
-        `Checklist: ${msgInfo.checklistDone}/${msgInfo.checklistTotal}`
-      );
+      msgTooltipParts.push(`Checklist: ${msgInfo.checklistDone}/${msgInfo.checklistTotal}`);
     }
     if (msgInfo.hasComments) {
       msgTooltipParts.push(
@@ -306,7 +304,10 @@ const TaskSheetRow = memo<TaskSheetRowProps>(
           );
         case 'duration':
           return (
-            <td key={col} className={`${cellPy} px-2 font-mono tabular-nums text-[var(--text-primary)]`}>
+            <td
+              key={col}
+              className={`${cellPy} px-2 font-mono tabular-nums text-[var(--text-primary)]`}
+            >
               {isSummary ? (
                 <span className="text-[var(--text-secondary)]">{task.durationDays}d</span>
               ) : (
@@ -315,9 +316,7 @@ const TaskSheetRow = memo<TaskSheetRowProps>(
                   min={0}
                   max={999}
                   value={task.durationDays}
-                  onChange={(e) =>
-                    onChangeDuration(task, Math.max(0, Number(e.target.value) || 0))
-                  }
+                  onChange={(e) => onChangeDuration(task, Math.max(0, Number(e.target.value) || 0))}
                   className="w-12 px-1 py-0.5 rounded border border-transparent hover:border-[var(--border-subtle)] focus:border-[var(--accent-primary)] bg-transparent font-mono text-[var(--text-primary)] focus:outline-none"
                 />
               )}
@@ -332,8 +331,8 @@ const TaskSheetRow = memo<TaskSheetRowProps>(
                 dateLinkHoverAnchor === 'start'
                   ? 'bg-[var(--accent-tint)] ring-2 ring-inset ring-[var(--accent-primary)]'
                   : dateLinkSourceAnchor === 'start'
-                  ? 'bg-[var(--accent-tint)]/70'
-                  : ''
+                    ? 'bg-[var(--accent-tint)]/70'
+                    : ''
               }`}
             >
               <div className="flex items-center gap-1">
@@ -378,8 +377,8 @@ const TaskSheetRow = memo<TaskSheetRowProps>(
                 dateLinkHoverAnchor === 'finish'
                   ? 'bg-[var(--accent-tint)] ring-2 ring-inset ring-[var(--accent-primary)]'
                   : dateLinkSourceAnchor === 'finish'
-                  ? 'bg-[var(--accent-tint)]/70'
-                  : ''
+                    ? 'bg-[var(--accent-tint)]/70'
+                    : ''
               }`}
             >
               <div className="flex items-center gap-1">
@@ -479,8 +478,8 @@ const TaskSheetRow = memo<TaskSheetRowProps>(
                   analysis?.isCritical
                     ? 'text-[var(--accent-primary)] font-semibold'
                     : analysis?.isNearCritical
-                    ? 'text-amber-600 dark:text-amber-400'
-                    : 'text-[var(--text-secondary)]'
+                      ? 'text-amber-600 dark:text-amber-400'
+                      : 'text-[var(--text-secondary)]'
                 }
                 title={`Total Slack: ${analysis?.floatDays ?? 0}d · Free Slack: ${analysis?.freeSlackDays ?? 0}d`}
               >
@@ -520,7 +519,10 @@ const TaskSheetRow = memo<TaskSheetRowProps>(
           );
         case 'assignee':
           return (
-            <td key={col} className={`${cellPy} px-2 truncate text-[var(--text-secondary)] max-w-[120px]`}>
+            <td
+              key={col}
+              className={`${cellPy} px-2 truncate text-[var(--text-secondary)] max-w-[120px]`}
+            >
               {task.assigneeName}
             </td>
           );
@@ -545,7 +547,9 @@ const TaskSheetRow = memo<TaskSheetRowProps>(
                 <button
                   type="button"
                   onClick={() => onBeginEditNote(task.id, task.note || '')}
-                  title={task.note || (lang === 'id' ? 'Klik untuk tambah catatan' : 'Click to add note')}
+                  title={
+                    task.note || (lang === 'id' ? 'Klik untuk tambah catatan' : 'Click to add note')
+                  }
                   className={`w-full text-left text-[11px] truncate px-1 py-0.5 rounded border border-transparent hover:border-[var(--border-subtle)] transition-colors ${
                     task.note
                       ? 'text-[var(--text-primary)]'
@@ -600,11 +604,7 @@ const TaskSheetRow = memo<TaskSheetRowProps>(
                 canReorder
                   ? 'hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)] cursor-grab active:cursor-grabbing'
                   : 'opacity-30 cursor-not-allowed'
-              } ${
-                isReorderSource
-                  ? 'text-[var(--accent-primary)] bg-[var(--accent-tint)]'
-                  : ''
-              }`}
+              } ${isReorderSource ? 'text-[var(--accent-primary)] bg-[var(--accent-tint)]' : ''}`}
             >
               <GripVertical className="w-3.5 h-3.5" />
             </button>
@@ -621,7 +621,10 @@ const TaskSheetRow = memo<TaskSheetRowProps>(
 
         {/* Work Item Title + Message Indicator (Notes/Checklist) + Real-Date Label */}
         <td className={`${cellPy} px-2`}>
-          <div className="flex items-center gap-1.5 min-w-0" style={{ paddingLeft: `${depth * 14}px` }}>
+          <div
+            className="flex items-center gap-1.5 min-w-0"
+            style={{ paddingLeft: `${depth * 14}px` }}
+          >
             {hasChildren ? (
               <button
                 type="button"
@@ -679,8 +682,8 @@ const TaskSheetRow = memo<TaskSheetRowProps>(
                     ? '· TERLAMBAT'
                     : '· OVERDUE'
                   : lang === 'id'
-                  ? '· HARI INI'
-                  : '· TODAY'}
+                    ? '· HARI INI'
+                    : '· TODAY'}
               </span>
             )}
           </div>
@@ -850,10 +853,7 @@ export const TaskSheetView: React.FC<TaskSheetViewProps> = ({
     );
   }, [visibleRows, tasks, displayOptions]);
 
-  const rowMetaById = useMemo(
-    () => new Map(visibleRows.map((r) => [r.task.id, r])),
-    [visibleRows]
-  );
+  const rowMetaById = useMemo(() => new Map(visibleRows.map((r) => [r.task.id, r])), [visibleRows]);
 
   const toggleSelect = useCallback((id: string) => {
     setSelectedIds((prev) => {
@@ -951,12 +951,12 @@ export const TaskSheetView: React.FC<TaskSheetViewProps> = ({
                   ? `#${srcNum ?? '?'} dijadikan sub-task dari #${tgtNum ?? '?'}`
                   : `Nested #${srcNum ?? '?'} under #${tgtNum ?? '?'}`
                 : drop.placement === 'before'
-                ? lang === 'id'
-                  ? `Dipindah di atas #${tgtNum ?? '?'}`
-                  : `Moved before #${tgtNum ?? '?'}`
-                : lang === 'id'
-                ? `Dipindah di bawah #${tgtNum ?? '?'}`
-                : `Moved after #${tgtNum ?? '?'}`;
+                  ? lang === 'id'
+                    ? `Dipindah di atas #${tgtNum ?? '?'}`
+                    : `Moved before #${tgtNum ?? '?'}`
+                  : lang === 'id'
+                    ? `Dipindah di bawah #${tgtNum ?? '?'}`
+                    : `Moved after #${tgtNum ?? '?'}`;
             pushToast(
               lang === 'id' ? 'Urutan work item diperbarui' : 'Work item reordered',
               actionText,
@@ -1000,8 +1000,8 @@ export const TaskSheetView: React.FC<TaskSheetViewProps> = ({
           rawTargetAnchor === 'start' || rawTargetAnchor === 'finish'
             ? rawTargetAnchor
             : sourceAnchor === 'start'
-            ? 'start'
-            : 'start';
+              ? 'start'
+              : 'start';
         const type = resolveDependencyType(sourceAnchor, targetAnchor);
         const next: ActiveDateLinkHover = {
           targetTaskId: targetId,
@@ -1057,7 +1057,11 @@ export const TaskSheetView: React.FC<TaskSheetViewProps> = ({
       true
     );
     if (!res.ok) {
-      pushToast('Cannot connect dependency', res.error || 'Circular dependency detected.', 'warning');
+      pushToast(
+        'Cannot connect dependency',
+        res.error || 'Circular dependency detected.',
+        'warning'
+      );
     } else if (predTask && succTask) {
       pushToast(
         'Predecessor linked',
@@ -1185,12 +1189,7 @@ export const TaskSheetView: React.FC<TaskSheetViewProps> = ({
       const trimmed = noteDraft.trim();
       setEditingNoteId(null);
       if (trimmed !== (task.note || '').trim()) {
-        void updateTask(
-          project.id,
-          task.id,
-          { note: trimmed },
-          { cascadeDependencies: false }
-        );
+        void updateTask(project.id, task.id, { note: trimmed }, { cascadeDependencies: false });
       }
     },
     [noteDraft, project.id, updateTask]
@@ -1254,7 +1253,16 @@ export const TaskSheetView: React.FC<TaskSheetViewProps> = ({
       });
       onSelectTask(created);
     },
-    [calendar, createTask, lang, onSelectTask, project.id, project.ownerName, project.startDate, tasks]
+    [
+      calendar,
+      createTask,
+      lang,
+      onSelectTask,
+      project.id,
+      project.ownerName,
+      project.startDate,
+      tasks,
+    ]
   );
 
   const handleQuickAdd = async (e: React.FormEvent) => {
@@ -1309,7 +1317,7 @@ export const TaskSheetView: React.FC<TaskSheetViewProps> = ({
   const pendingPredTask = pendingLink ? taskById.get(pendingLink.predecessorId) : null;
   const pendingSuccTask = pendingLink ? taskById.get(pendingLink.successorId) : null;
 
-  const contextTask = contextMenu ? taskById.get(contextMenu.taskId) ?? null : null;
+  const contextTask = contextMenu ? (taskById.get(contextMenu.taskId) ?? null) : null;
   const contextMenuItems = useMemo<ContextMenuItem[]>(() => {
     if (!contextTask) return [];
     const runningTimer = activeTimers.find((entry) => entry.taskId === contextTask.id);
@@ -1330,8 +1338,8 @@ export const TaskSheetView: React.FC<TaskSheetViewProps> = ({
             ? 'Jeda Timer'
             : 'Pause Timer'
           : lang === 'id'
-          ? 'Mulai Timer'
-          : 'Start Timer',
+            ? 'Mulai Timer'
+            : 'Start Timer',
         icon: runningTimer ? (
           <Pause className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
         ) : (
@@ -1350,9 +1358,13 @@ export const TaskSheetView: React.FC<TaskSheetViewProps> = ({
             ? 'Tandai Sedang Berjalan'
             : 'Mark In Progress'
           : lang === 'id'
-          ? 'Tandai Selesai'
-          : 'Mark Completed',
-        icon: isDone ? <Circle className="w-3.5 h-3.5" /> : <CheckCircle2 className="w-3.5 h-3.5" />,
+            ? 'Tandai Selesai'
+            : 'Mark Completed',
+        icon: isDone ? (
+          <Circle className="w-3.5 h-3.5" />
+        ) : (
+          <CheckCircle2 className="w-3.5 h-3.5" />
+        ),
         onSelect: () =>
           void updateTask(
             project.id,
@@ -1409,8 +1421,8 @@ export const TaskSheetView: React.FC<TaskSheetViewProps> = ({
             ? 'Ubah Jadi Task Biasa'
             : 'Convert to Standard Task'
           : lang === 'id'
-          ? 'Tandai sebagai Milestone'
-          : 'Mark as Milestone',
+            ? 'Tandai sebagai Milestone'
+            : 'Mark as Milestone',
         icon: <Diamond className="w-3.5 h-3.5" />,
         dividerBefore: true,
         active: contextTask.isMilestone,
@@ -1547,8 +1559,7 @@ export const TaskSheetView: React.FC<TaskSheetViewProps> = ({
           <div className="flex items-center gap-2 font-mono truncate">
             <GripVertical className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate">
-              #{rowNumberById.get(reorderSourceTask.id)}{' '}
-              <strong>{reorderSourceTask.name}</strong>
+              #{rowNumberById.get(reorderSourceTask.id)} <strong>{reorderSourceTask.name}</strong>
               {reorderTargetTask && reorderHover ? (
                 <>
                   {' '}
@@ -1559,12 +1570,12 @@ export const TaskSheetView: React.FC<TaskSheetViewProps> = ({
                         ? 'Jadikan sub-task dari'
                         : 'Nest under'
                       : reorderHover.placement === 'before'
-                      ? lang === 'id'
-                        ? 'Di atas'
-                        : 'Before'
-                      : lang === 'id'
-                      ? 'Di bawah'
-                      : 'After'}
+                        ? lang === 'id'
+                          ? 'Di atas'
+                          : 'Before'
+                        : lang === 'id'
+                          ? 'Di bawah'
+                          : 'After'}
                   </strong>{' '}
                   #{rowNumberById.get(reorderTargetTask.id)} {reorderTargetTask.name}
                 </>
@@ -1721,7 +1732,9 @@ export const TaskSheetView: React.FC<TaskSheetViewProps> = ({
               defaultValue=""
               onChange={(e) => {
                 if (!e.target.value) return;
-                bulkUpdateTasks(project.id, selectedArray, { status: e.target.value as TaskStatus });
+                bulkUpdateTasks(project.id, selectedArray, {
+                  status: e.target.value as TaskStatus,
+                });
                 e.target.value = '';
               }}
               className="px-2 py-0.5 rounded text-[11px] bg-[var(--bg-surface)] text-[var(--text-primary)] border border-[var(--border-subtle)]"
@@ -1867,8 +1880,8 @@ export const TaskSheetView: React.FC<TaskSheetViewProps> = ({
                     highlightBg
                       ? highlightBg
                       : isSummary
-                      ? 'bg-[var(--bg-surface-subtle)]/75'
-                      : 'bg-[var(--bg-surface)] active:bg-[var(--bg-surface-hover)]'
+                        ? 'bg-[var(--bg-surface-subtle)]/75'
+                        : 'bg-[var(--bg-surface)] active:bg-[var(--bg-surface-hover)]'
                   } ${realDateKind !== 'none' ? 'aurora-red-card' : ''}`}
                 >
                   {hasChildren ? (
@@ -1913,8 +1926,8 @@ export const TaskSheetView: React.FC<TaskSheetViewProps> = ({
                             isSummary
                               ? 'font-semibold text-[var(--text-primary)]'
                               : task.status === 'completed'
-                              ? 'line-through text-[var(--text-tertiary)]'
-                              : 'font-medium text-[var(--text-primary)]'
+                                ? 'line-through text-[var(--text-tertiary)]'
+                                : 'font-medium text-[var(--text-primary)]'
                           }`}
                         >
                           {task.name}
@@ -2080,7 +2093,10 @@ export const TaskSheetView: React.FC<TaskSheetViewProps> = ({
                     );
                   case 'slack':
                     return (
-                      <th key={col} className="py-2.5 px-2 font-mono w-18 text-right whitespace-nowrap">
+                      <th
+                        key={col}
+                        className="py-2.5 px-2 font-mono w-18 text-right whitespace-nowrap"
+                      >
                         <span className="inline-flex items-center justify-end gap-1">
                           <span>Slack</span>
                           <ColumnHelpPopover helpKey="slack" lang={lang} />
@@ -2089,7 +2105,10 @@ export const TaskSheetView: React.FC<TaskSheetViewProps> = ({
                     );
                   case 'progress':
                     return (
-                      <th key={col} className="py-2.5 px-2 font-mono w-20 text-right whitespace-nowrap">
+                      <th
+                        key={col}
+                        className="py-2.5 px-2 font-mono w-20 text-right whitespace-nowrap"
+                      >
                         <span className="inline-flex items-center justify-end gap-1">
                           <span>% Done</span>
                           <ColumnHelpPopover helpKey="progress" lang={lang} />
@@ -2098,7 +2117,10 @@ export const TaskSheetView: React.FC<TaskSheetViewProps> = ({
                     );
                   case 'hours':
                     return (
-                      <th key={col} className="py-2.5 px-2 font-mono w-22 text-right whitespace-nowrap">
+                      <th
+                        key={col}
+                        className="py-2.5 px-2 font-mono w-22 text-right whitespace-nowrap"
+                      >
                         <span className="inline-flex items-center justify-end gap-1">
                           <span>Hours</span>
                           <ColumnHelpPopover helpKey="hours" lang={lang} />
@@ -2157,7 +2179,10 @@ export const TaskSheetView: React.FC<TaskSheetViewProps> = ({
                               <ChevronDown className="w-3.5 h-3.5 text-[var(--text-tertiary)]" />
                             )}
                             {displayOptions.groupBy === 'status' && (
-                              <StateIcon status={bucket.key as TaskStatus} className="w-3.5 h-3.5" />
+                              <StateIcon
+                                status={bucket.key as TaskStatus}
+                                className="w-3.5 h-3.5"
+                              />
                             )}
                             <span>{bucket.label}</span>
                             <span className="font-mono text-[11px] font-normal text-[var(--text-tertiary)] tabular-nums">
@@ -2188,8 +2213,8 @@ export const TaskSheetView: React.FC<TaskSheetViewProps> = ({
                   ? 'LEMBAR KERJA · BARU'
                   : 'WORK SHEET · FRESH PAGE'
                 : lang === 'id'
-                ? 'FILTER AKTIF'
-                : 'FILTERED VIEW'
+                  ? 'FILTER AKTIF'
+                  : 'FILTERED VIEW'
             }
             title={
               tasks.filter((tk) => tk.status !== 'archived').length === 0
@@ -2197,8 +2222,8 @@ export const TaskSheetView: React.FC<TaskSheetViewProps> = ({
                   ? 'Halaman kerja masih bersih dan lega.'
                   : 'A fresh work sheet, ready for the first line.'
                 : lang === 'id'
-                ? 'Tidak ada item yang cocok dengan filter.'
-                : 'No work items match the current filter.'
+                  ? 'Tidak ada item yang cocok dengan filter.'
+                  : 'No work items match the current filter.'
             }
             description={
               tasks.filter((tk) => tk.status !== 'archived').length === 0
@@ -2206,12 +2231,10 @@ export const TaskSheetView: React.FC<TaskSheetViewProps> = ({
                   ? 'Ketik item kerja pertama di bawah untuk mulai menyusun WBS, durasi, dan ketergantungan proyek.'
                   : 'Type your first work item below to start structuring WBS levels, working durations, and predecessor links.'
                 : lang === 'id'
-                ? 'Coba longgarkan pencarian atau filter prioritas di atas, atau langsung tambahkan item baru di bawah.'
-                : 'Try clearing a filter above or add a fresh work item directly in the footer strip.'
+                  ? 'Coba longgarkan pencarian atau filter prioritas di atas, atau langsung tambahkan item baru di bawah.'
+                  : 'Try clearing a filter above or add a fresh work item directly in the footer strip.'
             }
-            primaryActionLabel={
-              lang === 'id' ? '+ Tambah Item Kerja' : '+ Add First Work Item'
-            }
+            primaryActionLabel={lang === 'id' ? '+ Tambah Item Kerja' : '+ Add First Work Item'}
             onPrimaryAction={() => {
               if (typeof window !== 'undefined' && window.innerWidth < 768) {
                 setShowMobileQuickAdd(true);
@@ -2368,9 +2391,7 @@ export const TaskSheetView: React.FC<TaskSheetViewProps> = ({
                 <div className="min-w-0 flex-1">
                   <span className="text-[10px] font-mono text-[var(--text-tertiary)] block">
                     PREDECESSOR
-                    {pendingLink.sourceAnchor
-                      ? ` · ${pendingLink.sourceAnchor.toUpperCase()}`
-                      : ''}
+                    {pendingLink.sourceAnchor ? ` · ${pendingLink.sourceAnchor.toUpperCase()}` : ''}
                   </span>
                   <p className="font-semibold text-[var(--text-primary)] truncate">
                     #{rowNumberById.get(pendingPredTask.id)} · {pendingPredTask.name}
@@ -2380,9 +2401,7 @@ export const TaskSheetView: React.FC<TaskSheetViewProps> = ({
                 <div className="min-w-0 flex-1">
                   <span className="text-[10px] font-mono text-[var(--text-tertiary)] block">
                     SUCCESSOR
-                    {pendingLink.targetAnchor
-                      ? ` · ${pendingLink.targetAnchor.toUpperCase()}`
-                      : ''}
+                    {pendingLink.targetAnchor ? ` · ${pendingLink.targetAnchor.toUpperCase()}` : ''}
                   </span>
                   <p className="font-semibold text-[var(--text-primary)] truncate">
                     #{rowNumberById.get(pendingSuccTask.id)} · {pendingSuccTask.name}
@@ -2458,8 +2477,8 @@ export const TaskSheetView: React.FC<TaskSheetViewProps> = ({
                     {pendingLink.lagDays === 0
                       ? 'No lag'
                       : pendingLink.lagDays > 0
-                      ? `+${pendingLink.lagDays}d delay`
-                      : `${pendingLink.lagDays}d overlap (lead)`}
+                        ? `+${pendingLink.lagDays}d delay`
+                        : `${pendingLink.lagDays}d overlap (lead)`}
                   </span>
                 </div>
               </div>

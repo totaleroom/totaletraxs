@@ -269,7 +269,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
         return { ok: true };
       } catch {
-        return { ok: false, error: 'Tidak dapat menghubungi server VPS untuk verifikasi perangkat.' };
+        return {
+          ok: false,
+          error: 'Tidak dapat menghubungi server VPS untuk verifikasi perangkat.',
+        };
       }
     },
     [ensureIdentity, applyAuthenticatedState, verifyCurrentSession]
@@ -388,7 +391,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   const loginAdmin = useCallback(
-    async (input: { email: string; password: string }): Promise<{ ok: boolean; error?: string }> => {
+    async (input: {
+      email: string;
+      password: string;
+    }): Promise<{ ok: boolean; error?: string }> => {
       const id = await ensureIdentity();
       try {
         const res = await fetch('/api/auth/admin/login', {

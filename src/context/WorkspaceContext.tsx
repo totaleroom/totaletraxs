@@ -73,10 +73,7 @@ import {
   writeSnapshotBackupToDirectory,
   writeVaultToDirectory,
 } from '../lib/localVault';
-import {
-  mergeWorkspaceSnapshots,
-  SyncWorkspaceSnapshot,
-} from '../lib/e2eeSync';
+import { mergeWorkspaceSnapshots, SyncWorkspaceSnapshot } from '../lib/e2eeSync';
 import { useAuth } from './AuthContext';
 import { TimerClockProvider } from './TimerClockContext';
 
@@ -138,8 +135,7 @@ function mergeWithDefaultPrefs(raw: Partial<UserPreferences> | undefined): UserP
       ...raw?.notificationPrefs,
     },
     language: raw?.language === 'id' ? 'id' : 'en',
-    themeMode:
-      raw?.themeMode === 'dark' || raw?.themeMode === 'system' ? raw.themeMode : 'light',
+    themeMode: raw?.themeMode === 'dark' || raw?.themeMode === 'system' ? raw.themeMode : 'light',
     peekMode: raw?.peekMode === 'modal' || raw?.peekMode === 'full' ? raw.peekMode : 'side',
     displayOptions: normalizeDisplayOptions(raw?.displayOptions),
     pinnedProjectTabs:
@@ -365,11 +361,7 @@ interface WorkspaceContextValue {
   bulkUpdateTasks: (projectId: string, taskIds: string[], patch: Partial<Task>) => Promise<void>;
   indentTask: (projectId: string, taskId: string) => Promise<boolean>;
   outdentTask: (projectId: string, taskId: string) => Promise<boolean>;
-  moveTaskOrder: (
-    projectId: string,
-    taskId: string,
-    direction: 'up' | 'down'
-  ) => Promise<boolean>;
+  moveTaskOrder: (projectId: string, taskId: string, direction: 'up' | 'down') => Promise<boolean>;
   reorderTask: (
     projectId: string,
     sourceTaskId: string,
@@ -520,9 +512,12 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         ...prev.slice(-3),
         { id, title, detail, tone, actionLabel: action?.label, onAction: action?.onAction },
       ]);
-      setTimeout(() => {
-        setToasts((prev) => prev.filter((t) => t.id !== id));
-      }, action ? 7000 : 4600);
+      setTimeout(
+        () => {
+          setToasts((prev) => prev.filter((t) => t.id !== id));
+        },
+        action ? 7000 : 4600
+      );
     },
     []
   );
@@ -580,9 +575,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             Array.isArray(storedWorkspace.checkpoints) ? storedWorkspace.checkpoints : []
           );
           setRecentProjectIds(
-            Array.isArray(storedWorkspace.recentProjectIds)
-              ? storedWorkspace.recentProjectIds
-              : []
+            Array.isArray(storedWorkspace.recentProjectIds) ? storedWorkspace.recentProjectIds : []
           );
           setLastSavedIso(storedWorkspace.savedAtIso || new Date().toISOString());
           setSyncRevision(storedWorkspace.syncRevision || 1);
@@ -735,9 +728,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   useEffect(() => {
     const mode = preferences.themeMode || 'light';
     const root = document.documentElement;
-    const mediaQuery = window.matchMedia
-      ? window.matchMedia('(prefers-color-scheme: dark)')
-      : null;
+    const mediaQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 
     const applyTheme = () => {
       const shouldBeDark = mode === 'dark' || (mode === 'system' && Boolean(mediaQuery?.matches));
@@ -803,18 +794,16 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       window.clearTimeout(idbTimer);
       if (diskTimer) window.clearTimeout(diskTimer);
     };
-  }, [
-    authReady,
-    activeAccountId,
-    vaultMeta,
-    vaultPermissionState,
-    currentPayload,
-  ]);
+  }, [authReady, activeAccountId, vaultMeta, vaultPermissionState, currentPayload]);
 
   // === Local Profile & Vault Folder Management ===
 
   const buildProfileRecord = useCallback(
-    (input: { displayName: string; workspaceLabel: string; email?: string }): LocalOperatorProfile => {
+    (input: {
+      displayName: string;
+      workspaceLabel: string;
+      email?: string;
+    }): LocalOperatorProfile => {
       const nowIso = new Date().toISOString();
       const existing = vaultMeta?.profile;
       return {
@@ -862,11 +851,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   );
 
   const connectNativeVaultFolder = useCallback(
-    async (profileOverride?: {
-      displayName: string;
-      workspaceLabel: string;
-      email?: string;
-    }) => {
+    async (profileOverride?: { displayName: string; workspaceLabel: string; email?: string }) => {
       const picked = await pickNativeVaultFolder();
       if (!picked.ok || !picked.handle) {
         return {
@@ -1261,7 +1246,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
 
       pushToast(
-        preferences.language === 'id' ? 'Sinkronisasi perangkat berhasil' : 'Cross-device sync applied',
+        preferences.language === 'id'
+          ? 'Sinkronisasi perangkat berhasil'
+          : 'Cross-device sync applied',
         preferences.language === 'id'
           ? `${merged.projects.length} proyek & ${merged.tasks.length} aktivitas aktif di perangkat ini.`
           : `${merged.projects.length} projects & ${merged.tasks.length} activities are now active on this device.`,
@@ -1321,7 +1308,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   );
 
   const markProjectOpened = useCallback((projectId: string) => {
-    setRecentProjectIds((prev) => [projectId, ...prev.filter((id) => id !== projectId)].slice(0, 10));
+    setRecentProjectIds((prev) =>
+      [projectId, ...prev.filter((id) => id !== projectId)].slice(0, 10)
+    );
   }, []);
 
   const activeTimers = useMemo(() => timeEntries.filter((e) => e.isRunning), [timeEntries]);
@@ -1455,19 +1444,16 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   // === Preferences ===
 
-  const updatePreferences = useCallback(
-    async (patch: Partial<UserPreferences>) => {
-      setPreferences((prev) => ({
-        ...prev,
-        ...patch,
-        notificationPrefs: {
-          ...prev.notificationPrefs,
-          ...patch.notificationPrefs,
-        },
-      }));
-    },
-    []
-  );
+  const updatePreferences = useCallback(async (patch: Partial<UserPreferences>) => {
+    setPreferences((prev) => ({
+      ...prev,
+      ...patch,
+      notificationPrefs: {
+        ...prev.notificationPrefs,
+        ...patch.notificationPrefs,
+      },
+    }));
+  }, []);
 
   // === Project CRUD ===
 
@@ -1557,12 +1543,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [projects, tasks, createProject, pushToast]
   );
 
-  const updateProject = useCallback(
-    async (projectId: string, patch: Partial<Project>) => {
-      setProjects((prev) => prev.map((p) => (p.id === projectId ? { ...p, ...patch } : p)));
-    },
-    []
-  );
+  const updateProject = useCallback(async (projectId: string, patch: Partial<Project>) => {
+    setProjects((prev) => prev.map((p) => (p.id === projectId ? { ...p, ...patch } : p)));
+  }, []);
 
   const deleteProject = useCallback(
     async (projectId: string) => {
@@ -2196,8 +2179,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const newProjectId = projects.some((p) => p.id === rawProject.id)
           ? `${rawProject.id}_${suffix}`
           : rawProject.id;
-        const remap = (id: string) =>
-          newProjectId === rawProject.id ? id : `${id}_${suffix}`;
+        const remap = (id: string) => (newProjectId === rawProject.id ? id : `${id}_${suffix}`);
 
         const clonedTasks: Task[] = sample.tasks.map((t) => ({
           ...t,
@@ -2251,10 +2233,10 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         nextTimeEntries = [...clonedTimeEntries, ...timeEntries];
         nextActivityLogs = [...clonedLogs, ...activityLogs];
         nextCheckpoints = [...clonedCheckpoints, ...checkpoints].slice(0, 30);
-        nextRecentIds = [newProjectId, ...recentProjectIds.filter((id) => id !== newProjectId)].slice(
-          0,
-          8
-        );
+        nextRecentIds = [
+          newProjectId,
+          ...recentProjectIds.filter((id) => id !== newProjectId),
+        ].slice(0, 8);
       } else {
         nextProjects = sample.projects;
         nextTasks = sample.tasks;
@@ -2311,9 +2293,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       }
 
       pushToast(
-        preferences.language === 'id'
-          ? 'Template FMCG dimuat'
-          : 'FMCG Showcase Template loaded',
+        preferences.language === 'id' ? 'Template FMCG dimuat' : 'FMCG Showcase Template loaded',
         preferences.language === 'id'
           ? 'Proyek contoh Peluncuran Produk Baru FMCG (5 fase, WBS lengkap, PIC lintas departemen) siap digunakan.'
           : 'Loaded the full FMCG New Product Launch showcase project (5 phases, full WBS, cross-department PICs).',

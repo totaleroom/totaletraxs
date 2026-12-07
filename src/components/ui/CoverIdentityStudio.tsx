@@ -98,7 +98,7 @@ function getThemeCanvasBase(isDark: boolean): {
  * with a fine integer hash to produce crisp, flicker-free risograph/ink dots.
  */
 function stippleThreshold(x: number, y: number): number {
-  const ign = (52.9829189 * (((0.06711056 * x + 0.00583715 * y) % 1 + 1) % 1)) % 1;
+  const ign = (52.9829189 * ((((0.06711056 * x + 0.00583715 * y) % 1) + 1) % 1)) % 1;
   let h = (x * 374761393 + y * 668265263) | 0;
   h = ((h ^ (h >>> 13)) * 1274126177) | 0;
   const white = ((h ^ (h >>> 16)) >>> 0) / 4294967296;
@@ -109,7 +109,9 @@ function stippleThreshold(x: number, y: number): number {
 function paperGrain(x: number, y: number): number {
   const sx = x * 0.095;
   const sy = y * 0.095;
-  return (Math.sin(sx * 1.7 + Math.cos(sy * 1.3)) + Math.cos(sy * 1.9 - Math.sin(sx * 1.1))) * 0.022;
+  return (
+    (Math.sin(sx * 1.7 + Math.cos(sy * 1.3)) + Math.cos(sy * 1.9 - Math.sin(sx * 1.1))) * 0.022
+  );
 }
 
 async function compressImageFileToDataUrl(file: File): Promise<string> {
@@ -485,9 +487,7 @@ export const CoverIdentityStudio = forwardRef<CoverIdentityStudioHandle, CoverId
       exportCanvas.height = CANVAS_H;
       renderLiquidInk(exportCanvas, false);
       const webp = exportCanvas.toDataURL('image/webp', 0.92);
-      return webp.startsWith('data:image/webp')
-        ? webp
-        : exportCanvas.toDataURL('image/png');
+      return webp.startsWith('data:image/webp') ? webp : exportCanvas.toDataURL('image/png');
     }, [uploadedUrl, renderLiquidInk]);
 
     useImperativeHandle(
@@ -661,8 +661,8 @@ export const CoverIdentityStudio = forwardRef<CoverIdentityStudioHandle, CoverId
                   ? '· Siap dipakai sebagai cover'
                   : '· Ready as project cover'
                 : lang === 'id'
-                ? '· Garis bersentuhan otomatis melebar & berbintik'
-                : '· Touching strokes bleed & stipple organically'}
+                  ? '· Garis bersentuhan otomatis melebar & berbintik'
+                  : '· Touching strokes bleed & stipple organically'}
             </span>
           </div>
 
@@ -804,9 +804,7 @@ export const CoverIdentityStudio = forwardRef<CoverIdentityStudioHandle, CoverId
           )}
         </div>
 
-        {uploadError && (
-          <p className="text-[11px] text-red-600 dark:text-red-400">{uploadError}</p>
-        )}
+        {uploadError && <p className="text-[11px] text-red-600 dark:text-red-400">{uploadError}</p>}
 
         {/* Bottom Ink Controls (Only when in Liquid Ink Draw mode) */}
         {!uploadedUrl && (

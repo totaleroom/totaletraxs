@@ -99,8 +99,7 @@ export const MobileGenieSheet: React.FC<MobileGenieSheetProps> = ({
     if (!meta) return;
 
     const shouldDismiss =
-      dragY > DISMISS_DISTANCE_PX ||
-      (dragY > 24 && meta.velocityY > DISMISS_VELOCITY_PX_PER_MS);
+      dragY > DISMISS_DISTANCE_PX || (dragY > 24 && meta.velocityY > DISMISS_VELOCITY_PX_PER_MS);
 
     dragMetaRef.current = null;
     setIsDragging(false);
@@ -139,9 +138,7 @@ export const MobileGenieSheet: React.FC<MobileGenieSheetProps> = ({
             dragY !== 0
               ? `translate3d(0, ${dragY}px, 0) scale(${dynamicScale.toFixed(4)})`
               : undefined,
-          transition: isDragging
-            ? 'none'
-            : 'transform 360ms cubic-bezier(0.22, 1, 0.36, 1)',
+          transition: isDragging ? 'none' : 'transform 360ms cubic-bezier(0.22, 1, 0.36, 1)',
           willChange: isDragging ? 'transform' : undefined,
         }}
         onClick={(e) => e.stopPropagation()}

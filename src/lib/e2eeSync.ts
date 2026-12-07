@@ -131,7 +131,9 @@ export async function encryptWorkspaceForTransit(
     throw new Error(`Passphrase Sync pribadi minimal ${MIN_SYNC_PASSPHRASE_LENGTH} karakter.`);
   }
   if (typeof crypto === 'undefined' || !crypto.subtle) {
-    throw new Error('Web Crypto API tidak tersedia pada origin ini (gunakan HTTPS atau localhost).');
+    throw new Error(
+      'Web Crypto API tidak tersedia pada origin ini (gunakan HTTPS atau localhost).'
+    );
   }
 
   const plaintextBytes = new TextEncoder().encode(JSON.stringify(snapshot));
@@ -168,7 +170,9 @@ export async function decryptWorkspaceFromTransit(
 ): Promise<SyncWorkspaceSnapshot> {
   const cleaned = passphrase.trim();
   if (cleaned.length < MIN_SYNC_PASSPHRASE_LENGTH) {
-    throw new Error(`Masukkan Passphrase Sync pribadi Anda (minimal ${MIN_SYNC_PASSPHRASE_LENGTH} karakter).`);
+    throw new Error(
+      `Masukkan Passphrase Sync pribadi Anda (minimal ${MIN_SYNC_PASSPHRASE_LENGTH} karakter).`
+    );
   }
   if (typeof crypto === 'undefined' || !crypto.subtle) {
     throw new Error('Web Crypto API tidak tersedia di browser ini.');
@@ -367,8 +371,8 @@ export function mergeWorkspaceSnapshots(
       explicitChoice === 'incoming'
         ? true
         : explicitChoice === 'local'
-        ? false
-        : incoming.exportedAtIso >= (local.savedAtIso || '');
+          ? false
+          : incoming.exportedAtIso >= (local.savedAtIso || '');
 
     if (useIncoming) {
       mergedProjects.push(incProj);

@@ -91,7 +91,9 @@ export const ActiveTimerBar: React.FC<ActiveTimerBarProps> = ({ variant, onInspe
         onClick={() => linkedTask && onInspectTask(linkedTask)}
         className="min-w-0 flex-1 text-left"
       >
-        <p className="text-xs font-medium text-[var(--text-primary)] truncate">{primary.taskName}</p>
+        <p className="text-xs font-medium text-[var(--text-primary)] truncate">
+          {primary.taskName}
+        </p>
       </button>
       <span className="font-mono text-xs font-semibold text-[var(--accent-primary)] tabular-nums shrink-0">
         {formatDurationSeconds(elapsed)}
