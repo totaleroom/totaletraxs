@@ -148,10 +148,7 @@ interface ColumnHelpPopoverProps {
   lang?: AppLanguage;
 }
 
-export const ColumnHelpPopover: React.FC<ColumnHelpPopoverProps> = ({
-  helpKey,
-  lang = 'en',
-}) => {
+export const ColumnHelpPopover: React.FC<ColumnHelpPopoverProps> = ({ helpKey, lang = 'en' }) => {
   const entry = WORK_ITEM_COLUMN_HELP[helpKey];
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -177,10 +174,7 @@ export const ColumnHelpPopover: React.FC<ColumnHelpPopoverProps> = ({
     if (!open) return;
     const onDown = (e: MouseEvent) => {
       const target = e.target as Node;
-      if (
-        triggerRef.current?.contains(target) ||
-        popoverRef.current?.contains(target)
-      ) {
+      if (triggerRef.current?.contains(target) || popoverRef.current?.contains(target)) {
         return;
       }
       setOpen(false);
@@ -256,9 +250,7 @@ export const ColumnHelpPopover: React.FC<ColumnHelpPopoverProps> = ({
                 <X className="w-3 h-3" />
               </button>
             </div>
-            <p className="text-[11px] leading-relaxed text-[var(--text-secondary)]">
-              {summary}
-            </p>
+            <p className="text-[11px] leading-relaxed text-[var(--text-secondary)]">{summary}</p>
             {example && (
               <p className="mt-2 pt-1.5 border-t border-[var(--border-subtle)] font-mono text-[10px] text-[var(--accent-primary)]">
                 {example}

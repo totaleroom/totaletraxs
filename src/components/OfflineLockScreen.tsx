@@ -103,10 +103,14 @@ export const OfflineLockScreen: React.FC<OfflineLockScreenProps> = ({
             <p className="text-[11px] leading-relaxed text-[var(--text-secondary)]">
               {isId
                 ? `Seluruh proyek dan perubahan terakhir tetap tersimpan utuh di ${
-                    vaultMeta?.folderName ? `folder "${vaultMeta.folderName}"` : 'Local Vault perangkat Anda'
+                    vaultMeta?.folderName
+                      ? `folder "${vaultMeta.folderName}"`
+                      : 'Local Vault perangkat Anda'
                   }. Tidak ada data yang hilang.`
                 : `All projects and recent edits remain safely preserved in ${
-                    vaultMeta?.folderName ? `folder "${vaultMeta.folderName}"` : 'your Local Device Vault'
+                    vaultMeta?.folderName
+                      ? `folder "${vaultMeta.folderName}"`
+                      : 'your Local Device Vault'
                   }. Zero work is lost.`}
             </p>
           </div>
@@ -121,17 +125,15 @@ export const OfflineLockScreen: React.FC<OfflineLockScreenProps> = ({
               disabled={onlineGate.isChecking}
               className="w-full h-10 px-4 text-xs font-semibold tactile-btn-primary inline-flex items-center justify-center gap-2 disabled:opacity-70"
             >
-              <RefreshCw
-                className={`w-3.5 h-3.5 ${onlineGate.isChecking ? 'animate-spin' : ''}`}
-              />
+              <RefreshCw className={`w-3.5 h-3.5 ${onlineGate.isChecking ? 'animate-spin' : ''}`} />
               <span>
                 {onlineGate.isChecking
                   ? isId
                     ? 'Memeriksa Koneksi ke Core VPS…'
                     : 'Checking Core Connection…'
                   : isId
-                  ? 'Cek Koneksi Sekarang'
-                  : 'Check Connection Now'}
+                    ? 'Cek Koneksi Sekarang'
+                    : 'Check Connection Now'}
               </span>
             </button>
 

@@ -118,9 +118,7 @@ export interface PublicCodeSummary {
 const DATA_DIR = path.resolve(process.cwd(), process.env.AUTH_DATA_DIR || 'data');
 const REGISTRY_FILE = path.join(DATA_DIR, 'auth-registry.json');
 const SECRET_FILE = path.join(DATA_DIR, '.session-secret');
-const DEFAULT_SUPER_ADMIN_EMAIL = (
-  process.env.SUPER_ADMIN_EMAIL || 'seseruan8@gmail.com'
-)
+const DEFAULT_SUPER_ADMIN_EMAIL = (process.env.SUPER_ADMIN_EMAIL || 'seseruan8@gmail.com')
   .trim()
   .toLowerCase();
 
@@ -138,9 +136,12 @@ function pruneExpiredRateLimitBuckets(now = Date.now()): void {
   }
 }
 
-const rateLimitSweepTimer = setInterval(() => {
-  pruneExpiredRateLimitBuckets();
-}, 5 * 60 * 1000);
+const rateLimitSweepTimer = setInterval(
+  () => {
+    pruneExpiredRateLimitBuckets();
+  },
+  5 * 60 * 1000
+);
 if (typeof rateLimitSweepTimer.unref === 'function') {
   rateLimitSweepTimer.unref();
 }
@@ -349,9 +350,7 @@ export function normalizeEmail(raw: string | undefined): string {
 }
 
 export function normalizeUniqueCode(raw: string | undefined): string {
-  const stripped = (raw || '')
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, '');
+  const stripped = (raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (stripped.startsWith('TRXS') && stripped.length === 16) {
     return `TRXS-${stripped.slice(4, 8)}-${stripped.slice(8, 12)}-${stripped.slice(12, 16)}`;
   }
@@ -418,11 +417,7 @@ function decryptCodeForAdmin(packed: string): string | null {
     } else {
       return null;
     }
-    const decipher = crypto.createDecipheriv(
-      'aes-256-gcm',
-      key,
-      Buffer.from(ivB64, 'base64')
-    );
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(ivB64, 'base64'));
     decipher.setAuthTag(Buffer.from(tagB64, 'base64'));
     const plain = Buffer.concat([
       decipher.update(Buffer.from(dataB64, 'base64')),
@@ -913,8 +908,7 @@ export function activateDeviceWithUniqueCode(input: {
   const legacyTargetHash = hashUniqueCodeLegacy(normalizedCode);
   const codeRec = reg.codes.find(
     (c) =>
-      timingSafeHexEqual(c.codeHash, targetHash) ||
-      timingSafeHexEqual(c.codeHash, legacyTargetHash)
+      timingSafeHexEqual(c.codeHash, targetHash) || timingSafeHexEqual(c.codeHash, legacyTargetHash)
   );
 
   if (!codeRec) {
@@ -946,7 +940,10 @@ export function activateDeviceWithUniqueCode(input: {
   } else if (codeRec.assignedEmail) {
     const targetEmail = normalizeEmail(codeRec.assignedEmail);
     if (inputEmail && inputEmail !== targetEmail) {
-      return { ok: false, error: 'Email tidak sesuai dengan email yang ditetapkan pada Kode Unik.' };
+      return {
+        ok: false,
+        error: 'Email tidak sesuai dengan email yang ditetapkan pada Kode Unik.',
+      };
     }
     account = reg.accounts.find((a) => a.email === targetEmail);
   } else {
@@ -1187,9 +1184,7 @@ export function verifyAuthenticatedSession(
     };
   }
 
-  const device = account.devices.find(
-    (d) => d.deviceId === payload.deviceId && !d.revokedAtIso
-  );
+  const device = account.devices.find((d) => d.deviceId === payload.deviceId && !d.revokedAtIso);
   if (!device) {
     return {
       ok: false,
@@ -1239,9 +1234,7 @@ export function verifyAuthenticatedSession(
   saveRegistry(reg);
 
   const pendingAccessRequestsCount =
-    account.role === 'super_admin'
-      ? reg.accounts.filter((a) => a.status === 'pending').length
-      : 0;
+    account.role === 'super_admin' ? reg.accounts.filter((a) => a.status === 'pending').length : 0;
 
   const pubAcc = toPublicAccount(account);
   const pubDev = pubAcc.devices.find((d) => d.deviceId === device.deviceId)!;
@@ -1275,7 +1268,9 @@ export function bootstrapSuperAdminFromCli(input: {
     };
   }
 
-  const email = normalizeEmail(input.email || reg.adminCredential?.email || DEFAULT_SUPER_ADMIN_EMAIL);
+  const email = normalizeEmail(
+    input.email || reg.adminCredential?.email || DEFAULT_SUPER_ADMIN_EMAIL
+  );
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return { ok: false, error: 'Format email Super Admin tidak valid.' };
   }
@@ -1623,7 +1618,10 @@ export function adminActivateMemberAndIssueCode(input: {
   const acc = reg.accounts.find((a) => a.id === input.accountId);
   if (!acc) return { ok: false, error: 'Akun member tidak ditemukan.' };
 
-  const maxDevices = Math.max(1, Math.min(20, Math.round(Number(input.maxDevices) || acc.maxDevices || 2)));
+  const maxDevices = Math.max(
+    1,
+    Math.min(20, Math.round(Number(input.maxDevices) || acc.maxDevices || 2))
+  );
   const nowIso = new Date().toISOString();
   acc.status = 'active';
   acc.maxDevices = maxDevices;
@@ -1669,7 +1667,12 @@ export function adminActivateMemberAndIssueCode(input: {
 
 export function adminUpdateAccount(
   accountId: string,
-  patch: { status?: AccountStatus; maxDevices?: number; displayName?: string; workspaceLabel?: string }
+  patch: {
+    status?: AccountStatus;
+    maxDevices?: number;
+    displayName?: string;
+    workspaceLabel?: string;
+  }
 ): { ok: true; account: PublicAccountSummary } | { ok: false; error: string } {
   const reg = loadRegistry();
   const acc = reg.accounts.find((a) => a.id === accountId);
@@ -1739,9 +1742,7 @@ export function adminRevealCode(
   return { ok: true, plainCode: plain };
 }
 
-export function adminDeleteAccount(
-  accountId: string
-):
+export function adminDeleteAccount(accountId: string):
   | {
       ok: true;
       deletedAccountId: string;

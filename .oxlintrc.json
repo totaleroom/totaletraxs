@@ -1,6 +1,9 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["react", "typescript", "unicorn", "oxc"],
+  "options": {
+    "typeAware": true
+  },
   "categories": {
     "correctness": "error",
     "suspicious": "warn"
@@ -8,6 +11,8 @@
   "rules": {
     "no-unused-vars": "off",
     "typescript/no-explicit-any": "off",
+    "typescript/no-floating-promises": "warn",
+    "typescript/no-base-to-string": "warn",
     "react/react-in-jsx-scope": "off",
     "react/exhaustive-deps": "warn",
     "react/rules-of-hooks": "error",

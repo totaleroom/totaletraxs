@@ -297,7 +297,12 @@ function isPlausibleHumanLabel(raw: string): boolean {
   }
   const letters = s.match(/[a-zA-Z\u00C0-\u024F\u0400-\u04FF\u4E00-\u9FFF]/g) || [];
   if (letters.length < 2) return false;
-  if (s.startsWith('<') || s.includes('</') || s.startsWith('http://') || s.startsWith('https://')) {
+  if (
+    s.startsWith('<') ||
+    s.includes('</') ||
+    s.startsWith('http://') ||
+    s.startsWith('https://')
+  ) {
     return false;
   }
   if (/^\{?[0-9a-f]{8}-[0-9a-f]{4}-/i.test(s)) return false;
@@ -509,12 +514,48 @@ function extractTaskFieldsFromVarStreams(
       fieldTypeOff: number;
       offsetOff: number;
     }[] = [
-      { label: 'VarMeta24-12 (offset@4, type@8)', headerSize: 24, recordSize: 12, fieldTypeOff: 8, offsetOff: 4 },
-      { label: 'VarMeta24-12 (type@4, offset@8)', headerSize: 24, recordSize: 12, fieldTypeOff: 4, offsetOff: 8 },
-      { label: 'VarMeta16-12 (offset@4, type@8)', headerSize: 16, recordSize: 12, fieldTypeOff: 8, offsetOff: 4 },
-      { label: 'VarMeta16-12 (type@4, offset@8)', headerSize: 16, recordSize: 12, fieldTypeOff: 4, offsetOff: 8 },
-      { label: 'VarMeta20-12 (type@4, offset@8)', headerSize: 20, recordSize: 12, fieldTypeOff: 4, offsetOff: 8 },
-      { label: 'VarMeta24-16 (type@4, offset@8)', headerSize: 24, recordSize: 16, fieldTypeOff: 4, offsetOff: 8 },
+      {
+        label: 'VarMeta24-12 (offset@4, type@8)',
+        headerSize: 24,
+        recordSize: 12,
+        fieldTypeOff: 8,
+        offsetOff: 4,
+      },
+      {
+        label: 'VarMeta24-12 (type@4, offset@8)',
+        headerSize: 24,
+        recordSize: 12,
+        fieldTypeOff: 4,
+        offsetOff: 8,
+      },
+      {
+        label: 'VarMeta16-12 (offset@4, type@8)',
+        headerSize: 16,
+        recordSize: 12,
+        fieldTypeOff: 8,
+        offsetOff: 4,
+      },
+      {
+        label: 'VarMeta16-12 (type@4, offset@8)',
+        headerSize: 16,
+        recordSize: 12,
+        fieldTypeOff: 4,
+        offsetOff: 8,
+      },
+      {
+        label: 'VarMeta20-12 (type@4, offset@8)',
+        headerSize: 20,
+        recordSize: 12,
+        fieldTypeOff: 4,
+        offsetOff: 8,
+      },
+      {
+        label: 'VarMeta24-16 (type@4, offset@8)',
+        headerSize: 24,
+        recordSize: 16,
+        fieldTypeOff: 4,
+        offsetOff: 8,
+      },
     ];
 
     for (const layout of layouts) {
@@ -563,8 +604,11 @@ function extractTaskFieldsFromVarStreams(
 
         for (const [ft, uidMap] of labelsByField.entries()) {
           const vals = Array.from(uidMap.values());
-          const conciseCount = vals.filter((v) => v.length >= 2 && v.length <= 120 && !v.includes('\n')).length;
-          const uniqueRatio = new Set(vals.map((v) => v.toLowerCase())).size / Math.max(1, vals.length);
+          const conciseCount = vals.filter(
+            (v) => v.length >= 2 && v.length <= 120 && !v.includes('\n')
+          ).length;
+          const uniqueRatio =
+            new Set(vals.map((v) => v.toLowerCase())).size / Math.max(1, vals.length);
           const knownBonus = ft === 0x0e || ft === 0x01 ? 1.25 : 1.0;
           const score = conciseCount * (0.5 + 0.5 * uniqueRatio) * knownBonus;
           if (score > bestScore) {
@@ -923,8 +967,14 @@ function extractTaskMetadataFromFixedStreams(
       }
     }
 
-    const minMatchThreshold = Math.max(1, Math.floor(Math.min(knownUids.size, slices1.length) * 0.3));
-    if (uidHits >= minMatchThreshold && (dateHits > 0 || levelHits >= Math.max(1, Math.floor(uidHits * 0.5)))) {
+    const minMatchThreshold = Math.max(
+      1,
+      Math.floor(Math.min(knownUids.size, slices1.length) * 0.3)
+    );
+    if (
+      uidHits >= minMatchThreshold &&
+      (dateHits > 0 || levelHits >= Math.max(1, Math.floor(uidHits * 0.5)))
+    ) {
       return {
         byUid: directByUid,
         sequential: directSeq,
@@ -1407,10 +1457,23 @@ export function extractMppBinaryToCanonical(
   const rawConsFixedData = findStreamBuffer(/TBkndCons\/FixedData$/i);
 
   const headerHexSamples: { stream: string; hex: string }[] = [];
-  if (rawTaskVarMeta) headerHexSamples.push({ stream: 'TBkndTask/VarMeta', hex: toHexPreview(rawTaskVarMeta, 48) });
-  if (rawTaskFixedMeta) headerHexSamples.push({ stream: 'TBkndTask/FixedMeta', hex: toHexPreview(rawTaskFixedMeta, 48) });
-  if (rawTaskFixedData) headerHexSamples.push({ stream: 'TBkndTask/FixedData', hex: toHexPreview(rawTaskFixedData, 48) });
-  if (rawConsFixedMeta) headerHexSamples.push({ stream: 'TBkndCons/FixedMeta', hex: toHexPreview(rawConsFixedMeta, 36) });
+  if (rawTaskVarMeta)
+    headerHexSamples.push({ stream: 'TBkndTask/VarMeta', hex: toHexPreview(rawTaskVarMeta, 48) });
+  if (rawTaskFixedMeta)
+    headerHexSamples.push({
+      stream: 'TBkndTask/FixedMeta',
+      hex: toHexPreview(rawTaskFixedMeta, 48),
+    });
+  if (rawTaskFixedData)
+    headerHexSamples.push({
+      stream: 'TBkndTask/FixedData',
+      hex: toHexPreview(rawTaskFixedData, 48),
+    });
+  if (rawConsFixedMeta)
+    headerHexSamples.push({
+      stream: 'TBkndCons/FixedMeta',
+      hex: toHexPreview(rawConsFixedMeta, 36),
+    });
 
   const xorMask = detectMppXorMask(propsBuf, rawTaskVarMeta, rawTaskVarData);
   const xorMaskHex = xorMask ? `0x${xorMask[0].toString(16).padStart(2, '0').toUpperCase()}` : null;
@@ -1523,7 +1586,10 @@ export function extractMppBinaryToCanonical(
       ? combinedRows[0].name
       : null;
 
-  const rawResources = extractTaskFieldsFromVarStreams(rawRsrcVarMeta, rsrcVarData).tasks.slice(0, 120);
+  const rawResources = extractTaskFieldsFromVarStreams(rawRsrcVarMeta, rsrcVarData).tasks.slice(
+    0,
+    120
+  );
   const resources: ProjectResource[] = rawResources.map((r, idx) => ({
     id: `${projectId}_mppr_${idx + 1}`.replace(/[^a-zA-Z0-9_-]/g, '_'),
     name: r.name.slice(0, 120),
@@ -1623,7 +1689,9 @@ export function extractMppBinaryToCanonical(
         ? item.durationDays
         : computeDurationDays(startDate, endDate, isMilestone, DEFAULT_PROJECT_CALENDAR);
 
-    const estHours = isMilestone ? 0 : Math.max(1, durationDays) * DEFAULT_PROJECT_CALENDAR.hoursPerDay;
+    const estHours = isMilestone
+      ? 0
+      : Math.max(1, durationDays) * DEFAULT_PROJECT_CALENDAR.hoursPerDay;
 
     const assignedRsrcUids = assnMap.get(item.uid) || [];
     const assignedResources = assignedRsrcUids
@@ -1631,7 +1699,10 @@ export function extractMppBinaryToCanonical(
       .filter((r): r is ProjectResource => Boolean(r));
     const assigneeName =
       assignedResources.length > 0
-        ? assignedResources.map((r) => r.name).join(', ').slice(0, 120)
+        ? assignedResources
+            .map((r) => r.name)
+            .join(', ')
+            .slice(0, 120)
         : 'Unassigned';
 
     const normalizedOutline = Math.max(1, (item.outlineLevel ?? 1) + (hasZeroLevel ? 1 : 0));
@@ -1769,8 +1840,9 @@ function analyzeExternalHtmlClaims(
     scriptBlocks.push(m[1]);
   }
   const combinedScript = scriptBlocks.join('\n');
-  const detectedScriptParser =
-    /readMPP|TBkndTask|0xE011CFD0|VarMeta|FixedMeta/i.test(combinedScript);
+  const detectedScriptParser = /readMPP|TBkndTask|0xE011CFD0|VarMeta|FixedMeta/i.test(
+    combinedScript
+  );
 
   // Build visible plain text (remove style/script tags, strip all tags)
   const visiblePlain = htmlContent
@@ -1808,7 +1880,8 @@ function analyzeExternalHtmlClaims(
     claims.push({
       id: 'ole2_header',
       topic: 'OLE2 / CFBF Container Header',
-      claim: 'Valid .mpp files start with the OLE2 magic signature 0xE011CFD0 (D0 CF 11 E0 A1 B1 1A E1) and store streams via FAT/MiniFAT.',
+      claim:
+        'Valid .mpp files start with the OLE2 magic signature 0xE011CFD0 (D0 CF 11 E0 A1 B1 1A E1) and store streams via FAT/MiniFAT.',
       verdict: 'verified',
       evidence: `Accurate per Microsoft Compound File Binary specification.${liveNote}`,
     });
@@ -1821,7 +1894,8 @@ function analyzeExternalHtmlClaims(
     claims.push({
       id: 'fixed_meta_47',
       topic: 'TBkndTask/FixedMeta 47-Byte Metadata & Record Length',
-      claim: 'In MPP14 (MS Project 2010+), TBkndTask/FixedMeta stores count at +8, 47-byte entries after a 16-byte header, with FixedData record offset at +4.',
+      claim:
+        'In MPP14 (MS Project 2010+), TBkndTask/FixedMeta stores count at +8, 47-byte entries after a 16-byte header, with FixedData record offset at +4.',
       verdict: 'verified',
       evidence: `Accurate for standard MPP14 (Project 2010–365). Older MPP9/MPP12 files use different FixedMeta strides, so Totale Traxs tries MPP14 direct offsets first and falls back to consensus detection.${liveNote}`,
     });
@@ -1834,20 +1908,26 @@ function analyzeExternalHtmlClaims(
     claims.push({
       id: 'var_meta_14',
       topic: 'TBkndTask/VarMeta Record Order & Name Type 14',
-      claim: 'VarMeta uses a 24-byte header + 12-byte records (uid@0, offset@4, type@8) where (type & 0xFFFF) == 14 points to UTF-16LE task names in Var2Data.',
+      claim:
+        'VarMeta uses a 24-byte header + 12-byte records (uid@0, offset@4, type@8) where (type & 0xFFFF) == 14 points to UTF-16LE task names in Var2Data.',
       verdict: 'verified',
       evidence: `100% accurate for MPP14 (VarMeta12). Totale Traxs now prioritizes this exact (uid@0, offset@4, type@8) order so real MPP14 task names decode cleanly.${liveNote}`,
     });
   }
 
-  if (/(o\s*\+\s*84|o\s*\+\s*98|o\s*\+\s*102|o\s*\+\s*140|o\s*\+\s*172|1983\s*,\s*11\s*,\s*31)/i.test(fullText)) {
+  if (
+    /(o\s*\+\s*84|o\s*\+\s*98|o\s*\+\s*102|o\s*\+\s*140|o\s*\+\s*172|1983\s*,\s*11\s*,\s*31)/i.test(
+      fullText
+    )
+  ) {
     const liveNote = liveTelemetry
       ? ` Live file check: Strategy used = ${liveTelemetry.parserStrategy}; dated tasks = ${liveTelemetry.datedTaskCount}.`
       : '';
     claims.push({
       id: 'fixed_data_offsets',
       topic: 'MPP14 FixedData Offsets (Duration, Dates, Summary, Outline)',
-      claim: 'Task FixedData stores Row ID@0, UID@4, Duration@84 (1/10 min / 4800 = days), Start days@98 & Finish days@102 (since 1983-12-31), Summary@140, Outline Level@172.',
+      claim:
+        'Task FixedData stores Row ID@0, UID@4, Duration@84 (1/10 min / 4800 = days), Start days@98 & Finish days@102 (since 1983-12-31), Summary@140, Outline Level@172.',
       verdict: 'partial',
       evidence: `Accurate for standard MPP14 (MS Project 2010–365) with default TaskFieldMap14, and now built into Totale Traxs as the primary fast path. However, MPP9/MPP12 or custom Project 365 files with shifted field maps can relocate these offsets, so a consensus fallback is still required.${liveNote}`,
     });
@@ -1860,7 +1940,8 @@ function analyzeExternalHtmlClaims(
     claims.push({
       id: 'cons_links',
       topic: 'TBkndCons Predecessor Links & Deleted Flag (fl == 2)',
-      claim: 'TBkndCons/FixedMeta uses 10-byte items (flag@0, offset@4) where flag == 2 means deleted link; FixedData 20-byte records hold predUID@4, succUID@8, type@12 (0=FF,1=FS,2=SF,3=SS).',
+      claim:
+        'TBkndCons/FixedMeta uses 10-byte items (flag@0, offset@4) where flag == 2 means deleted link; FixedData 20-byte records hold predUID@4, succUID@8, type@12 (0=FF,1=FS,2=SF,3=SS).',
       verdict: 'verified',
       evidence: `Verified accurate! Skipping flag === 2 prevents ghost/deleted links from reappearing. Totale Traxs also reads optional lag days at offset +16 (in 1/10-minute units).${liveNote}`,
     });
@@ -1875,7 +1956,8 @@ function analyzeExternalHtmlClaims(
     claims.push({
       id: 'missing_xor_handling',
       topic: 'XOR Stream Obfuscation (Props14)',
-      claim: 'The HTML parser reads Var2Data/FixedData directly without checking Props14 XOR stream obfuscation.',
+      claim:
+        'The HTML parser reads Var2Data/FixedData directly without checking Props14 XOR stream obfuscation.',
       verdict: 'partial',
       evidence: `Works on unmasked .mpp files, but MS Project files with Props14 encoding enabled require XOR unmasking before reading UTF-16LE names and FixedData. Totale Traxs handles XOR unmasking automatically.${liveNote}`,
     });
@@ -1885,9 +1967,11 @@ function analyzeExternalHtmlClaims(
     claims.push({
       id: 'auto_reschedule_dates',
       topic: 'Manual Date Preservation on Import',
-      claim: 'The HTML viewer runs forward auto-scheduling (sched()) immediately after loading .mpp tasks.',
+      claim:
+        'The HTML viewer runs forward auto-scheduling (sched()) immediately after loading .mpp tasks.',
       verdict: 'context',
-      evidence: 'Running forward auto-scheduling on import can shift manual-constrained MS Project dates forward. Totale Traxs intentionally preserves the original Start/Finish dates from the file verbatim while still rendering every predecessor arrow.',
+      evidence:
+        'Running forward auto-scheduling on import can shift manual-constrained MS Project dates forward. Totale Traxs intentionally preserves the original Start/Finish dates from the file verbatim while still rendering every predecessor arrow.',
     });
   }
 
@@ -1897,7 +1981,8 @@ function analyzeExternalHtmlClaims(
       topic: 'External MPP Libraries (MPXJ / Aspose)',
       claim: 'References external libraries (MPXJ / Aspose.Tasks) for reading .mpp files.',
       verdict: 'context',
-      evidence: 'MPXJ (Java/.NET) and Aspose.Tasks are the industry reference implementations for 100% of MPP9–MPP14 edge cases. Totale Traxs combines a zero-dependency native TypeScript OLE2/MPP14 extractor with optional sidecar support (MPP_SIDECAR_URL) and native MSPDI XML/PDF import.',
+      evidence:
+        'MPXJ (Java/.NET) and Aspose.Tasks are the industry reference implementations for 100% of MPP9–MPP14 edge cases. Totale Traxs combines a zero-dependency native TypeScript OLE2/MPP14 extractor with optional sidecar support (MPP_SIDECAR_URL) and native MSPDI XML/PDF import.',
     });
   }
 
@@ -1907,7 +1992,8 @@ function analyzeExternalHtmlClaims(
       topic: 'HTML Content Inspected',
       claim: 'No specific binary .mpp offset claims were automatically matched in this HTML file.',
       verdict: 'context',
-      evidence: 'The plain-text excerpt has been safely extracted below and included in the copyable diagnostic report for manual review.',
+      evidence:
+        'The plain-text excerpt has been safely extracted below and included in the copyable diagnostic report for manual review.',
     });
   }
 
@@ -2036,9 +2122,7 @@ export function inspectMppDiagnostics(
   if (htmlAnalysis) {
     reportLines.push(
       `\n## External HTML Fact-Check (${htmlAnalysis.fileName})`,
-      ...htmlAnalysis.claims.map(
-        (c) => `- [${c.verdict.toUpperCase()}] ${c.topic}: ${c.evidence}`
-      )
+      ...htmlAnalysis.claims.map((c) => `- [${c.verdict.toUpperCase()}] ${c.topic}: ${c.evidence}`)
     );
   }
 
@@ -2049,7 +2133,8 @@ export function inspectMppDiagnostics(
     hasMppBinary,
     container: {
       isValidOle2: Boolean(inspection?.isValidOle2),
-      mppVersionHint: inspection?.mppVersionHint || (hasMppBinary ? 'Unknown' : 'No .mpp uploaded yet'),
+      mppVersionHint:
+        inspection?.mppVersionHint || (hasMppBinary ? 'Unknown' : 'No .mpp uploaded yet'),
       xorMaskHex: tel?.xorMaskHex || null,
       totalStreamCount: tel?.streams.length || 0,
       streams: (tel?.streams || []).slice(0, 60),
@@ -2127,7 +2212,7 @@ interface RawPdfScheduleRow {
 }
 
 const PDF_DATE_TOKEN_SOURCE =
-  '(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|Sen|Sel|Rab|Kam|Jum|Sab|Min)[.,]?\\s+)?(?:\\d{1,2}[/.-]\\d{1,2}[/.-]\\d{2,4}|\\d{4}-\\d{2}-\\d{2}|\\d{1,2}[\\s.-]+(?:Jan|Feb|Mar|Apr|May|Mei|Jun|Jul|Aug|Agu|Sep|Oct|Okt|Nov|Dec|Des)[a-z]*[\\s.,\'-]+\\d{2,4})';
+  "(?:(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun|Sen|Sel|Rab|Kam|Jum|Sab|Min)[.,]?\\s+)?(?:\\d{1,2}[/.-]\\d{1,2}[/.-]\\d{2,4}|\\d{4}-\\d{2}-\\d{2}|\\d{1,2}[\\s.-]+(?:Jan|Feb|Mar|Apr|May|Mei|Jun|Jul|Aug|Agu|Sep|Oct|Okt|Nov|Dec|Des)[a-z]*[\\s.,'-]+\\d{2,4})";
 
 const PDF_DATE_GLOBAL_RE = new RegExp(PDF_DATE_TOKEN_SOURCE, 'gi');
 
@@ -2312,7 +2397,8 @@ export async function extractMsProjectPdfToCanonical(
         {
           severity: 'info',
           code: 'PDF_PARSE_SKIPPED',
-          message: 'PDF could not be decoded for vector schedule tables; attaching as reference file.',
+          message:
+            'PDF could not be decoded for vector schedule tables; attaching as reference file.',
         },
       ],
       unsupportedFeatures: [],
@@ -2405,9 +2491,7 @@ export async function extractMsProjectPdfToCanonical(
         line.sort((a, b) => a.x - b.x);
         const lineY = line[0].y;
 
-        const idRun = line.find(
-          (r) => r.x < cols.nameX - 18 && /^\d{1,5}$/.test(r.str.trim())
-        );
+        const idRun = line.find((r) => r.x < cols.nameX - 18 && /^\d{1,5}$/.test(r.str.trim()));
 
         if (idRun) {
           const rowId = parseInt(idRun.str.trim(), 10);
@@ -2622,7 +2706,8 @@ export async function extractMsProjectPdfToCanonical(
   }
 
   const firstDate =
-    orderedRows.map((r) => parseScheduleDate(r.startRaw)).find((d): d is string => Boolean(d)) || today;
+    orderedRows.map((r) => parseScheduleDate(r.startRaw)).find((d): d is string => Boolean(d)) ||
+    today;
   let runningCursor = firstDate;
 
   const builtTasks: Task[] = orderedRows.map((row, idx) => {
@@ -2654,7 +2739,9 @@ export async function extractMsProjectPdfToCanonical(
             durationUnit === 'elapsed_days'
           );
 
-    const estHours = isMilestone ? 0 : Math.max(1, durationDays) * DEFAULT_PROJECT_CALENDAR.hoursPerDay;
+    const estHours = isMilestone
+      ? 0
+      : Math.max(1, durationDays) * DEFAULT_PROJECT_CALENDAR.hoursPerDay;
     const outlineLevel = getOutlineLevelForX(row.nameX);
     const { links } = parsePredecessorExpressions(row.predRaw, rowIdToTaskId, taskId, 5);
 
@@ -2718,7 +2805,9 @@ export async function extractMsProjectPdfToCanonical(
 
   const firstTask = reconciled.tasks[0];
   const resolvedProjectName =
-    (firstTask && firstTask.outlineLevel === 1 && reconciled.summaryCount > 0 ? firstTask.name : '') ||
+    (firstTask && firstTask.outlineLevel === 1 && reconciled.summaryCount > 0
+      ? firstTask.name
+      : '') ||
     footerProjectTitle ||
     fallbackName;
 
@@ -2874,7 +2963,8 @@ ${calendar.holidays
   const tasksXml = active
     .map((t, idx) => {
       const uid = idToUid.get(t.id)!;
-      const outline = t.outlineLevel && t.outlineLevel > 0 ? t.outlineLevel : levelToOutline[t.level];
+      const outline =
+        t.outlineLevel && t.outlineLevel > 0 ? t.outlineLevel : levelToOutline[t.level];
       const isSummary = parentIds.has(t.id);
       const hrsPerDay = calendar.hoursPerDay || 8;
       const durHours = t.isMilestone ? 0 : Math.max(1, t.durationDays) * hrsPerDay;
@@ -2933,7 +3023,9 @@ ${calendar.holidays
       <Finish>${t.endDate}T17:00:00</Finish>${
         t.actualStartDate ? `\n      <ActualStart>${t.actualStartDate}T08:00:00</ActualStart>` : ''
       }${
-        t.actualFinishDate ? `\n      <ActualFinish>${t.actualFinishDate}T17:00:00</ActualFinish>` : ''
+        t.actualFinishDate
+          ? `\n      <ActualFinish>${t.actualFinishDate}T17:00:00</ActualFinish>`
+          : ''
       }
       <Duration>PT${durHours}H0M0S</Duration>
       <DurationFormat>${t.durationUnit === 'elapsed_days' ? 8 : 7}</DurationFormat>
@@ -2942,10 +3034,18 @@ ${calendar.holidays
       <Milestone>${t.isMilestone ? 1 : 0}</Milestone>
       <PercentComplete>${Math.round(t.progress)}</PercentComplete>
       <Priority>${
-        t.priority === 'critical' ? 900 : t.priority === 'high' ? 700 : t.priority === 'low' ? 250 : 500
+        t.priority === 'critical'
+          ? 900
+          : t.priority === 'high'
+            ? 700
+            : t.priority === 'low'
+              ? 250
+              : 500
       }</Priority>
       <ConstraintType>${constraintCode}</ConstraintType>${
-        t.constraintDate ? `\n      <ConstraintDate>${t.constraintDate}T08:00:00</ConstraintDate>` : ''
+        t.constraintDate
+          ? `\n      <ConstraintDate>${t.constraintDate}T08:00:00</ConstraintDate>`
+          : ''
       }${t.deadline ? `\n      <Deadline>${t.deadline}T17:00:00</Deadline>` : ''}
       <Notes>${escapeXml(t.description)}</Notes>
 ${predsXml}${predsXml && fallbackBaseXml ? '\n' : ''}${fallbackBaseXml}
@@ -2971,7 +3071,13 @@ ${predsXml}${predsXml && fallbackBaseXml ? '\n' : ''}${fallbackBaseXml}
     .join('\n');
 
   // Assignments (explicit or inferred from assigneeName)
-  const assignmentsList: { taskUid: number; resUid: number; units: number; work: number; actual: number }[] = [];
+  const assignmentsList: {
+    taskUid: number;
+    resUid: number;
+    units: number;
+    work: number;
+    actual: number;
+  }[] = [];
   if (project.assignments && project.assignments.length > 0) {
     for (const a of project.assignments) {
       const tUid = idToUid.get(a.taskId);
@@ -3112,7 +3218,8 @@ export function parseMspdiXmlToCanonical(
         {
           severity: 'error',
           code: 'MISSING_PROJECT_ROOT',
-          message: 'Missing <Project> root element. Ensure the XML uses Microsoft Project MSPDI schema.',
+          message:
+            'Missing <Project> root element. Ensure the XML uses Microsoft Project MSPDI schema.',
         },
       ],
       unsupportedFeatures: [],
@@ -3123,24 +3230,36 @@ export function parseMspdiXmlToCanonical(
   const unsupportedFeatures: string[] = [];
 
   if (projNode.ExtendedAttributes) {
-    unsupportedFeatures.push('Custom MSPDI <ExtendedAttributes> formulas are preserved in notes only.');
+    unsupportedFeatures.push(
+      'Custom MSPDI <ExtendedAttributes> formulas are preserved in notes only.'
+    );
   }
   if (projNode.Views) {
-    unsupportedFeatures.push('Microsoft Project desktop print/view layouts are ignored in favor of Totale Traxs views.');
+    unsupportedFeatures.push(
+      'Microsoft Project desktop print/view layouts are ignored in favor of Totale Traxs views.'
+    );
   }
 
   // Parse Calendar
   const minutesPerDay = Number(projNode.MinutesPerDay ?? 480);
   const hoursPerDay = minutesPerDay > 0 ? Math.max(1, Math.round(minutesPerDay / 60)) : 8;
   const rawCals = projNode.Calendars?.Calendar;
-  const calArr: Record<string, unknown>[] = Array.isArray(rawCals) ? rawCals : rawCals ? [rawCals] : [];
+  const calArr: Record<string, unknown>[] = Array.isArray(rawCals)
+    ? rawCals
+    : rawCals
+      ? [rawCals]
+      : [];
   const primaryCal = calArr[0];
   let workingDays = [1, 2, 3, 4, 5];
   const holidays: ProjectCalendar['holidays'] = [];
 
   if (primaryCal) {
     const wdNode = (primaryCal.WeekDays as Record<string, unknown> | undefined)?.WeekDay;
-    const wdArr: Record<string, unknown>[] = Array.isArray(wdNode) ? wdNode : wdNode ? [wdNode] : [];
+    const wdArr: Record<string, unknown>[] = Array.isArray(wdNode)
+      ? wdNode
+      : wdNode
+        ? [wdNode]
+        : [];
     if (wdArr.length > 0) {
       const parsedWorking: number[] = [];
       for (const wd of wdArr) {
@@ -3154,7 +3273,11 @@ export function parseMspdiXmlToCanonical(
     }
 
     const exNode = (primaryCal.Exceptions as Record<string, unknown> | undefined)?.Exception;
-    const exArr: Record<string, unknown>[] = Array.isArray(exNode) ? exNode : exNode ? [exNode] : [];
+    const exArr: Record<string, unknown>[] = Array.isArray(exNode)
+      ? exNode
+      : exNode
+        ? [exNode]
+        : [];
     exArr.forEach((ex, i) => {
       const tp = ex.TimePeriod as Record<string, unknown> | undefined;
       const fromStr = String(tp?.FromDate || '').slice(0, 10);
@@ -3206,8 +3329,8 @@ export function parseMspdiXmlToCanonical(
   const xmlTasks: Record<string, unknown>[] = Array.isArray(rawTasksNode)
     ? rawTasksNode
     : rawTasksNode
-    ? [rawTasksNode]
-    : [];
+      ? [rawTasksNode]
+      : [];
   const validXmlTasks = xmlTasks.filter(
     (t) => Number(t.UID ?? 0) !== 0 && String(t.Name || '').trim().length > 0
   );
@@ -3223,8 +3346,8 @@ export function parseMspdiXmlToCanonical(
   const assnArr: Record<string, unknown>[] = Array.isArray(rawAssn)
     ? rawAssn
     : rawAssn
-    ? [rawAssn]
-    : [];
+      ? [rawAssn]
+      : [];
   const assignments: ResourceAssignment[] = [];
   const assigneeByTaskUid = new Map<string, string>();
   const resourceIdsByTaskUid = new Map<string, string[]>();
@@ -3279,8 +3402,8 @@ export function parseMspdiXmlToCanonical(
     const durationDays = isMilestone
       ? 0
       : durHrs > 0
-      ? Math.max(1, Math.round(durHrs / hoursPerDay))
-      : computeDurationDays(startDate, endDate, false, calendar);
+        ? Math.max(1, Math.round(durHrs / hoursPerDay))
+        : computeDurationDays(startDate, endDate, false, calendar);
 
     const progress = Math.min(100, Math.max(0, Math.round(Number(t.PercentComplete ?? 0))));
     const status: TaskStatus =
@@ -3290,8 +3413,8 @@ export function parseMspdiXmlToCanonical(
     const predArr: Record<string, unknown>[] = Array.isArray(predNode)
       ? predNode
       : predNode
-      ? [predNode]
-      : [];
+        ? [predNode]
+        : [];
     const dependencies: DependencyLink[] = [];
     for (const p of predArr) {
       const pUid = String(p.PredecessorUID ?? '');
@@ -3309,8 +3432,8 @@ export function parseMspdiXmlToCanonical(
     const baseArr: Record<string, unknown>[] = Array.isArray(rawBase)
       ? rawBase
       : rawBase
-      ? [rawBase]
-      : [];
+        ? [rawBase]
+        : [];
     const base0 = baseArr.find((b) => Number(b.Number ?? 0) === 0) || baseArr[0];
     const baselineStartDate = base0 ? toIsoDateOrFallback(base0.Start, startDate) : startDate;
     const baselineEndDate = base0 ? toIsoDateOrFallback(base0.Finish, endDate) : endDate;
@@ -3497,7 +3620,10 @@ export function validateProjectForExport(
         const cyc = validateNewDependency(
           active.map((x) =>
             x.id === t.id
-              ? { ...x, dependencies: x.dependencies.filter((l) => l.predecessorId !== d.predecessorId) }
+              ? {
+                  ...x,
+                  dependencies: x.dependencies.filter((l) => l.predecessorId !== d.predecessorId),
+                }
               : x
           ),
           t.id,

@@ -25,14 +25,13 @@ export const ActivityInboxPage: React.FC<ActivityInboxPageProps> = ({
     pushToast,
   } = useWorkspace();
 
-  const [filter, setFilter] = useState<'all' | 'unread' | 'alerts' | 'dependencies' | 'timer'>('all');
+  const [filter, setFilter] = useState<'all' | 'unread' | 'alerts' | 'dependencies' | 'timer'>(
+    'all'
+  );
   const today = todayIsoDate();
   const soon = addDays(today, 5);
 
-  const projectById = useMemo(
-    () => new Map(projects.map((p) => [p.id, p])),
-    [projects]
-  );
+  const projectById = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
 
   // Live computed schedule alerts (deadlines, overdue, blocked, upcoming milestones)
   const liveAlerts = useMemo(() => {
@@ -105,7 +104,8 @@ export const ActivityInboxPage: React.FC<ActivityInboxPageProps> = ({
   const filteredLogs = useMemo(() => {
     return activityLogs.filter((log) => {
       if (filter === 'unread') return !log.isRead;
-      if (filter === 'dependencies') return log.actionType === 'dependency' || log.actionType === 'schedule';
+      if (filter === 'dependencies')
+        return log.actionType === 'dependency' || log.actionType === 'schedule';
       if (filter === 'timer') return log.actionType === 'timer';
       return true;
     });
@@ -115,14 +115,26 @@ export const ActivityInboxPage: React.FC<ActivityInboxPageProps> = ({
 
   const requestNotifications = async () => {
     if (typeof window === 'undefined' || !('Notification' in window)) {
-      pushToast('Notifications unavailable', 'This browser does not support Web Notifications.', 'warning');
+      pushToast(
+        'Notifications unavailable',
+        'This browser does not support Web Notifications.',
+        'warning'
+      );
       return;
     }
     const result = await Notification.requestPermission();
     if (result === 'granted') {
-      pushToast('Browser notifications enabled', 'Totale Traxs will notify you on timer stops and reminders.', 'accent');
+      pushToast(
+        'Browser notifications enabled',
+        'Totale Traxs will notify you on timer stops and reminders.',
+        'accent'
+      );
     } else {
-      pushToast('Permission not granted', 'You can enable notifications anytime in browser settings.', 'warning');
+      pushToast(
+        'Permission not granted',
+        'You can enable notifications anytime in browser settings.',
+        'warning'
+      );
     }
   };
 
@@ -197,7 +209,9 @@ export const ActivityInboxPage: React.FC<ActivityInboxPageProps> = ({
             <h2 className="text-xs font-semibold text-[var(--text-primary)]">
               Active Schedule Alerts ({liveAlerts.length})
             </h2>
-            <span className="text-[11px] text-[var(--text-secondary)]">Computed live from project schedules</span>
+            <span className="text-[11px] text-[var(--text-secondary)]">
+              Computed live from project schedules
+            </span>
           </div>
           <div className="divide-y divide-[var(--border-subtle)]">
             {liveAlerts.map((al) => (
@@ -225,7 +239,9 @@ export const ActivityInboxPage: React.FC<ActivityInboxPageProps> = ({
                     <p className="text-xs text-[var(--text-secondary)] mt-0.5">{al.detail}</p>
                   </div>
                 </div>
-                <span className="text-xs font-medium text-[var(--accent-primary)] shrink-0">Inspect →</span>
+                <span className="text-xs font-medium text-[var(--accent-primary)] shrink-0">
+                  Inspect →
+                </span>
               </button>
             ))}
           </div>
@@ -236,7 +252,9 @@ export const ActivityInboxPage: React.FC<ActivityInboxPageProps> = ({
       {filter !== 'alerts' && (
         <section className="bg-[var(--bg-surface)] border border-[var(--border-subtle)]">
           <div className="px-5 py-3.5 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)]">
-            <h2 className="text-xs font-semibold text-[var(--text-primary)]">Workspace Activity Stream</h2>
+            <h2 className="text-xs font-semibold text-[var(--text-primary)]">
+              Workspace Activity Stream
+            </h2>
           </div>
 
           {filteredLogs.length === 0 ? (
@@ -249,9 +267,7 @@ export const ActivityInboxPage: React.FC<ActivityInboxPageProps> = ({
           ) : (
             <div className="divide-y divide-[var(--border-subtle)]">
               {filteredLogs.map((log) => {
-                const linkedTask = log.taskId
-                  ? tasks.find((t) => t.id === log.taskId)
-                  : undefined;
+                const linkedTask = log.taskId ? tasks.find((t) => t.id === log.taskId) : undefined;
                 const linkedProj = log.projectId ? projectById.get(log.projectId) : undefined;
 
                 return (

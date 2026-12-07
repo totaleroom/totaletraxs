@@ -90,7 +90,10 @@ export const HalftoneEmptyState: React.FC<{
   onSecondaryAction?: () => void;
 }> = ({ title, description, actionLabel, onAction, secondaryLabel, onSecondaryAction }) => (
   <div className="relative tactile-card overflow-hidden">
-    <div className="h-12 halftone-fade border-b border-[var(--border-subtle)]/60" aria-hidden="true" />
+    <div
+      className="h-12 halftone-fade border-b border-[var(--border-subtle)]/60"
+      aria-hidden="true"
+    />
     <div className="px-6 py-10 max-w-lg mx-auto text-center">
       <h3 className="text-[14px] font-semibold text-[var(--text-primary)]">{title}</h3>
       <p className="mt-1.5 text-xs sm:text-[13px] text-[var(--text-secondary)] leading-relaxed">
@@ -132,22 +135,43 @@ export const StateIcon: React.FC<{ status: TaskStatus | ProjectStatus; className
   switch (status) {
     case 'completed':
       return (
-        <svg viewBox="0 0 16 16" className={`${className} text-emerald-600 dark:text-emerald-400`} fill="none" aria-hidden="true">
+        <svg
+          viewBox="0 0 16 16"
+          className={`${className} text-emerald-600 dark:text-emerald-400`}
+          fill="none"
+          aria-hidden="true"
+        >
           <circle cx="8" cy="8" r="6.5" fill="currentColor" />
-          <path d="M5.2 8.2L7.1 10.1L11 6.2" stroke="white" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+          <path
+            d="M5.2 8.2L7.1 10.1L11 6.2"
+            stroke="white"
+            strokeWidth="1.6"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
         </svg>
       );
     case 'in_progress':
     case 'active':
       return (
-        <svg viewBox="0 0 16 16" className={`${className} text-amber-500 dark:text-amber-400`} fill="none" aria-hidden="true">
+        <svg
+          viewBox="0 0 16 16"
+          className={`${className} text-amber-500 dark:text-amber-400`}
+          fill="none"
+          aria-hidden="true"
+        >
           <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.6" />
           <path d="M8 2A6 6 0 0 1 14 8H8V2Z" fill="currentColor" />
         </svg>
       );
     case 'in_review':
       return (
-        <svg viewBox="0 0 16 16" className={`${className} text-[var(--accent-primary)]`} fill="none" aria-hidden="true">
+        <svg
+          viewBox="0 0 16 16"
+          className={`${className} text-[var(--accent-primary)]`}
+          fill="none"
+          aria-hidden="true"
+        >
           <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.6" />
           <path d="M8 2A6 6 0 1 1 2 8H8V2Z" fill="currentColor" />
         </svg>
@@ -155,21 +179,48 @@ export const StateIcon: React.FC<{ status: TaskStatus | ProjectStatus; className
     case 'blocked':
     case 'at_risk':
       return (
-        <svg viewBox="0 0 16 16" className={`${className} text-[var(--red-9)]`} fill="none" aria-hidden="true">
+        <svg
+          viewBox="0 0 16 16"
+          className={`${className} text-[var(--red-9)]`}
+          fill="none"
+          aria-hidden="true"
+        >
           <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.6" />
-          <path d="M5.8 5.8L10.2 10.2M10.2 5.8L5.8 10.2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+          <path
+            d="M5.8 5.8L10.2 10.2M10.2 5.8L5.8 10.2"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+          />
         </svg>
       );
     case 'on_hold':
     case 'archived':
       return (
-        <svg viewBox="0 0 16 16" className={`${className} text-[var(--text-tertiary)]`} fill="none" aria-hidden="true">
-          <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.5" strokeDasharray="2.5 2" />
+        <svg
+          viewBox="0 0 16 16"
+          className={`${className} text-[var(--text-tertiary)]`}
+          fill="none"
+          aria-hidden="true"
+        >
+          <circle
+            cx="8"
+            cy="8"
+            r="6"
+            stroke="currentColor"
+            strokeWidth="1.5"
+            strokeDasharray="2.5 2"
+          />
         </svg>
       );
     default:
       return (
-        <svg viewBox="0 0 16 16" className={`${className} text-[var(--text-tertiary)]`} fill="none" aria-hidden="true">
+        <svg
+          viewBox="0 0 16 16"
+          className={`${className} text-[var(--text-tertiary)]`}
+          fill="none"
+          aria-hidden="true"
+        >
           <circle cx="8" cy="8" r="6" stroke="currentColor" strokeWidth="1.5" />
         </svg>
       );
@@ -192,7 +243,9 @@ export const StatusText: React.FC<{ status: TaskStatus | ProjectStatus }> = ({ s
   const info = map[status] || { label: status, tone: 'text-[var(--text-secondary)]' };
 
   return (
-    <span className={`inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap ${info.tone}`}>
+    <span
+      className={`inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap ${info.tone}`}
+    >
       <StateIcon status={status} />
       <span>{info.label}</span>
     </span>
@@ -216,10 +269,42 @@ export const PriorityText: React.FC<{ priority: PriorityLevel; showLabel?: boole
   return (
     <span className={`inline-flex items-center gap-1.5 text-xs whitespace-nowrap ${info.tone}`}>
       <svg viewBox="0 0 14 12" className="w-3 h-3 shrink-0" aria-hidden="true">
-        <rect x="1" y="8" width="2.2" height="3" rx="0.6" fill="currentColor" opacity={info.bars >= 1 ? 1 : 0.25} />
-        <rect x="4.6" y="5.5" width="2.2" height="5.5" rx="0.6" fill="currentColor" opacity={info.bars >= 2 ? 1 : 0.25} />
-        <rect x="8.2" y="3" width="2.2" height="8" rx="0.6" fill="currentColor" opacity={info.bars >= 3 ? 1 : 0.25} />
-        <rect x="11.4" y="1" width="2.2" height="10" rx="0.6" fill="currentColor" opacity={info.bars >= 4 ? 1 : 0.2} />
+        <rect
+          x="1"
+          y="8"
+          width="2.2"
+          height="3"
+          rx="0.6"
+          fill="currentColor"
+          opacity={info.bars >= 1 ? 1 : 0.25}
+        />
+        <rect
+          x="4.6"
+          y="5.5"
+          width="2.2"
+          height="5.5"
+          rx="0.6"
+          fill="currentColor"
+          opacity={info.bars >= 2 ? 1 : 0.25}
+        />
+        <rect
+          x="8.2"
+          y="3"
+          width="2.2"
+          height="8"
+          rx="0.6"
+          fill="currentColor"
+          opacity={info.bars >= 3 ? 1 : 0.25}
+        />
+        <rect
+          x="11.4"
+          y="1"
+          width="2.2"
+          height="10"
+          rx="0.6"
+          fill="currentColor"
+          opacity={info.bars >= 4 ? 1 : 0.2}
+        />
       </svg>
       {showLabel && <span>{info.label}</span>}
     </span>
@@ -235,7 +320,9 @@ export const PWAInstallButton: React.FC<{ compact?: boolean }> = ({ compact = fa
 
   if (isInstalled) {
     return compact ? null : (
-      <span className="text-xs text-[var(--text-secondary)]">Installed as standalone application</span>
+      <span className="text-xs text-[var(--text-secondary)]">
+        Installed as standalone application
+      </span>
     );
   }
 
@@ -302,7 +389,10 @@ export const OfflineBanner: React.FC = () => {
   return (
     <div className="bg-amber-600 text-white px-4 py-1.5 text-xs flex items-center justify-center gap-2">
       <WifiOff className="w-3.5 h-3.5" />
-      <span>Offline mode active — working from cached workspace data. Changes sync automatically when reconnected.</span>
+      <span>
+        Offline mode active — working from cached workspace data. Changes sync automatically when
+        reconnected.
+      </span>
     </div>
   );
 };
@@ -341,12 +431,16 @@ export class ErrorBoundary extends React.Component<
           <div className="max-w-lg w-full tactile-modal p-8">
             <div className="flex items-center gap-2 text-[var(--red-11)] mb-3">
               <AlertTriangle className="w-4 h-4" />
-              <span className="text-xs font-mono font-medium uppercase tracking-wider">Workspace Recovery</span>
+              <span className="text-xs font-mono font-medium uppercase tracking-wider">
+                Workspace Recovery
+              </span>
             </div>
             <h1 className="text-lg font-semibold text-[var(--text-primary)]">
               Totale Traxs encountered a synchronization error
             </h1>
-            <p className="mt-2 text-[13px] text-[var(--text-secondary)] break-words">{parsedDetail}</p>
+            <p className="mt-2 text-[13px] text-[var(--text-secondary)] break-words">
+              {parsedDetail}
+            </p>
             <button
               type="button"
               onClick={() => {

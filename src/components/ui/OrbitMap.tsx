@@ -165,10 +165,10 @@ export const OrbitMap: React.FC<OrbitMapProps> = ({
           h && h.delayedTasks > 0
             ? 'delayed'
             : h && h.criticalTasks > 0
-            ? 'critical'
-            : h && h.completionPercent >= 100
-            ? 'completed'
-            : 'active';
+              ? 'critical'
+              : h && h.completionPercent >= 100
+                ? 'completed'
+                : 'active';
         list.push({
           id: `proj_${p.id}`,
           label: p.name,
@@ -242,12 +242,12 @@ export const OrbitMap: React.FC<OrbitMapProps> = ({
         tk.status === 'completed'
           ? 'completed'
           : an?.isDelayed
-          ? 'delayed'
-          : an?.isCritical
-          ? 'critical'
-          : tk.status === 'in_progress'
-          ? 'active'
-          : 'idle';
+            ? 'delayed'
+            : an?.isCritical
+              ? 'critical'
+              : tk.status === 'in_progress'
+                ? 'active'
+                : 'idle';
       list.push({
         id: `tk_${tk.id}`,
         label: tk.name,
@@ -295,14 +295,8 @@ export const OrbitMap: React.FC<OrbitMapProps> = ({
     return nodes;
   }, [nodes, filter]);
 
-  const innerAll = useMemo(
-    () => filteredNodes.filter((n) => n.ring === 'inner'),
-    [filteredNodes]
-  );
-  const outerAll = useMemo(
-    () => filteredNodes.filter((n) => n.ring === 'outer'),
-    [filteredNodes]
-  );
+  const innerAll = useMemo(() => filteredNodes.filter((n) => n.ring === 'inner'), [filteredNodes]);
+  const outerAll = useMemo(() => filteredNodes.filter((n) => n.ring === 'outer'), [filteredNodes]);
 
   // Desktop radial subset (capped to guarantee generous whitespace + zero overlap)
   const innerRadial = useMemo(() => innerAll.slice(0, MAX_INNER_RADIAL), [innerAll]);
@@ -318,7 +312,8 @@ export const OrbitMap: React.FC<OrbitMapProps> = ({
 
     innerRadial.forEach((node, idx) => {
       // Avoid placing cards strictly at top/bottom poles when count is even; stagger neatly
-      const angle = idx * innerStep - Math.PI / 2 + (innerRadial.length % 2 === 0 ? innerStep / 2 : 0);
+      const angle =
+        idx * innerStep - Math.PI / 2 + (innerRadial.length % 2 === 0 ? innerStep / 2 : 0);
       items.push({
         ...node,
         x: CX + Math.cos(angle) * RX_INNER,
@@ -410,8 +405,8 @@ export const OrbitMap: React.FC<OrbitMapProps> = ({
                   ? 'Terlambat'
                   : 'Delayed'
                 : lang === 'id'
-                ? 'Kritis'
-                : 'Critical'}
+                  ? 'Kritis'
+                  : 'Critical'}
             </span>
           )}
           {clickable && <ChevronRight className="w-3.5 h-3.5 text-[var(--text-tertiary)]" />}
@@ -431,8 +426,8 @@ export const OrbitMap: React.FC<OrbitMapProps> = ({
                 ? 'Peta Orbit Studio & Proyek'
                 : 'Studio Project & Resource Orbit'
               : lang === 'id'
-              ? 'Peta Orbit Jalur Kritis & Tim'
-              : 'Project Critical & Resource Orbit'}
+                ? 'Peta Orbit Jalur Kritis & Tim'
+                : 'Project Critical & Resource Orbit'}
           </h2>
           <p className="hidden md:block text-[11px] text-[var(--text-secondary)] mt-0.5">
             {lang === 'id'
@@ -506,8 +501,8 @@ export const OrbitMap: React.FC<OrbitMapProps> = ({
                         ? 'Orbit Dalam · Proyek Aktif'
                         : 'Inner Orbit · Active Projects'
                       : lang === 'id'
-                      ? 'Orbit Dalam · Prioritas & Kritis'
-                      : 'Inner Orbit · Priority & Critical'}
+                        ? 'Orbit Dalam · Prioritas & Kritis'
+                        : 'Inner Orbit · Priority & Critical'}
                   </span>
                   <span className="font-mono text-[10px] text-[var(--text-tertiary)] tabular-nums">
                     {innerAll.length}
@@ -523,7 +518,9 @@ export const OrbitMap: React.FC<OrbitMapProps> = ({
               <div className={innerAll.length > 0 ? 'border-t border-[var(--border-subtle)]' : ''}>
                 <div className="px-3.5 py-1.5 bg-[var(--bg-surface-subtle)] border-b border-[var(--border-subtle)] flex items-center justify-between">
                   <span className="font-mono text-[10px] font-semibold text-[var(--text-secondary)]">
-                    {lang === 'id' ? 'Orbit Luar · Milestone & Tim' : 'Outer Orbit · Milestones & People'}
+                    {lang === 'id'
+                      ? 'Orbit Luar · Milestone & Tim'
+                      : 'Outer Orbit · Milestones & People'}
                   </span>
                   <span className="font-mono text-[10px] text-[var(--text-tertiary)] tabular-nums">
                     {outerAll.length}
@@ -564,8 +561,22 @@ export const OrbitMap: React.FC<OrbitMapProps> = ({
             fill="none"
             stroke="var(--border-subtle)"
           />
-          <line x1={0} y1={CY} x2={VIEW_W} y2={CY} stroke="var(--border-subtle)" strokeOpacity={0.45} />
-          <line x1={CX} y1={0} x2={CX} y2={VIEW_H} stroke="var(--border-subtle)" strokeOpacity={0.45} />
+          <line
+            x1={0}
+            y1={CY}
+            x2={VIEW_W}
+            y2={CY}
+            stroke="var(--border-subtle)"
+            strokeOpacity={0.45}
+          />
+          <line
+            x1={CX}
+            y1={0}
+            x2={CX}
+            y2={VIEW_H}
+            stroke="var(--border-subtle)"
+            strokeOpacity={0.45}
+          />
 
           {/* Connectors from Center Core to Every Satellite */}
           {positioned.map((node) => {
@@ -644,7 +655,11 @@ export const OrbitMap: React.FC<OrbitMapProps> = ({
               } ${clickable ? 'hover:border-[var(--border-strong)] cursor-pointer' : 'cursor-default'}`}
             >
               <div className="flex items-center gap-1.5 min-w-0">
-                <span className={isAlert ? 'text-[var(--accent-primary)]' : 'text-[var(--text-secondary)]'}>
+                <span
+                  className={
+                    isAlert ? 'text-[var(--accent-primary)]' : 'text-[var(--text-secondary)]'
+                  }
+                >
                   {renderIcon(node)}
                 </span>
                 <span className="text-[11px] font-medium truncate">{node.label}</span>
@@ -745,8 +760,7 @@ export const OrbitMap: React.FC<OrbitMapProps> = ({
               )}
             </div>
             <span className="font-mono text-[var(--text-tertiary)] tabular-nums">
-              {flaggedCount}{' '}
-              {lang === 'id' ? 'perlu perhatian' : 'flagged vermilion'}
+              {flaggedCount} {lang === 'id' ? 'perlu perhatian' : 'flagged vermilion'}
             </span>
           </>
         )}

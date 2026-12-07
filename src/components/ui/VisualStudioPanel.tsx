@@ -1,12 +1,5 @@
 import React, { useRef, useState } from 'react';
-import {
-  Check,
-  RotateCcw,
-  Sparkles,
-  Trash2,
-  Type,
-  Upload,
-} from 'lucide-react';
+import { Check, RotateCcw, Sparkles, Trash2, Type, Upload } from 'lucide-react';
 import {
   ACCENT_PRESETS,
   CornerRadiusPreset,
@@ -26,13 +19,8 @@ interface VisualStudioPanelProps {
 }
 
 export const VisualStudioPanel: React.FC<VisualStudioPanelProps> = ({ lang, onNotify }) => {
-  const {
-    settings,
-    updateSettings,
-    uploadCustomFont,
-    clearCustomFont,
-    resetVisualStudio,
-  } = useVisualStudio();
+  const { settings, updateSettings, uploadCustomFont, clearCustomFont, resetVisualStudio } =
+    useVisualStudio();
 
   const displayInputRef = useRef<HTMLInputElement | null>(null);
   const bodyInputRef = useRef<HTMLInputElement | null>(null);
@@ -73,7 +61,9 @@ export const VisualStudioPanel: React.FC<VisualStudioPanelProps> = ({ lang, onNo
         <div>
           <h3 className="text-xs font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
-            <span>{lang === 'id' ? 'Studio Visual & Tipografi' : 'Visual & Typography Studio'}</span>
+            <span>
+              {lang === 'id' ? 'Studio Visual & Tipografi' : 'Visual & Typography Studio'}
+            </span>
           </h3>
           <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">
             {lang === 'id'
@@ -166,7 +156,11 @@ export const VisualStudioPanel: React.FC<VisualStudioPanelProps> = ({ lang, onNo
           <div>
             <p className="text-xs font-semibold text-[var(--text-primary)] flex items-center gap-1.5">
               <Type className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
-              <span>{lang === 'id' ? 'Pasangan Font & Unggah Font Kustom' : 'Font Pairing & Custom Font Files'}</span>
+              <span>
+                {lang === 'id'
+                  ? 'Pasangan Font & Unggah Font Kustom'
+                  : 'Font Pairing & Custom Font Files'}
+              </span>
             </p>
             <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">
               {lang === 'id'
@@ -194,7 +188,9 @@ export const VisualStudioPanel: React.FC<VisualStudioPanelProps> = ({ lang, onNo
                   <span className="text-xs font-semibold text-[var(--text-primary)] truncate">
                     {pair.name}
                   </span>
-                  {isSelected && <Check className="w-3.5 h-3.5 text-[var(--accent-primary)] shrink-0" />}
+                  {isSelected && (
+                    <Check className="w-3.5 h-3.5 text-[var(--accent-primary)] shrink-0" />
+                  )}
                 </div>
                 <p
                   className="text-base text-[var(--text-primary)] mt-1.5 truncate"
@@ -219,14 +215,16 @@ export const VisualStudioPanel: React.FC<VisualStudioPanelProps> = ({ lang, onNo
           <div className="p-3 rounded-[var(--radius-control)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-between gap-2">
             <div className="min-w-0">
               <p className="text-[11px] font-semibold text-[var(--text-primary)]">
-                {lang === 'id' ? 'Font UI / Body (Timeless Sans)' : 'UI / Body Font (Timeless Sans)'}
+                {lang === 'id'
+                  ? 'Font UI / Body (Timeless Sans)'
+                  : 'UI / Body Font (Timeless Sans)'}
               </p>
               <p className="text-[10px] text-[var(--text-secondary)] truncate mt-0.5">
                 {settings.customBodyFont
                   ? settings.customBodyFont.fileName
                   : lang === 'id'
-                  ? 'Belum ada file — mendukung .woff2, .ttf, .otf'
-                  : 'No file loaded — accepts .woff2, .ttf, .otf'}
+                    ? 'Belum ada file — mendukung .woff2, .ttf, .otf'
+                    : 'No file loaded — accepts .woff2, .ttf, .otf'}
               </p>
             </div>
             <div className="flex items-center gap-1 shrink-0">
@@ -271,8 +269,8 @@ export const VisualStudioPanel: React.FC<VisualStudioPanelProps> = ({ lang, onNo
                 {settings.customDisplayFont
                   ? settings.customDisplayFont.fileName
                   : lang === 'id'
-                  ? 'Belum ada file — mendukung .woff2, .ttf, .otf'
-                  : 'No file loaded — accepts .woff2, .ttf, .otf'}
+                    ? 'Belum ada file — mendukung .woff2, .ttf, .otf'
+                    : 'No file loaded — accepts .woff2, .ttf, .otf'}
               </p>
             </div>
             <div className="flex items-center gap-1 shrink-0">
@@ -342,9 +340,7 @@ export const VisualStudioPanel: React.FC<VisualStudioPanelProps> = ({ lang, onNo
               <button
                 key={preset.id}
                 type="button"
-                onClick={() =>
-                  updateSettings({ accentPresetId: preset.id, customAccentHex: null })
-                }
+                onClick={() => updateSettings({ accentPresetId: preset.id, customAccentHex: null })}
                 className={`p-2 rounded-[var(--radius-control)] border text-left transition-all tactile-press flex items-center gap-2 ${
                   active
                     ? 'border-[var(--accent-6)] bg-[var(--accent-tint)]'
@@ -469,7 +465,9 @@ export const VisualStudioPanel: React.FC<VisualStudioPanelProps> = ({ lang, onNo
             />
           </div>
 
-          <div className={`space-y-2.5 ${!settings.ditherEnabled ? 'opacity-45 pointer-events-none' : ''}`}>
+          <div
+            className={`space-y-2.5 ${!settings.ditherEnabled ? 'opacity-45 pointer-events-none' : ''}`}
+          >
             <div className="space-y-1">
               <div className="flex items-center justify-between text-[11px]">
                 <span className="text-[var(--text-secondary)]">

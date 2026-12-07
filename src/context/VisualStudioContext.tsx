@@ -68,7 +68,8 @@ export const FONT_PAIRS: FontPairDefinition[] = [
     name: 'Timeless Sans + Bobby Jones Soft',
     subtitle: 'Default studio pair · Warm geometric UI + friendly rounded display',
     displayStack: '"Bobby Jones Soft", "Fredoka", "Plus Jakarta Sans", sans-serif',
-    bodyStack: '"Timeless Sans", "DM Sans", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif',
+    bodyStack:
+      '"Timeless Sans", "DM Sans", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif',
     previewDisplay: 'Totale Traxs Studio',
     previewBody: 'Timeless Sans clarity for schedules, WBS codes, and daily focus.',
   },
@@ -77,7 +78,8 @@ export const FONT_PAIRS: FontPairDefinition[] = [
     name: 'Timeless Sans + CC Evil Doings',
     subtitle: 'Expressive studio pair · Sharp sans body + bold hand-inked display',
     displayStack: '"CC Evil Doings", "Bangers", "Fredoka", cursive, sans-serif',
-    bodyStack: '"Timeless Sans", "DM Sans", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif',
+    bodyStack:
+      '"Timeless Sans", "DM Sans", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif',
     previewDisplay: 'Totale Traxs Studio',
     previewBody: 'Punchy comic-ink display paired with clean Timeless Sans body.',
   },
@@ -300,16 +302,13 @@ export const VisualStudioProvider: React.FC<{ children: React.ReactNode }> = ({ 
       const isDark = root.classList.contains('dark');
 
       // 1. Typography tokens
-      const basePair =
-        FONT_PAIRS.find((p) => p.id === settings.fontPair) || FONT_PAIRS[0];
-      const displayStack =
-        settings.customDisplayFont
-          ? `"${settings.customDisplayFont.familyName}", ${basePair.displayStack}`
-          : basePair.displayStack;
-      const bodyStack =
-        settings.customBodyFont
-          ? `"${settings.customBodyFont.familyName}", ${basePair.bodyStack}`
-          : basePair.bodyStack;
+      const basePair = FONT_PAIRS.find((p) => p.id === settings.fontPair) || FONT_PAIRS[0];
+      const displayStack = settings.customDisplayFont
+        ? `"${settings.customDisplayFont.familyName}", ${basePair.displayStack}`
+        : basePair.displayStack;
+      const bodyStack = settings.customBodyFont
+        ? `"${settings.customBodyFont.familyName}", ${basePair.bodyStack}`
+        : basePair.bodyStack;
 
       root.style.setProperty('--font-display', displayStack);
       root.style.setProperty('--font-ui', bodyStack);
@@ -320,8 +319,8 @@ export const VisualStudioProvider: React.FC<{ children: React.ReactNode }> = ({ 
       const activeAccentHex = settings.customAccentHex
         ? settings.customAccentHex
         : isDark
-        ? preset.darkHex
-        : preset.lightHex;
+          ? preset.darkHex
+          : preset.lightHex;
       const [r, g, b] = hexToRgb(activeAccentHex);
       const hoverHex = isDark
         ? adjustHexBrightness(activeAccentHex, 1.15)
@@ -343,11 +342,7 @@ export const VisualStudioProvider: React.FC<{ children: React.ReactNode }> = ({ 
 
       // 3. UI Scale & Density
       const densityScale =
-        settings.uiDensity === 'compact'
-          ? 0.94
-          : settings.uiDensity === 'spacious'
-          ? 1.05
-          : 1;
+        settings.uiDensity === 'compact' ? 0.94 : settings.uiDensity === 'spacious' ? 1.05 : 1;
       root.style.setProperty('--text-body', `${settings.baseFontSize}px`);
       root.style.setProperty('--ui-density-scale', String(densityScale));
       root.dataset.density = settings.uiDensity;
@@ -392,8 +387,7 @@ export const VisualStudioProvider: React.FC<{ children: React.ReactNode }> = ({ 
         throw new Error('Please upload a .woff2, .woff, .ttf, or .otf font file.');
       }
       const buffer = await file.arrayBuffer();
-      const familyName =
-        slot === 'display' ? 'TotaleCustomDisplay' : 'TotaleCustomBody';
+      const familyName = slot === 'display' ? 'TotaleCustomDisplay' : 'TotaleCustomBody';
       await registerFontFaceBuffer(familyName, buffer);
       await saveFontBinary({
         slot,
@@ -412,9 +406,7 @@ export const VisualStudioProvider: React.FC<{ children: React.ReactNode }> = ({ 
 
       setSettings((prev) => ({
         ...prev,
-        ...(slot === 'display'
-          ? { customDisplayFont: meta }
-          : { customBodyFont: meta }),
+        ...(slot === 'display' ? { customDisplayFont: meta } : { customBodyFont: meta }),
       }));
 
       return meta;
@@ -426,9 +418,7 @@ export const VisualStudioProvider: React.FC<{ children: React.ReactNode }> = ({ 
     await removeFontBinary(slot);
     setSettings((prev) => ({
       ...prev,
-      ...(slot === 'display'
-        ? { customDisplayFont: null }
-        : { customBodyFont: null }),
+      ...(slot === 'display' ? { customDisplayFont: null } : { customBodyFont: null }),
     }));
   }, []);
 
@@ -449,11 +439,7 @@ export const VisualStudioProvider: React.FC<{ children: React.ReactNode }> = ({ 
     [settings, updateSettings, uploadCustomFont, clearCustomFont, resetVisualStudio]
   );
 
-  return (
-    <VisualStudioContext.Provider value={value}>
-      {children}
-    </VisualStudioContext.Provider>
-  );
+  return <VisualStudioContext.Provider value={value}>{children}</VisualStudioContext.Provider>;
 };
 
 export function useVisualStudio(): VisualStudioContextValue {

@@ -78,7 +78,10 @@ export function addDays(dateIso: string, days: number): string {
 
 // === V2 Calendar-Aware Working Day Arithmetic ===
 
-export function isWorkingDay(dateIso: string, calendar: ProjectCalendar = DEFAULT_PROJECT_CALENDAR): boolean {
+export function isWorkingDay(
+  dateIso: string,
+  calendar: ProjectCalendar = DEFAULT_PROJECT_CALENDAR
+): boolean {
   const exc = calendar.holidays.find((h) => h.date === dateIso);
   if (exc) {
     return Boolean(exc.isWorkingOverride);
@@ -293,7 +296,12 @@ function applyConstraint(
   constraintDate: string | undefined,
   calendar: ProjectCalendar
 ): { startDate: string; endDate: string; warning?: string } {
-  if (!constraintType || constraintType === 'ASAP' || constraintType === 'ALAP' || !constraintDate) {
+  if (
+    !constraintType ||
+    constraintType === 'ASAP' ||
+    constraintType === 'ALAP' ||
+    !constraintDate
+  ) {
     return { startDate, endDate };
   }
   const dur = isMilestone ? 0 : Math.max(1, durationDays);
@@ -498,18 +506,18 @@ export function analyzeProjectSchedule(
   }
 
   // Active baseline lookup (if a named baseline snapshot is selected, use its task records)
-  const activeBaseline: BaselineSnapshot | undefined = project.baselines?.find(
-    (b) => b.id === project.activeBaselineId
-  ) || project.baselines?.[0];
-  const baselineByTaskId = new Map(
-    (activeBaseline?.tasks || []).map((bt) => [bt.taskId, bt])
-  );
+  const activeBaseline: BaselineSnapshot | undefined =
+    project.baselines?.find((b) => b.id === project.activeBaselineId) || project.baselines?.[0];
+  const baselineByTaskId = new Map((activeBaseline?.tasks || []).map((bt) => [bt.taskId, bt]));
 
   const rollupMode = rollupModeOverride || project.progressRollupMode || 'weighted';
   const progressCache = new Map<string, number>();
   const spanCache = new Map<string, { start: string; end: string }>();
 
-  function getEffectiveSpan(taskId: string, visited = new Set<string>()): { start: string; end: string } {
+  function getEffectiveSpan(
+    taskId: string,
+    visited = new Set<string>()
+  ): { start: string; end: string } {
     if (spanCache.has(taskId)) return spanCache.get(taskId)!;
     const t = byId.get(taskId)!;
     const kids = childrenMap.get(taskId) || [];
@@ -541,7 +549,8 @@ export function analyzeProjectSchedule(
     }
     visited.add(taskId);
     if (rollupMode === 'average') {
-      const avg = kids.reduce((sum, k) => sum + getEffectiveProgress(k.id, visited), 0) / kids.length;
+      const avg =
+        kids.reduce((sum, k) => sum + getEffectiveProgress(k.id, visited), 0) / kids.length;
       const rounded = Math.round(avg);
       progressCache.set(taskId, rounded);
       return rounded;
@@ -706,7 +715,8 @@ export function analyzeProjectSchedule(
     }
 
     const blockingIds = (successors.get(t.id) || []).map((s) => s.id);
-    const isBlocked = t.status === 'blocked' || (blockedByIds.length > 0 && t.status !== 'completed');
+    const isBlocked =
+      t.status === 'blocked' || (blockedByIds.length > 0 && t.status !== 'completed');
     const canStart = !isBlocked && t.status === 'not_started';
 
     const baseRecord = baselineByTaskId.get(t.id);
@@ -741,7 +751,8 @@ export function analyzeProjectSchedule(
       }
     }
 
-    const isCritical = !isSummary && activeTasks.length > 0 && totalSlack <= 0 && t.status !== 'completed';
+    const isCritical =
+      !isSummary && activeTasks.length > 0 && totalSlack <= 0 && t.status !== 'completed';
     const isNearCritical =
       !isSummary && !isCritical && totalSlack > 0 && totalSlack <= 2 && t.status !== 'completed';
     const impactsProjectEnd = isCritical || taskEf >= maxTaskEf;
@@ -761,7 +772,9 @@ export function analyzeProjectSchedule(
       constraintWarning = check.warning;
     }
     const deadlineVarianceDays = t.deadline ? diffDays(t.deadline, span.end) : undefined;
-    const deadlineViolated = Boolean(t.deadline && span.end > t.deadline && t.status !== 'completed');
+    const deadlineViolated = Boolean(
+      t.deadline && span.end > t.deadline && t.status !== 'completed'
+    );
 
     if (!isSummary) {
       if (t.status === 'completed' || effProg === 100) completedCount++;
@@ -804,7 +817,7 @@ export function analyzeProjectSchedule(
     });
   }
 
-  const leafTasks = activeTasks.filter((t) => !(childrenMap.get(t.id)?.length));
+  const leafTasks = activeTasks.filter((t) => !childrenMap.get(t.id)?.length);
   let completionPercent = project.manualProgress || 0;
   let rollupExplanation = 'Manual project progress override';
 
@@ -937,8 +950,12 @@ export function analyzeResourceWorkloads(
       assignedTaskIds.add(task.id);
       const units = explicit ? explicit.units : 100;
       const totalSpan = Math.min(180, Math.max(0, diffDays(task.startDate, task.endDate)));
-      const workDays = Math.max(1, countWorkingDaysInclusive(task.startDate, task.endDate, calendar));
-      const dailyHours = (explicit?.workHours || task.estimatedHours || workDays * calendar.hoursPerDay) / workDays;
+      const workDays = Math.max(
+        1,
+        countWorkingDaysInclusive(task.startDate, task.endDate, calendar)
+      );
+      const dailyHours =
+        (explicit?.workHours || task.estimatedHours || workDays * calendar.hoursPerDay) / workDays;
 
       for (let i = 0; i <= totalSpan; i++) {
         const dtIso = addDays(task.startDate, i);
@@ -996,8 +1013,12 @@ export function generateLevelingSuggestions(
     // Pick the overlapping task with the largest positive float (non-critical preferred)
     const candidates = firstConflictDay.taskIds
       .map((id) => byId.get(id))
-      .filter((t): t is Task => Boolean(t && t.schedulingMode !== 'manual' && t.status !== 'completed'))
-      .toSorted((a, b) => (analysisMap.get(b.id)?.floatDays ?? 0) - (analysisMap.get(a.id)?.floatDays ?? 0));
+      .filter((t): t is Task =>
+        Boolean(t && t.schedulingMode !== 'manual' && t.status !== 'completed')
+      )
+      .toSorted(
+        (a, b) => (analysisMap.get(b.id)?.floatDays ?? 0) - (analysisMap.get(a.id)?.floatDays ?? 0)
+      );
 
     if (candidates.length < 2) continue;
     const taskToShift = candidates[0];
@@ -1062,8 +1083,8 @@ export function formatPredecessorFormula(task: Task, allTasks: Task[]): string {
         d.lagDays > 0
           ? `+${d.lagDays}${d.lagUnit === 'elapsed_days' ? 'ed' : 'd'}`
           : d.lagDays < 0
-          ? `${d.lagDays}${d.lagUnit === 'elapsed_days' ? 'ed' : 'd'}`
-          : '';
+            ? `${d.lagDays}${d.lagUnit === 'elapsed_days' ? 'ed' : 'd'}`
+            : '';
       return `${ref}${d.type === 'FS' && !lag ? '' : d.type}${lag}`;
     })
     .join(', ');
@@ -1096,7 +1117,7 @@ export function parsePredecessorFormula(
   const seenPredIds = new Set<string>();
 
   for (const part of parts) {
-    const m = part.match(/^#?([a-zA-Z0-9._-]+)\s*(FS|SS|FF|SF)?\s*([+-]\s*\d+)?\s*(ed|d)?$/i);
+    const m = part.match(/^#?([a-zA-Z0-9._-]+?)\s*(FS|SS|FF|SF)?\s*(?:([+-]\s*\d+)\s*(ed|d)?)?$/i);
     if (!m) {
       return {
         links: [],
@@ -1120,7 +1141,7 @@ export function parsePredecessorFormula(
       return { links: [], error: check.reason };
     }
     seenPredIds.add(predId);
-    const type = ((m[2] || 'FS').toUpperCase() as DependencyType);
+    const type = (m[2] || 'FS').toUpperCase() as DependencyType;
     const lagDays = m[3] ? parseInt(m[3].replace(/\s+/g, ''), 10) : 0;
     const lagUnit = m[4]?.toLowerCase() === 'ed' ? 'elapsed_days' : 'working_days';
     links.push({
@@ -1221,9 +1242,7 @@ export function indentTaskInList(projectTasks: Task[], taskId: string): Task[] |
   }
   if (!newParentId) return null;
 
-  const next = projectTasks.map((t) =>
-    t.id === taskId ? { ...t, parentId: newParentId! } : t
-  );
+  const next = projectTasks.map((t) => (t.id === taskId ? { ...t, parentId: newParentId! } : t));
   return recalculateWbsAndOrder(next);
 }
 
@@ -1234,9 +1253,7 @@ export function outdentTaskInList(projectTasks: Task[], taskId: string): Task[] 
   const parent = byId.get(target.parentId);
   const nextParentId = parent?.parentId || '';
 
-  const next = projectTasks.map((t) =>
-    t.id === taskId ? { ...t, parentId: nextParentId } : t
-  );
+  const next = projectTasks.map((t) => (t.id === taskId ? { ...t, parentId: nextParentId } : t));
   return recalculateWbsAndOrder(next);
 }
 
@@ -1249,9 +1266,7 @@ export function moveTaskInOrder(
   const target = sorted.find((t) => t.id === taskId);
   if (!target) return null;
 
-  const siblings = sorted.filter(
-    (t) => t.status !== 'archived' && t.parentId === target.parentId
-  );
+  const siblings = sorted.filter((t) => t.status !== 'archived' && t.parentId === target.parentId);
   const sibIdx = siblings.findIndex((s) => s.id === taskId);
   const swapIdx = direction === 'up' ? sibIdx - 1 : sibIdx + 1;
   if (swapIdx < 0 || swapIdx >= siblings.length) return null;
@@ -1429,7 +1444,12 @@ export function runScheduleDiagnostics(
       });
     }
 
-    if (t.dependencies.length === 0 && a.blockingIds.length === 0 && active.length > 3 && !t.isMilestone) {
+    if (
+      t.dependencies.length === 0 &&
+      a.blockingIds.length === 0 &&
+      active.length > 3 &&
+      !t.isMilestone
+    ) {
       diagnostics.push({
         id: `diag_pred_${t.id}`,
         category: 'missing_predecessor',
@@ -1446,7 +1466,8 @@ export function runScheduleDiagnostics(
         category: 'unrealistic_duration',
         severity: 'medium',
         title: `Long Duration (${t.durationDays}d): ${t.wbsCode} ${t.name}`,
-        explanation: 'Tasks exceeding 90 working days should be decomposed into sub-deliverables for tracking.',
+        explanation:
+          'Tasks exceeding 90 working days should be decomposed into sub-deliverables for tracking.',
         taskId: t.id,
       });
     }
@@ -1494,7 +1515,10 @@ export function simulateWhatIf(
   const originalEndDate = originalAnalysis.health.computedEndDate;
   const origById = new Map(tasks.map((t) => [t.id, t]));
 
-  let workingTasks = tasks.map((t) => ({ ...t, dependencies: t.dependencies.map((d) => ({ ...d })) }));
+  let workingTasks = tasks.map((t) => ({
+    ...t,
+    dependencies: t.dependencies.map((d) => ({ ...d })),
+  }));
   let pivotTaskId = '';
   let summary = '';
 
@@ -1503,7 +1527,9 @@ export function simulateWhatIf(
     const t = workingTasks.find((x) => x.id === action.taskId);
     if (t) {
       const newStart = addWorkingDays(t.startDate, action.deltaDays, calendar);
-      const newEnd = t.isMilestone ? newStart : addWorkingDays(newStart, Math.max(0, t.durationDays - 1), calendar);
+      const newEnd = t.isMilestone
+        ? newStart
+        : addWorkingDays(newStart, Math.max(0, t.durationDays - 1), calendar);
       t.startDate = newStart;
       t.endDate = newEnd;
       summary = `Shift "${t.name}" by ${action.deltaDays > 0 ? `+${action.deltaDays}` : action.deltaDays} working day(s)`;
@@ -1677,7 +1703,10 @@ export function formatDurationSeconds(totalSec: number): string {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-export function formatCountdownToDate(targetDateIso: string): { label: string; isOverdue: boolean } {
+export function formatCountdownToDate(targetDateIso: string): {
+  label: string;
+  isOverdue: boolean;
+} {
   const today = todayIsoDate();
   const delta = diffDays(today, targetDateIso);
   if (delta < 0) return { label: `${Math.abs(delta)}d overdue`, isOverdue: true };

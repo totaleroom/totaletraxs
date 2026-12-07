@@ -182,7 +182,9 @@ export const CrossDeviceSyncCard: React.FC = () => {
       if (!res.ok || !data.ok) {
         setStatusNotice({
           tone: 'error',
-          text: data.error || (isId ? 'Gagal mengirim paket transit.' : 'Failed to push transit package.'),
+          text:
+            data.error ||
+            (isId ? 'Gagal mengirim paket transit.' : 'Failed to push transit package.'),
         });
         return;
       }
@@ -239,7 +241,9 @@ export const CrossDeviceSyncCard: React.FC = () => {
           tone: 'error',
           text:
             data.error ||
-            (isId ? 'Tidak ada paket menunggu di RAM relay.' : 'No pending transit bundle in relay RAM.'),
+            (isId
+              ? 'Tidak ada paket menunggu di RAM relay.'
+              : 'No pending transit bundle in relay RAM.'),
         });
         await refreshTransitStatus();
         return;
@@ -278,7 +282,10 @@ export const CrossDeviceSyncCard: React.FC = () => {
         void refreshTransitStatus();
       }
 
-      const report = compareWorkspaceSnapshots({ projects, tasks, savedAtIso: lastSavedIso }, incoming);
+      const report = compareWorkspaceSnapshots(
+        { projects, tasks, savedAtIso: lastSavedIso },
+        incoming
+      );
       const initialChoices: Record<string, 'incoming' | 'local'> = {};
       for (const c of report.conflictingProjects) {
         initialChoices[c.projectId] = c.recommendedWinner === 'local' ? 'local' : 'incoming';
@@ -370,7 +377,9 @@ export const CrossDeviceSyncCard: React.FC = () => {
       setRemainingSec(0);
       pushToast(
         isId ? 'Paket RAM dihapus' : 'RAM drop burned',
-        isId ? 'Paket transit dibersihkan dari memori VPS.' : 'Transit package cleared from VPS RAM.'
+        isId
+          ? 'Paket transit dibersihkan dari memori VPS.'
+          : 'Transit package cleared from VPS RAM.'
       );
     } finally {
       setBusyAction(null);
@@ -457,8 +466,8 @@ export const CrossDeviceSyncCard: React.FC = () => {
                     ? 'Paket dari perangkat ini sedang menunggu diambil di perangkat lain'
                     : 'Bundle from this device is waiting for your other device'
                   : isId
-                  ? `Paket masuk tersedia dari ${pendingDrop.senderDeviceLabel}`
-                  : `Incoming bundle ready from ${pendingDrop.senderDeviceLabel}`}
+                    ? `Paket masuk tersedia dari ${pendingDrop.senderDeviceLabel}`
+                    : `Incoming bundle ready from ${pendingDrop.senderDeviceLabel}`}
               </span>
             </div>
             <p className="text-[11px] text-[var(--text-secondary)] font-mono">
@@ -512,7 +521,11 @@ export const CrossDeviceSyncCard: React.FC = () => {
               className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
               aria-label="Toggle passphrase visibility"
             >
-              {showPassphrase ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              {showPassphrase ? (
+                <EyeOff className="w-3.5 h-3.5" />
+              ) : (
+                <Eye className="w-3.5 h-3.5" />
+              )}
             </button>
           </div>
         </div>
@@ -533,8 +546,8 @@ export const CrossDeviceSyncCard: React.FC = () => {
                   ? 'Mengenkripsi & Mengirim…'
                   : 'Encrypting & Pushing…'
                 : isId
-                ? 'Kirim ke Perangkat Lain'
-                : 'Push to Other Device'}
+                  ? 'Kirim ke Perangkat Lain'
+                  : 'Push to Other Device'}
             </span>
           </button>
 
@@ -553,8 +566,8 @@ export const CrossDeviceSyncCard: React.FC = () => {
                   ? 'Mengunduh & Mendekripsi…'
                   : 'Pulling & Decrypting…'
                 : isId
-                ? 'Ambil & Sinkronkan (1-Klik)'
-                : 'Pull & Sync (1-Click)'}
+                  ? 'Ambil & Sinkronkan (1-Klik)'
+                  : 'Pull & Sync (1-Click)'}
             </span>
           </button>
         </div>
@@ -567,8 +580,8 @@ export const CrossDeviceSyncCard: React.FC = () => {
             statusNotice.tone === 'error'
               ? 'border-[var(--red-6)] bg-[var(--red-2)]/60 text-[var(--red-11)]'
               : statusNotice.tone === 'success'
-              ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-              : 'border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-[var(--text-secondary)]'
+                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-surface-subtle)] text-[var(--text-secondary)]'
           }`}
         >
           <div className="flex items-start gap-2">
@@ -742,7 +755,9 @@ export const CrossDeviceSyncCard: React.FC = () => {
               className="tactile-btn-secondary px-4 py-2 text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <Replace className="w-3.5 h-3.5" />
-              <span>{isId ? 'Timpa Lokal dengan Data Masuk' : 'Overwrite Local with Incoming'}</span>
+              <span>
+                {isId ? 'Timpa Lokal dengan Data Masuk' : 'Overwrite Local with Incoming'}
+              </span>
             </button>
 
             <button

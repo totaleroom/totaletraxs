@@ -37,24 +37,22 @@ export const DEFAULT_WORK_ITEM_COLUMN_ORDER: WorkItemColumnKey[] = [
   'notes',
 ];
 
-export const WORK_ITEM_COLUMNS_META: Record<
-  WorkItemColumnKey,
-  { label: string; labelId: string }
-> = {
-  wbs: { label: 'WBS', labelId: 'Kode WBS' },
-  mode: { label: 'Mode', labelId: 'Mode Jadwal' },
-  priority: { label: 'Priority', labelId: 'Prioritas' },
-  duration: { label: 'Duration', labelId: 'Durasi' },
-  start: { label: 'Start Date', labelId: 'Tanggal Mulai' },
-  finish: { label: 'Finish Date', labelId: 'Tanggal Selesai' },
-  predecessors: { label: 'Predecessors', labelId: 'Predecessor' },
-  constraint: { label: 'Constraint', labelId: 'Batasan (Constraint)' },
-  slack: { label: 'Slack', labelId: 'Slack / Float' },
-  progress: { label: '% Done', labelId: '% Selesai' },
-  hours: { label: 'Hours', labelId: 'Jam Kerja' },
-  assignee: { label: 'Assignee', labelId: 'PIC' },
-  notes: { label: 'Notes', labelId: 'Catatan (Notes)' },
-};
+export const WORK_ITEM_COLUMNS_META: Record<WorkItemColumnKey, { label: string; labelId: string }> =
+  {
+    wbs: { label: 'WBS', labelId: 'Kode WBS' },
+    mode: { label: 'Mode', labelId: 'Mode Jadwal' },
+    priority: { label: 'Priority', labelId: 'Prioritas' },
+    duration: { label: 'Duration', labelId: 'Durasi' },
+    start: { label: 'Start Date', labelId: 'Tanggal Mulai' },
+    finish: { label: 'Finish Date', labelId: 'Tanggal Selesai' },
+    predecessors: { label: 'Predecessors', labelId: 'Predecessor' },
+    constraint: { label: 'Constraint', labelId: 'Batasan (Constraint)' },
+    slack: { label: 'Slack', labelId: 'Slack / Float' },
+    progress: { label: '% Done', labelId: '% Selesai' },
+    hours: { label: 'Hours', labelId: 'Jam Kerja' },
+    assignee: { label: 'Assignee', labelId: 'PIC' },
+    notes: { label: 'Notes', labelId: 'Catatan (Notes)' },
+  };
 
 export const DEFAULT_DISPLAY_OPTIONS: DisplayOptions = {
   groupBy: 'none',
@@ -291,9 +289,7 @@ export const DisplayOptionsPopover: React.FC<DisplayOptionsPopoverProps> = ({
   const hiddenSet = new Set(hiddenColumns);
   const visibleCount = columnOrder.length - hiddenSet.size;
 
-  const isOrderCustom = columnOrder.some(
-    (col, idx) => col !== DEFAULT_WORK_ITEM_COLUMN_ORDER[idx]
-  );
+  const isOrderCustom = columnOrder.some((col, idx) => col !== DEFAULT_WORK_ITEM_COLUMN_ORDER[idx]);
 
   const isCustomized =
     normalized.groupBy !== DEFAULT_DISPLAY_OPTIONS.groupBy ||
@@ -304,9 +300,7 @@ export const DisplayOptionsPopover: React.FC<DisplayOptionsPopoverProps> = ({
 
   const toggleColumn = (col: WorkItemColumnKey) => {
     const isHidden = hiddenSet.has(col);
-    const nextHidden = isHidden
-      ? hiddenColumns.filter((c) => c !== col)
-      : [...hiddenColumns, col];
+    const nextHidden = isHidden ? hiddenColumns.filter((c) => c !== col) : [...hiddenColumns, col];
     onChange({
       ...normalized,
       hiddenWorkItemColumns: nextHidden,
@@ -351,9 +345,7 @@ export const DisplayOptionsPopover: React.FC<DisplayOptionsPopoverProps> = ({
         </label>
         <select
           value={normalized.groupBy}
-          onChange={(e) =>
-            onChange({ ...normalized, groupBy: e.target.value as DisplayGroupBy })
-          }
+          onChange={(e) => onChange({ ...normalized, groupBy: e.target.value as DisplayGroupBy })}
           className="tactile-well h-[30px] px-2.5 text-xs"
         >
           {GROUP_OPTIONS.map((g) => (
@@ -371,9 +363,7 @@ export const DisplayOptionsPopover: React.FC<DisplayOptionsPopoverProps> = ({
         </label>
         <select
           value={normalized.orderBy}
-          onChange={(e) =>
-            onChange({ ...normalized, orderBy: e.target.value as DisplayOrderBy })
-          }
+          onChange={(e) => onChange({ ...normalized, orderBy: e.target.value as DisplayOrderBy })}
           className="tactile-well h-[30px] px-2.5 text-xs"
         >
           {ORDER_OPTIONS.map((o) => (
@@ -443,7 +433,8 @@ export const DisplayOptionsPopover: React.FC<DisplayOptionsPopoverProps> = ({
                 }}
                 onDrop={(e) => {
                   e.preventDefault();
-                  const source = (dragCol || e.dataTransfer.getData('text/plain')) as WorkItemColumnKey;
+                  const source = (dragCol ||
+                    e.dataTransfer.getData('text/plain')) as WorkItemColumnKey;
                   if (source && WORK_ITEM_COLUMNS_META[source]) {
                     reorderColumnsByDrop(source, col);
                   }
@@ -458,10 +449,10 @@ export const DisplayOptionsPopover: React.FC<DisplayOptionsPopoverProps> = ({
                   isOver
                     ? 'border-[var(--accent-primary)] bg-[var(--accent-tint)]'
                     : isDragging
-                    ? 'border-[var(--border-subtle)] bg-[var(--bg-surface-hover)] opacity-55'
-                    : isVisible
-                    ? 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
-                    : 'border-transparent bg-[var(--bg-surface-subtle)] opacity-70'
+                      ? 'border-[var(--border-subtle)] bg-[var(--bg-surface-hover)] opacity-55'
+                      : isVisible
+                        ? 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
+                        : 'border-transparent bg-[var(--bg-surface-subtle)] opacity-70'
                 }`}
               >
                 <div className="flex items-center gap-1.5 min-w-0 flex-1">

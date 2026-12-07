@@ -1,14 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import {
-  ChevronDown,
-  ChevronRight,
-  Copy,
-  Diamond,
-  Pause,
-  Play,
-  Plus,
-  Trash2,
-} from 'lucide-react';
+import { ChevronDown, ChevronRight, Copy, Diamond, Pause, Play, Plus, Trash2 } from 'lucide-react';
 import {
   PriorityLevel,
   Project,
@@ -261,7 +252,9 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
                     type="button"
                     onClick={() => setSortBy(sortBy === 'start' ? 'end' : 'start')}
                     className={`hover:text-[var(--text-primary)] ${
-                      sortBy === 'start' || sortBy === 'end' ? 'text-[var(--text-primary)] underline' : ''
+                      sortBy === 'start' || sortBy === 'end'
+                        ? 'text-[var(--text-primary)] underline'
+                        : ''
                     }`}
                   >
                     Schedule
@@ -308,7 +301,9 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
                           <button
                             type="button"
                             onClick={() => toggleCollapse(task.id)}
-                            aria-label={collapsedIds.has(task.id) ? 'Expand group' : 'Collapse group'}
+                            aria-label={
+                              collapsedIds.has(task.id) ? 'Expand group' : 'Collapse group'
+                            }
                             className="mt-0.5 p-0.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
                           >
                             {collapsedIds.has(task.id) ? (
@@ -326,7 +321,9 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
                             type="button"
                             onClick={() => onSelectTask(task)}
                             className={`text-left text-sm leading-snug hover:text-[var(--accent-primary)] transition-colors flex items-center gap-1.5 ${
-                              isSummary ? 'font-semibold text-[var(--text-primary)]' : 'font-medium text-[var(--text-primary)]'
+                              isSummary
+                                ? 'font-semibold text-[var(--text-primary)]'
+                                : 'font-medium text-[var(--text-primary)]'
                             }`}
                           >
                             {task.isMilestone && (
@@ -350,7 +347,9 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
                             {analysis?.isCritical && (
                               <>
                                 <span aria-hidden="true">·</span>
-                                <span className="text-[var(--accent-primary)] font-medium">Critical path</span>
+                                <span className="text-[var(--accent-primary)] font-medium">
+                                  Critical path
+                                </span>
                               </>
                             )}
                             {analysis?.isDelayed && (
@@ -424,7 +423,13 @@ export const TaskListView: React.FC<TaskListViewProps> = ({
                       <div className="text-[11px] font-mono tabular-nums text-[var(--text-secondary)]">
                         {task.isMilestone ? 'Milestone' : `${task.durationDays}d`}
                         <span className="mx-1.5">·</span>
-                        <span className={countdown.isOverdue && task.status !== 'completed' ? 'text-red-600 dark:text-red-400' : ''}>
+                        <span
+                          className={
+                            countdown.isOverdue && task.status !== 'completed'
+                              ? 'text-red-600 dark:text-red-400'
+                              : ''
+                          }
+                        >
                           {task.status === 'completed' ? 'Done' : countdown.label}
                         </span>
                       </div>

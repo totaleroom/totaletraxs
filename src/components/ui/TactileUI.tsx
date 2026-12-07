@@ -38,10 +38,8 @@ const VARIANT_CLASSES: Record<TactileButtonVariant, string> = {
     'tactile-press rounded-[6px] bg-[var(--accent-tint)] text-[var(--accent-primary)] border border-[var(--accent-6)] font-medium hover:brightness-[0.98]',
   ghost:
     'tactile-press rounded-[6px] bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--ink-3)] font-medium',
-  icon:
-    'tactile-press rounded-[6px] bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--ink-3)]',
-  destructive:
-    'tactile-btn-secondary text-[var(--red-11)] hover:bg-[var(--red-3)] font-medium',
+  icon: 'tactile-press rounded-[6px] bg-transparent text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--ink-3)]',
+  destructive: 'tactile-btn-secondary text-[var(--red-11)] hover:bg-[var(--red-3)] font-medium',
   'destructive-confirm':
     'tactile-press rounded-[6px] bg-[var(--red-9)] text-white font-semibold hover:opacity-95 shadow-xs',
 };
@@ -94,7 +92,11 @@ export function TactileSegmented<T extends string>({
   iconOnly = false,
 }: TactileSegmentedProps<T>) {
   const heightCls =
-    size === 'xs' ? 'h-[26px] text-[11px]' : size === 'md' ? 'h-[32px] text-xs' : 'h-[28px] text-[11px]';
+    size === 'xs'
+      ? 'h-[26px] text-[11px]'
+      : size === 'md'
+        ? 'h-[32px] text-xs'
+        : 'h-[28px] text-[11px]';
 
   return (
     <div
@@ -102,7 +104,9 @@ export function TactileSegmented<T extends string>({
       className={`p-[3px] rounded-[7px] bg-[var(--ink-3)] border border-[var(--border-subtle)]/70 ${
         fullWidth ? 'grid w-full' : 'inline-flex items-center'
       } ${className}`}
-      style={fullWidth ? { gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` } : undefined}
+      style={
+        fullWidth ? { gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` } : undefined
+      }
     >
       {options.map((opt) => {
         const active = value === opt.value;
@@ -147,11 +151,9 @@ export function TactileSegmented<T extends string>({
  * Shared class strings for sunken DieCut.Room input wells so form controls stay uniform
  * across both standalone TactileInputWell wrappers and raw inputs.
  */
-export const TACTILE_WELL_INPUT =
-  'tactile-well w-full h-[34px] px-3 text-[var(--text-field)]';
+export const TACTILE_WELL_INPUT = 'tactile-well w-full h-[34px] px-3 text-[var(--text-field)]';
 
-export const TACTILE_WELL_COMPACT =
-  'tactile-well w-full h-[30px] px-2.5 text-xs';
+export const TACTILE_WELL_COMPACT = 'tactile-well w-full h-[30px] px-2.5 text-xs';
 
 export const TACTILE_WELL_TEXTAREA =
   'tactile-well w-full px-3 py-2 text-[var(--text-field)] leading-relaxed';
@@ -188,9 +190,12 @@ export const TactileSelectWell = React.forwardRef<
 ));
 TactileSelectWell.displayName = 'TactileSelectWell';
 
-export const TactileCard: React.FC<
-  React.HTMLAttributes<HTMLDivElement> & { padded?: boolean }
-> = ({ padded = false, className = '', children, ...props }) => (
+export const TactileCard: React.FC<React.HTMLAttributes<HTMLDivElement> & { padded?: boolean }> = ({
+  padded = false,
+  className = '',
+  children,
+  ...props
+}) => (
   <div className={`tactile-card ${padded ? 'p-5' : ''} ${className}`} {...props}>
     {children}
   </div>

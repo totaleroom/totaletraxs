@@ -48,10 +48,10 @@ export const Tooltip: React.FC<TooltipProps> = ({
     side === 'right'
       ? '-translate-y-1/2'
       : side === 'left'
-      ? '-translate-x-full -translate-y-1/2'
-      : side === 'bottom'
-      ? '-translate-x-1/2'
-      : '-translate-x-1/2 -translate-y-full';
+        ? '-translate-x-full -translate-y-1/2'
+        : side === 'bottom'
+          ? '-translate-x-1/2'
+          : '-translate-x-1/2 -translate-y-full';
 
   return (
     <span

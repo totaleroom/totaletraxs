@@ -18,18 +18,8 @@ import {
 } from 'lucide-react';
 import { Project, Task } from '../types/project';
 import { useWorkspace } from '../context/WorkspaceContext';
-import {
-  addDays,
-  formatCountdownToDate,
-  formatShortDate,
-  todayIsoDate,
-} from '../lib/scheduler';
-import {
-  AsciiProgress,
-  AsciiSkeleton,
-  PriorityText,
-  StatusText,
-} from './ui/EditorialPrimitives';
+import { addDays, formatCountdownToDate, formatShortDate, todayIsoDate } from '../lib/scheduler';
+import { AsciiProgress, AsciiSkeleton, PriorityText, StatusText } from './ui/EditorialPrimitives';
 import { DitherSurface } from './ui/DitherSurface';
 import { HoverProjectPreview, KineticNumber, StippleEmptyState } from './ui/KineticPrimitives';
 import { OrbitMap } from './ui/OrbitMap';
@@ -51,7 +41,10 @@ type DrilldownKind =
   | 'delayed_tasks';
 
 interface OverviewPageProps {
-  onOpenProject: (projectId: string, initialView?: 'list' | 'board' | 'gantt' | 'calendar' | 'timeline') => void;
+  onOpenProject: (
+    projectId: string,
+    initialView?: 'list' | 'board' | 'gantt' | 'calendar' | 'timeline'
+  ) => void;
   onSelectTask: (task: Task) => void;
   onOpenImport: () => void;
   onCreateNewProject: () => void;
@@ -97,15 +90,9 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
     setProjectContext({ projectId, x: e.clientX, y: e.clientY });
   };
 
-  const activeProjects = useMemo(
-    () => projects.filter((p) => p.status !== 'archived'),
-    [projects]
-  );
+  const activeProjects = useMemo(() => projects.filter((p) => p.status !== 'archived'), [projects]);
 
-  const projectById = useMemo(
-    () => new Map(projects.map((p) => [p.id, p])),
-    [projects]
-  );
+  const projectById = useMemo(() => new Map(projects.map((p) => [p.id, p])), [projects]);
 
   // Aggregate real actionable portfolio stats
   const summary = useMemo(() => {
@@ -138,13 +125,13 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
       totalLeafTasks > 0
         ? Math.round(weightedSum / Math.max(1, totalLeafTasks))
         : activeProjects.length > 0
-        ? Math.round(
-            activeProjects.reduce(
-              (s, p) => s + (projectHealthMap.get(p.id)?.completionPercent ?? 0),
-              0
-            ) / activeProjects.length
-          )
-        : 0;
+          ? Math.round(
+              activeProjects.reduce(
+                (s, p) => s + (projectHealthMap.get(p.id)?.completionPercent ?? 0),
+                0
+              ) / activeProjects.length
+            )
+          : 0;
 
     return {
       activeCount: activeProjects.length,
@@ -207,7 +194,9 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
   const drilldownItems = useMemo(() => {
     if (!drilldown) return [];
     if (drilldown === 'completed_tasks') {
-      return enrichedLeafTasks.filter(({ task }) => task.status === 'completed' || task.progress === 100);
+      return enrichedLeafTasks.filter(
+        ({ task }) => task.status === 'completed' || task.progress === 100
+      );
     }
     if (drilldown === 'in_progress_tasks') {
       return enrichedLeafTasks.filter(
@@ -253,10 +242,10 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
         currentHour < 11
           ? 'Selamat pagi'
           : currentHour < 15
-          ? 'Selamat siang'
-          : currentHour < 19
-          ? 'Selamat sore'
-          : 'Selamat malam';
+            ? 'Selamat siang'
+            : currentHour < 19
+              ? 'Selamat sore'
+              : 'Selamat malam';
       return name ? `${part}, ${name}.` : `${part}, Studio.`;
     }
     const part =
@@ -373,7 +362,9 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
 
           <button
             type="button"
-            onClick={() => setDrilldown(drilldown === 'at_risk_projects' ? null : 'at_risk_projects')}
+            onClick={() =>
+              setDrilldown(drilldown === 'at_risk_projects' ? null : 'at_risk_projects')
+            }
             className={`p-4 text-left transition-colors hover:bg-[var(--bg-surface-hover)] ${
               drilldown === 'at_risk_projects' ? 'bg-[var(--accent-tint)]' : ''
             }`}
@@ -397,7 +388,9 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
 
           <button
             type="button"
-            onClick={() => setDrilldown(drilldown === 'in_progress_tasks' ? null : 'in_progress_tasks')}
+            onClick={() =>
+              setDrilldown(drilldown === 'in_progress_tasks' ? null : 'in_progress_tasks')
+            }
             className={`p-4 text-left transition-colors hover:bg-[var(--bg-surface-hover)] ${
               drilldown === 'in_progress_tasks' ? 'bg-[var(--accent-tint)]' : ''
             }`}
@@ -468,7 +461,8 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
             <div className="flex items-center justify-between pb-3 border-b border-[var(--border-subtle)]">
               <h2 className="text-sm font-semibold text-[var(--text-primary)]">
                 {drilldown === 'active_projects' && 'All Active Projects'}
-                {drilldown === 'at_risk_projects' && 'Projects Requiring Attention (At Risk / Overdue)'}
+                {drilldown === 'at_risk_projects' &&
+                  'Projects Requiring Attention (At Risk / Overdue)'}
                 {drilldown === 'completed_tasks' && 'Completed Activities'}
                 {drilldown === 'in_progress_tasks' && 'Activities Currently In Progress'}
                 {drilldown === 'blocked_tasks' && 'Dependency-Blocked Activities'}
@@ -486,7 +480,9 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
 
             {drilldown === 'active_projects' || drilldown === 'at_risk_projects' ? (
               drilldownProjects.length === 0 ? (
-                <p className="py-6 text-xs text-[var(--text-secondary)]">No projects in this category.</p>
+                <p className="py-6 text-xs text-[var(--text-secondary)]">
+                  No projects in this category.
+                </p>
               ) : (
                 <div className="divide-y divide-[var(--border-subtle)] mt-2">
                   {drilldownProjects.map((p) => {
@@ -517,7 +513,12 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
                           </p>
                         </div>
                         <div className="flex items-center gap-4 shrink-0">
-                          <AsciiProgress percent={h?.completionPercent ?? 0} slots={8} showBar={false} compact />
+                          <AsciiProgress
+                            percent={h?.completionPercent ?? 0}
+                            slots={8}
+                            showBar={false}
+                            compact
+                          />
                           <button
                             type="button"
                             onClick={() => onOpenProject(p.id, 'gantt')}
@@ -532,7 +533,9 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
                 </div>
               )
             ) : drilldownItems.length === 0 ? (
-              <p className="py-6 text-xs text-[var(--text-secondary)]">No activities currently match this filter.</p>
+              <p className="py-6 text-xs text-[var(--text-secondary)]">
+                No activities currently match this filter.
+              </p>
             ) : (
               <div className="divide-y divide-[var(--border-subtle)] mt-2">
                 {drilldownItems.map(({ task, project, analysis }) => (
@@ -637,7 +640,9 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
                         {analysis?.isDelayed && (
                           <>
                             <span aria-hidden="true">·</span>
-                            <span className="text-red-600 dark:text-red-400 font-medium">Delayed</span>
+                            <span className="text-red-600 dark:text-red-400 font-medium">
+                              Delayed
+                            </span>
                           </>
                         )}
                         {analysis?.isBlocked && (
@@ -649,7 +654,9 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
                         {analysis?.isCritical && (
                           <>
                             <span aria-hidden="true">·</span>
-                            <span className="text-[var(--accent-primary)] font-medium">Critical path</span>
+                            <span className="text-[var(--accent-primary)] font-medium">
+                              Critical path
+                            </span>
                           </>
                         )}
                       </div>
@@ -670,7 +677,9 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
                       <PriorityText priority={task.priority} />
                       <span
                         className={`font-mono text-xs tabular-nums ${
-                          countdown.isOverdue ? 'text-red-600 dark:text-red-400 font-medium' : 'text-[var(--text-secondary)]'
+                          countdown.isOverdue
+                            ? 'text-red-600 dark:text-red-400 font-medium'
+                            : 'text-[var(--text-secondary)]'
                         }`}
                       >
                         {countdown.label}
@@ -702,78 +711,81 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
             </div>
           )}
         </section>
-
       </div>
 
       {/* Milestones & Studio Log Strip */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <section className="tactile-card p-5">
-            <div className="flex items-center justify-between pb-3 border-b border-[var(--border-subtle)]">
-              <h2 className="text-sm font-semibold text-[var(--text-primary)]">Upcoming Milestones</h2>
-              <span className="font-mono text-xs text-[var(--text-tertiary)]">
-                {upcomingMilestones.length}
-              </span>
-            </div>
-            {upcomingMilestones.length === 0 ? (
-              <p className="py-5 text-xs text-[var(--text-secondary)]">No upcoming milestones.</p>
-            ) : (
-              <div className="divide-y divide-[var(--border-subtle)] mt-1">
-                {upcomingMilestones.map(({ task, project }) => {
-                  const cd = formatCountdownToDate(task.endDate);
-                  return (
-                    <button
-                      key={task.id}
-                      type="button"
-                      onClick={() => onSelectTask(task)}
-                      className="w-full py-3 text-left flex items-start justify-between gap-3 hover:text-[var(--accent-primary)]"
-                    >
-                      <div className="flex items-start gap-2 min-w-0">
-                        <Diamond className="w-3.5 h-3.5 mt-0.5 text-[var(--accent-primary)] shrink-0 fill-[var(--accent-primary)]/15" />
-                        <div className="min-w-0">
-                          <p className="text-xs font-semibold text-[var(--text-primary)] truncate">
-                            {task.name}
-                          </p>
-                          <p className="text-[11px] text-[var(--text-secondary)] truncate mt-0.5">
-                            {project.name}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="text-right shrink-0">
-                        <p className="font-mono text-xs text-[var(--text-primary)] tabular-nums">
-                          {formatShortDate(task.endDate)}
-                        </p>
-                        <p
-                          className={`font-mono text-[10px] tabular-nums ${
-                            cd.isOverdue ? 'text-red-600 dark:text-red-400' : 'text-[var(--text-secondary)]'
-                          }`}
-                        >
-                          {cd.label}
-                        </p>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-
-          <section className="tactile-card p-5">
-            <div className="flex items-center justify-between pb-3 border-b border-[var(--border-subtle)]">
-              <h2 className="text-sm font-semibold text-[var(--text-primary)]">Recent Activity</h2>
-              <span className="font-mono text-xs text-[var(--text-tertiary)]">Latest</span>
-            </div>
+        <section className="tactile-card p-5">
+          <div className="flex items-center justify-between pb-3 border-b border-[var(--border-subtle)]">
+            <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+              Upcoming Milestones
+            </h2>
+            <span className="font-mono text-xs text-[var(--text-tertiary)]">
+              {upcomingMilestones.length}
+            </span>
+          </div>
+          {upcomingMilestones.length === 0 ? (
+            <p className="py-5 text-xs text-[var(--text-secondary)]">No upcoming milestones.</p>
+          ) : (
             <div className="divide-y divide-[var(--border-subtle)] mt-1">
-              {activityLogs.slice(0, 5).map((log) => (
-                <div key={log.id} className="py-3">
-                  <p className="text-xs text-[var(--text-primary)] leading-relaxed">{log.summary}</p>
-                  <p className="mt-1 text-[11px] text-[var(--text-secondary)] font-mono">
-                    {log.actorName} · {new Date(log.createdAtIso).toLocaleDateString()}
-                  </p>
-                </div>
-              ))}
+              {upcomingMilestones.map(({ task, project }) => {
+                const cd = formatCountdownToDate(task.endDate);
+                return (
+                  <button
+                    key={task.id}
+                    type="button"
+                    onClick={() => onSelectTask(task)}
+                    className="w-full py-3 text-left flex items-start justify-between gap-3 hover:text-[var(--accent-primary)]"
+                  >
+                    <div className="flex items-start gap-2 min-w-0">
+                      <Diamond className="w-3.5 h-3.5 mt-0.5 text-[var(--accent-primary)] shrink-0 fill-[var(--accent-primary)]/15" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-[var(--text-primary)] truncate">
+                          {task.name}
+                        </p>
+                        <p className="text-[11px] text-[var(--text-secondary)] truncate mt-0.5">
+                          {project.name}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p className="font-mono text-xs text-[var(--text-primary)] tabular-nums">
+                        {formatShortDate(task.endDate)}
+                      </p>
+                      <p
+                        className={`font-mono text-[10px] tabular-nums ${
+                          cd.isOverdue
+                            ? 'text-red-600 dark:text-red-400'
+                            : 'text-[var(--text-secondary)]'
+                        }`}
+                      >
+                        {cd.label}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
             </div>
-          </section>
-        </div>
+          )}
+        </section>
+
+        <section className="tactile-card p-5">
+          <div className="flex items-center justify-between pb-3 border-b border-[var(--border-subtle)]">
+            <h2 className="text-sm font-semibold text-[var(--text-primary)]">Recent Activity</h2>
+            <span className="font-mono text-xs text-[var(--text-tertiary)]">Latest</span>
+          </div>
+          <div className="divide-y divide-[var(--border-subtle)] mt-1">
+            {activityLogs.slice(0, 5).map((log) => (
+              <div key={log.id} className="py-3">
+                <p className="text-xs text-[var(--text-primary)] leading-relaxed">{log.summary}</p>
+                <p className="mt-1 text-[11px] text-[var(--text-secondary)] font-mono">
+                  {log.actorName} · {new Date(log.createdAtIso).toLocaleDateString()}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+      </div>
 
       {/* Project Portfolio Health Grid */}
       <section className="space-y-4">
@@ -835,9 +847,7 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
                           src={project.coverUrl}
                           alt={project.name}
                           referrerPolicy="no-referrer"
-                          onError={() =>
-                            setFailedImages((prev) => new Set(prev).add(project.id))
-                          }
+                          onError={() => setFailedImages((prev) => new Set(prev).add(project.id))}
                           className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
                         />
                       ) : (
@@ -859,76 +869,76 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
                       </div>
                     </div>
 
-                  {/* Card Body */}
-                  <div className="p-5 flex-1 flex flex-col justify-between gap-4">
-                    <div>
-                      <div className="flex items-start justify-between gap-3 min-w-0">
-                        <button
-                          type="button"
-                          onClick={() => onOpenProject(project.id, 'list')}
-                          className="text-left text-base font-semibold text-[var(--text-primary)] hover:text-[var(--accent-primary)] transition-colors min-w-0 flex-1"
-                        >
-                          <MarqueeText>{project.name}</MarqueeText>
-                        </button>
-                        <StatusText status={project.status} />
-                      </div>
-                      <p className="mt-1.5 text-xs text-[var(--text-secondary)] line-clamp-2 leading-relaxed">
-                        {project.description}
-                      </p>
-                    </div>
-
-                    <div className="space-y-3 pt-3 border-t border-[var(--border-subtle)]">
-                      <div className="flex items-center justify-between gap-2">
-                        <AsciiProgress
-                          percent={health?.completionPercent ?? 0}
-                          slots={10}
-                          accent={health?.healthState === 'on_track'}
-                        />
-                        <span className="text-[11px] font-mono text-[var(--text-secondary)] tabular-nums">
-                          {health?.completedTasks ?? 0}/{health?.totalTasks ?? 0} done
-                        </span>
-                      </div>
-
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
-                        <div className="flex items-center gap-2 font-mono text-[11px]">
-                          <span>{project.ownerName}</span>
-                          {health?.delayedTasks ? (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <span className="text-red-600 dark:text-red-400 font-medium">
-                                {health.delayedTasks} delayed
-                              </span>
-                            </>
-                          ) : null}
-                          {health?.blockedTasks ? (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <span className="text-red-600 dark:text-red-400">
-                                {health.blockedTasks} blocked
-                              </span>
-                            </>
-                          ) : null}
-                        </div>
-
-                        <div className="flex items-center gap-3">
-                          <button
-                            type="button"
-                            onClick={() => onOpenProject(project.id, 'gantt')}
-                            className="text-xs font-medium text-[var(--text-primary)] hover:text-[var(--accent-primary)]"
-                          >
-                            Gantt
-                          </button>
+                    {/* Card Body */}
+                    <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+                      <div>
+                        <div className="flex items-start justify-between gap-3 min-w-0">
                           <button
                             type="button"
                             onClick={() => onOpenProject(project.id, 'list')}
-                            className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-primary)] hover:underline"
+                            className="text-left text-base font-semibold text-[var(--text-primary)] hover:text-[var(--accent-primary)] transition-colors min-w-0 flex-1"
                           >
-                            <span>Open</span>
-                            <ArrowRight className="w-3 h-3" />
+                            <MarqueeText>{project.name}</MarqueeText>
                           </button>
+                          <StatusText status={project.status} />
+                        </div>
+                        <p className="mt-1.5 text-xs text-[var(--text-secondary)] line-clamp-2 leading-relaxed">
+                          {project.description}
+                        </p>
+                      </div>
+
+                      <div className="space-y-3 pt-3 border-t border-[var(--border-subtle)]">
+                        <div className="flex items-center justify-between gap-2">
+                          <AsciiProgress
+                            percent={health?.completionPercent ?? 0}
+                            slots={10}
+                            accent={health?.healthState === 'on_track'}
+                          />
+                          <span className="text-[11px] font-mono text-[var(--text-secondary)] tabular-nums">
+                            {health?.completedTasks ?? 0}/{health?.totalTasks ?? 0} done
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
+                          <div className="flex items-center gap-2 font-mono text-[11px]">
+                            <span>{project.ownerName}</span>
+                            {health?.delayedTasks ? (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="text-red-600 dark:text-red-400 font-medium">
+                                  {health.delayedTasks} delayed
+                                </span>
+                              </>
+                            ) : null}
+                            {health?.blockedTasks ? (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span className="text-red-600 dark:text-red-400">
+                                  {health.blockedTasks} blocked
+                                </span>
+                              </>
+                            ) : null}
+                          </div>
+
+                          <div className="flex items-center gap-3">
+                            <button
+                              type="button"
+                              onClick={() => onOpenProject(project.id, 'gantt')}
+                              className="text-xs font-medium text-[var(--text-primary)] hover:text-[var(--accent-primary)]"
+                            >
+                              Gantt
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onOpenProject(project.id, 'list')}
+                              className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-primary)] hover:underline"
+                            >
+                              <span>Open</span>
+                              <ArrowRight className="w-3 h-3" />
+                            </button>
+                          </div>
                         </div>
                       </div>
-                    </div>
                     </div>
                   </article>
                 </HoverProjectPreview>
@@ -939,84 +949,85 @@ export const OverviewPage: React.FC<OverviewPageProps> = ({
       </section>
 
       {/* Project Right-Click Productivity Context Menu */}
-      {projectContext && (() => {
-        const ctxProj = projects.find((p) => p.id === projectContext.projectId);
-        if (!ctxProj) return null;
-        const items: ContextMenuItem[] = [
-          {
-            id: 'open-list',
-            label: lang === 'id' ? 'Buka Work Items' : 'Open Work Items',
-            icon: <Table2 className="w-3.5 h-3.5" />,
-            onSelect: () => onOpenProject(ctxProj.id, 'list'),
-          },
-          {
-            id: 'open-gantt',
-            label: lang === 'id' ? 'Buka Gantt Chart' : 'Open Gantt Chart',
-            icon: <GanttChartSquare className="w-3.5 h-3.5" />,
-            onSelect: () => onOpenProject(ctxProj.id, 'gantt'),
-          },
-          {
-            id: 'open-board',
-            label: lang === 'id' ? 'Buka Kanban Board' : 'Open Kanban Board',
-            icon: <Kanban className="w-3.5 h-3.5" />,
-            onSelect: () => onOpenProject(ctxProj.id, 'board'),
-          },
-          {
-            id: 'duplicate',
-            label: lang === 'id' ? 'Duplikat Proyek' : 'Duplicate Project',
-            icon: <Copy className="w-3.5 h-3.5" />,
-            dividerBefore: true,
-            onSelect: () => void duplicateProject(ctxProj.id),
-          },
-          {
-            id: 'status-hold',
-            label:
-              ctxProj.status === 'on_hold'
-                ? lang === 'id'
-                  ? 'Aktifkan Kembali'
-                  : 'Resume Active'
-                : lang === 'id'
-                ? 'Tandai Ditunda (On Hold)'
-                : 'Mark On Hold',
-            icon: <PauseCircle className="w-3.5 h-3.5" />,
-            onSelect: () =>
-              void updateProject(ctxProj.id, {
-                status: ctxProj.status === 'on_hold' ? 'active' : 'on_hold',
-              }),
-          },
-          {
-            id: 'status-complete',
-            label: lang === 'id' ? 'Tandai Selesai' : 'Mark Completed',
-            icon: <CheckCircle2 className="w-3.5 h-3.5" />,
-            active: ctxProj.status === 'completed',
-            onSelect: () => void updateProject(ctxProj.id, { status: 'completed' }),
-          },
-          {
-            id: 'archive',
-            label: lang === 'id' ? 'Arsipkan Proyek' : 'Archive Project',
-            icon: <Archive className="w-3.5 h-3.5" />,
-            dividerBefore: true,
-            onSelect: () => void updateProject(ctxProj.id, { status: 'archived' }),
-          },
-          {
-            id: 'delete',
-            label: lang === 'id' ? 'Hapus Proyek' : 'Delete Project',
-            icon: <Trash2 className="w-3.5 h-3.5" />,
-            danger: true,
-            onSelect: () => void deleteProject(ctxProj.id),
-          },
-        ];
-        return (
-          <ProductivityContextMenu
-            x={projectContext.x}
-            y={projectContext.y}
-            title={ctxProj.name}
-            subtitle={`${ctxProj.workspaceName} / ${ctxProj.category}`}
-            items={items}
-            onClose={() => setProjectContext(null)}
-          />
-        );
-      })()}
+      {projectContext &&
+        (() => {
+          const ctxProj = projects.find((p) => p.id === projectContext.projectId);
+          if (!ctxProj) return null;
+          const items: ContextMenuItem[] = [
+            {
+              id: 'open-list',
+              label: lang === 'id' ? 'Buka Work Items' : 'Open Work Items',
+              icon: <Table2 className="w-3.5 h-3.5" />,
+              onSelect: () => onOpenProject(ctxProj.id, 'list'),
+            },
+            {
+              id: 'open-gantt',
+              label: lang === 'id' ? 'Buka Gantt Chart' : 'Open Gantt Chart',
+              icon: <GanttChartSquare className="w-3.5 h-3.5" />,
+              onSelect: () => onOpenProject(ctxProj.id, 'gantt'),
+            },
+            {
+              id: 'open-board',
+              label: lang === 'id' ? 'Buka Kanban Board' : 'Open Kanban Board',
+              icon: <Kanban className="w-3.5 h-3.5" />,
+              onSelect: () => onOpenProject(ctxProj.id, 'board'),
+            },
+            {
+              id: 'duplicate',
+              label: lang === 'id' ? 'Duplikat Proyek' : 'Duplicate Project',
+              icon: <Copy className="w-3.5 h-3.5" />,
+              dividerBefore: true,
+              onSelect: () => void duplicateProject(ctxProj.id),
+            },
+            {
+              id: 'status-hold',
+              label:
+                ctxProj.status === 'on_hold'
+                  ? lang === 'id'
+                    ? 'Aktifkan Kembali'
+                    : 'Resume Active'
+                  : lang === 'id'
+                    ? 'Tandai Ditunda (On Hold)'
+                    : 'Mark On Hold',
+              icon: <PauseCircle className="w-3.5 h-3.5" />,
+              onSelect: () =>
+                void updateProject(ctxProj.id, {
+                  status: ctxProj.status === 'on_hold' ? 'active' : 'on_hold',
+                }),
+            },
+            {
+              id: 'status-complete',
+              label: lang === 'id' ? 'Tandai Selesai' : 'Mark Completed',
+              icon: <CheckCircle2 className="w-3.5 h-3.5" />,
+              active: ctxProj.status === 'completed',
+              onSelect: () => void updateProject(ctxProj.id, { status: 'completed' }),
+            },
+            {
+              id: 'archive',
+              label: lang === 'id' ? 'Arsipkan Proyek' : 'Archive Project',
+              icon: <Archive className="w-3.5 h-3.5" />,
+              dividerBefore: true,
+              onSelect: () => void updateProject(ctxProj.id, { status: 'archived' }),
+            },
+            {
+              id: 'delete',
+              label: lang === 'id' ? 'Hapus Proyek' : 'Delete Project',
+              icon: <Trash2 className="w-3.5 h-3.5" />,
+              danger: true,
+              onSelect: () => void deleteProject(ctxProj.id),
+            },
+          ];
+          return (
+            <ProductivityContextMenu
+              x={projectContext.x}
+              y={projectContext.y}
+              title={ctxProj.name}
+              subtitle={`${ctxProj.workspaceName} / ${ctxProj.category}`}
+              items={items}
+              onClose={() => setProjectContext(null)}
+            />
+          );
+        })()}
     </div>
   );
 };

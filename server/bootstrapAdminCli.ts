@@ -28,7 +28,8 @@ function parseArgs(argv: string[]): {
 
   return {
     email: email || process.env.SUPER_ADMIN_EMAIL,
-    password: password || process.env.ADMIN_BOOTSTRAP_PASSWORD || process.env.ADMIN_BOOTSTRAP_SECRET,
+    password:
+      password || process.env.ADMIN_BOOTSTRAP_PASSWORD || process.env.ADMIN_BOOTSTRAP_SECRET,
     displayName: displayName || process.env.SUPER_ADMIN_NAME,
     force,
   };
@@ -84,9 +85,7 @@ async function main() {
   console.log(
     `[Traxs CLI] Berhasil ${result.action === 'updated' ? 'memperbarui' : 'menginisialisasi'} Super Admin: ${result.account.email} (id=${result.account.id}).`
   );
-  console.log(
-    '[Traxs CLI] Anda sekarang dapat masuk melalui tab Masuk Admin di antarmuka web.'
-  );
+  console.log('[Traxs CLI] Anda sekarang dapat masuk melalui tab Masuk Admin di antarmuka web.');
 }
 
 void main();

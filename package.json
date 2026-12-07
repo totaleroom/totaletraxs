@@ -1,7 +1,7 @@
 {
   "name": "totale-traxs",
-  "private": true,
   "version": "2.1.0",
+  "private": true,
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
@@ -10,11 +10,15 @@
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "check": "npm run check:types && npm run check:lint",
+    "check": "bun run check:types && bun run check:lint && bun run test",
     "check:types": "tsc --noEmit",
-    "check:lint": "oxlint -c .oxlintrc.json src server",
-    "fix": "oxlint -c .oxlintrc.json --fix src server",
-    "lint": "tsc --noEmit && oxlint -c .oxlintrc.json src server"
+    "check:lint": "oxlint --type-aware -c .oxlintrc.json src server server.ts tests",
+    "fix": "oxlint --type-aware -c .oxlintrc.json --fix src server server.ts tests",
+    "format": "oxfmt -c .oxfmtrc.json .",
+    "format:check": "oxfmt --check -c .oxfmtrc.json .",
+    "lint": "tsc --noEmit && oxlint --type-aware -c .oxlintrc.json src server server.ts tests",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",
@@ -37,9 +41,12 @@
     "@types/node": "^22.14.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
-    "oxlint": "^1.95.0",
+    "oxfmt": "^0.81.0",
+    "oxlint": "^1.96.0",
+    "oxlint-tsgolint": "^7.0.2009",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   }
 }

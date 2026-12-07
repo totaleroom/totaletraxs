@@ -24,12 +24,7 @@ interface DitherSurfaceProps {
 }
 
 // Authentic 4×4 Bayer ordered-dither threshold matrix (0..15)
-const BAYER_4X4 = [
-  0, 8, 2, 10,
-  12, 4, 14, 6,
-  3, 11, 1, 9,
-  15, 7, 13, 5,
-];
+const BAYER_4X4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
 function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t;
@@ -141,13 +136,7 @@ export const DitherSurface: React.FC<DitherSurfaceProps> = ({
               ],
               accent,
             ]
-          : [
-              [248, 244, 236],
-              [228, 220, 207],
-              [142, 132, 120],
-              [34, 31, 29],
-              accent,
-            ];
+          : [[248, 244, 236], [228, 220, 207], [142, 132, 120], [34, 31, 29], accent];
       }
 
       if (preset === 'monochrome-paper') {
@@ -168,12 +157,7 @@ export const DitherSurface: React.FC<DitherSurfaceProps> = ({
 
       if (preset === 'monochrome-ink') {
         return isDark
-          ? [
-              [14, 13, 13],
-              [27, 25, 24],
-              [66, 61, 57],
-              accent,
-            ]
+          ? [[14, 13, 13], [27, 25, 24], [66, 61, 57], accent]
           : [
               [246, 243, 236],
               [224, 217, 205],
@@ -194,12 +178,7 @@ export const DitherSurface: React.FC<DitherSurfaceProps> = ({
               ],
               accent,
             ]
-          : [
-              [246, 243, 236],
-              [214, 207, 194],
-              [38, 35, 32],
-              accent,
-            ];
+          : [[246, 243, 236], [214, 207, 194], [38, 35, 32], accent];
       }
 
       // Default: vermilion-horizon (Living atmospheric contour + active studio accent)
@@ -214,12 +193,7 @@ export const DitherSurface: React.FC<DitherSurfaceProps> = ({
             ],
             accent,
           ]
-        : [
-            [253, 251, 247],
-            [236, 230, 219],
-            [48, 45, 42],
-            accent,
-          ];
+        : [[253, 251, 247], [236, 230, 219], [48, 45, 42], accent];
     };
 
     const drawFrame = (timeMs: number) => {
@@ -240,7 +214,8 @@ export const DitherSurface: React.FC<DitherSurfaceProps> = ({
       const parallaxX = interactive ? (smoothPx - 0.5) * 0.24 : 0;
       const parallaxY = interactive ? (smoothPy - 0.5) * 0.22 : 0;
 
-      const cx = (preset === 'dramatic-portal' ? 0.64 : 0.72) + Math.sin(t * 0.55 + s1) * 0.16 + parallaxX;
+      const cx =
+        (preset === 'dramatic-portal' ? 0.64 : 0.72) + Math.sin(t * 0.55 + s1) * 0.16 + parallaxX;
       const cy = s3 + Math.cos(t * 0.48 + s2) * 0.16 + parallaxY;
       const cx2 = 0.24 + Math.cos(t * 0.42 + s2) * 0.14 - parallaxX * 0.6;
       const cy2 = 0.74 + Math.sin(t * 0.37 + s1) * 0.14 - parallaxY * 0.6;
@@ -254,8 +229,7 @@ export const DitherSurface: React.FC<DitherSurfaceProps> = ({
           // Layered organic ridge & wave drift inspired by halftone terrain contours
           const ridge =
             Math.sin(nx * 4.2 + t * 0.85 + Math.cos(ny * 2.4 - t * 0.55) * 1.15 + s1) * 0.5 + 0.5;
-          const drift =
-            Math.cos(nx * 2.6 - ny * 3.1 - t * 0.72 + s2) * 0.5 + 0.5;
+          const drift = Math.cos(nx * 2.6 - ny * 3.1 - t * 0.72 + s2) * 0.5 + 0.5;
           const dx = nx - cx;
           const dy = ny - cy;
           const radial = clamp01(1 - Math.sqrt(dx * dx * 1.05 + dy * dy * 1.35));
@@ -266,14 +240,11 @@ export const DitherSurface: React.FC<DitherSurfaceProps> = ({
             const dy2 = ny - cy2;
             const radial2 = clamp01(1 - Math.sqrt(dx2 * dx2 * 1.2 + dy2 * dy2 * 1.2));
             const contourWave =
-              Math.sin((nx * 5.8 - ny * 3.4) + t * 0.95 + Math.sin(ny * 4.1 + t * 0.6) * 0.85) * 0.5 + 0.5;
+              Math.sin(nx * 5.8 - ny * 3.4 + t * 0.95 + Math.sin(ny * 4.1 + t * 0.6) * 0.85) * 0.5 +
+              0.5;
             const sweeper = Math.sin((nx + ny) * 3.1 - t * 0.65 + s1) * 0.5 + 0.5;
             rawField = clamp01(
-              radial * 0.38 +
-                radial2 * 0.24 +
-                contourWave * 0.22 +
-                ridge * 0.1 +
-                sweeper * 0.06
+              radial * 0.38 + radial2 * 0.24 + contourWave * 0.22 + ridge * 0.1 + sweeper * 0.06
             );
           } else if (preset === 'monochrome-paper') {
             rawField = clamp01((1 - ny) * 0.3 + radial * 0.38 + ridge * 0.22 + drift * 0.1);

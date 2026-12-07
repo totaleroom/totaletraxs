@@ -156,11 +156,19 @@ export const FileMenuBar: React.FC<FileMenuBarProps> = ({
   const handleCreateFromTemplate = async (templateId: string) => {
     const tpl = PROJECT_TEMPLATES.find((t) => t.id === templateId);
     if (!tpl) return;
-    const built = tpl.build('local_owner', preferences.displayName || 'Workspace Owner', todayIsoDate());
+    const built = tpl.build(
+      'local_owner',
+      preferences.displayName || 'Workspace Owner',
+      todayIsoDate()
+    );
     const created = await createProject(built.project, built.tasks);
     setOpenMenu(null);
     onOpenProject(created.id);
-    pushToast('Created from template', `"${created.name}" (${built.tasks.length} tasks).`, 'accent');
+    pushToast(
+      'Created from template',
+      `"${created.name}" (${built.tasks.length} tasks).`,
+      'accent'
+    );
   };
 
   const handleExportXml = async () => {
@@ -204,7 +212,12 @@ export const FileMenuBar: React.FC<FileMenuBarProps> = ({
     if (!activeProject || !newHolidayDate || !newHolidayName.trim()) return;
     const nextHolidays = [
       ...activeCal.holidays,
-      { id: `hol_${Date.now()}`, date: newHolidayDate, name: newHolidayName.trim(), isWorkingOverride: false },
+      {
+        id: `hol_${Date.now()}`,
+        date: newHolidayDate,
+        name: newHolidayName.trim(),
+        isWorkingOverride: false,
+      },
     ];
     updateProject(activeProject.id, { calendar: { ...activeCal, holidays: nextHolidays } });
     setNewHolidayName('');
@@ -221,19 +234,16 @@ export const FileMenuBar: React.FC<FileMenuBarProps> = ({
     saveStatus === 'saving'
       ? 'Saving…'
       : saveStatus === 'offline'
-      ? 'Offline (local)'
-      : saveStatus === 'failed'
-      ? 'Save failed'
-      : saveStatus === 'sync_pending'
-      ? 'Sync pending'
-      : `Saved ${new Date(lastSavedIso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+        ? 'Offline (local)'
+        : saveStatus === 'failed'
+          ? 'Save failed'
+          : saveStatus === 'sync_pending'
+            ? 'Sync pending'
+            : `Saved ${new Date(lastSavedIso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
 
   return (
     <>
-      <div
-        ref={menuRef}
-        className="flex items-center gap-1 sm:gap-2 relative"
-      >
+      <div ref={menuRef} className="flex items-center gap-1 sm:gap-2 relative">
         {/* File Dropdown */}
         <div className="relative">
           <button
@@ -260,7 +270,8 @@ export const FileMenuBar: React.FC<FileMenuBarProps> = ({
                 className="w-full px-3.5 py-2 text-left hover:bg-[var(--bg-surface-hover)] flex items-center justify-between"
               >
                 <span className="flex items-center gap-2 text-[var(--text-primary)]">
-                  <FilePlus className="w-3.5 h-3.5 text-[var(--text-secondary)]" /> New Blank Project…
+                  <FilePlus className="w-3.5 h-3.5 text-[var(--text-secondary)]" /> New Blank
+                  Project…
                 </span>
                 <span className="font-mono text-[10px] text-[var(--text-tertiary)]">⌘N</span>
               </button>
@@ -271,7 +282,8 @@ export const FileMenuBar: React.FC<FileMenuBarProps> = ({
                 className="w-full px-3.5 py-2 text-left hover:bg-[var(--bg-surface-hover)] flex items-center justify-between"
               >
                 <span className="flex items-center gap-2 text-[var(--text-primary)]">
-                  <FileText className="w-3.5 h-3.5 text-[var(--text-secondary)]" /> New from Template…
+                  <FileText className="w-3.5 h-3.5 text-[var(--text-secondary)]" /> New from
+                  Template…
                 </span>
                 <span className="text-[var(--text-tertiary)]">›</span>
               </button>
@@ -285,7 +297,8 @@ export const FileMenuBar: React.FC<FileMenuBarProps> = ({
                 className="w-full px-3.5 py-2 text-left hover:bg-[var(--bg-surface-hover)] flex items-center justify-between"
               >
                 <span className="flex items-center gap-2 text-[var(--text-primary)]">
-                  <FolderOpen className="w-3.5 h-3.5 text-[var(--text-secondary)]" /> Open / Import File…
+                  <FolderOpen className="w-3.5 h-3.5 text-[var(--text-secondary)]" /> Open / Import
+                  File…
                 </span>
                 <span className="font-mono text-[10px] text-[var(--text-tertiary)]">⌘O</span>
               </button>
@@ -334,7 +347,8 @@ export const FileMenuBar: React.FC<FileMenuBarProps> = ({
                       className="w-full px-3.5 py-2 text-left hover:bg-[var(--bg-surface-hover)] flex items-center justify-between"
                     >
                       <span className="flex items-center gap-2 text-[var(--text-primary)]">
-                        <Download className="w-3.5 h-3.5 text-[var(--text-secondary)]" /> Save As / Export…
+                        <Download className="w-3.5 h-3.5 text-[var(--text-secondary)]" /> Save As /
+                        Export…
                       </span>
                       <span className="font-mono text-[10px] text-[var(--text-tertiary)]">⇧⌘S</span>
                     </button>
@@ -360,7 +374,8 @@ export const FileMenuBar: React.FC<FileMenuBarProps> = ({
                       className="w-full px-3.5 py-2 text-left hover:bg-[var(--bg-surface-hover)] flex items-center justify-between"
                     >
                       <span className="flex items-center gap-2 text-[var(--text-primary)]">
-                        <History className="w-3.5 h-3.5 text-[var(--text-secondary)]" /> Version History & Baselines
+                        <History className="w-3.5 h-3.5 text-[var(--text-secondary)]" /> Version
+                        History & Baselines
                       </span>
                       <span className="font-mono text-[10px] text-[var(--text-tertiary)]">
                         {projectCheckpoints.length}
@@ -375,7 +390,8 @@ export const FileMenuBar: React.FC<FileMenuBarProps> = ({
                       }}
                       className="w-full px-3.5 py-2 text-left hover:bg-[var(--bg-surface-hover)] flex items-center gap-2 text-[var(--text-primary)]"
                     >
-                      <RotateCcw className="w-3.5 h-3.5 text-[var(--text-secondary)]" /> Revert to Saved
+                      <RotateCcw className="w-3.5 h-3.5 text-[var(--text-secondary)]" /> Revert to
+                      Saved
                     </button>
 
                     <div className="border-t border-[var(--border-subtle)] my-1 pt-1">
@@ -387,7 +403,8 @@ export const FileMenuBar: React.FC<FileMenuBarProps> = ({
                         }}
                         className="w-full px-3.5 py-2 text-left hover:bg-[var(--bg-surface-hover)] flex items-center gap-2 text-[var(--text-primary)]"
                       >
-                        <Sliders className="w-3.5 h-3.5 text-[var(--text-secondary)]" /> Project Properties & Calendar…
+                        <Sliders className="w-3.5 h-3.5 text-[var(--text-secondary)]" /> Project
+                        Properties & Calendar…
                       </button>
                       <button
                         type="button"
@@ -397,7 +414,8 @@ export const FileMenuBar: React.FC<FileMenuBarProps> = ({
                         }}
                         className="w-full px-3.5 py-2 text-left hover:bg-[var(--bg-surface-hover)] flex items-center gap-2 text-[var(--text-primary)]"
                       >
-                        <Printer className="w-3.5 h-3.5 text-[var(--text-secondary)]" /> Print / PDF Report
+                        <Printer className="w-3.5 h-3.5 text-[var(--text-secondary)]" /> Print / PDF
+                        Report
                       </button>
                     </div>
                   </>
@@ -410,7 +428,9 @@ export const FileMenuBar: React.FC<FileMenuBarProps> = ({
           {openMenu === 'templates' && (
             <div className="absolute left-0 mt-1.5 w-80 tactile-menu z-50 p-2 space-y-1 text-xs animate-plane-modal">
               <div className="px-2 py-1 flex items-center justify-between border-b border-[var(--border-subtle)]">
-                <span className="font-semibold text-[var(--text-primary)]">Start from Template</span>
+                <span className="font-semibold text-[var(--text-primary)]">
+                  Start from Template
+                </span>
                 <button
                   type="button"
                   onClick={() => setOpenMenu('file')}
@@ -427,7 +447,9 @@ export const FileMenuBar: React.FC<FileMenuBarProps> = ({
                   className="w-full p-2.5 text-left hover:bg-[var(--bg-surface-hover)] border border-transparent hover:border-[var(--border-subtle)]"
                 >
                   <p className="font-semibold text-[var(--text-primary)]">{tpl.name}</p>
-                  <p className="text-[11px] text-[var(--text-secondary)] mt-0.5 leading-snug">{tpl.description}</p>
+                  <p className="text-[11px] text-[var(--text-secondary)] mt-0.5 leading-snug">
+                    {tpl.description}
+                  </p>
                 </button>
               ))}
             </div>
@@ -451,28 +473,44 @@ export const FileMenuBar: React.FC<FileMenuBarProps> = ({
                 onClick={handleExportXml}
                 className="w-full px-3.5 py-2 text-left hover:bg-[var(--bg-surface-hover)]"
               >
-                <p className="font-medium text-[var(--text-primary)]">Microsoft Project XML (.xml)</p>
-                <p className="text-[10px] text-[var(--text-secondary)]">Validated MSPDI: calendars, baselines, resources, links</p>
+                <p className="font-medium text-[var(--text-primary)]">
+                  Microsoft Project XML (.xml)
+                </p>
+                <p className="text-[10px] text-[var(--text-secondary)]">
+                  Validated MSPDI: calendars, baselines, resources, links
+                </p>
               </button>
               <button
                 type="button"
                 onClick={handleExportMpp}
                 className="w-full px-3.5 py-2 text-left hover:bg-[var(--bg-surface-hover)]"
               >
-                <p className="font-medium text-[var(--text-primary)]">Microsoft Project Binary (.mpp)</p>
-                <p className="text-[10px] text-[var(--text-secondary)]">Requires configured Aspose.Tasks sidecar (never fakes XML)</p>
+                <p className="font-medium text-[var(--text-primary)]">
+                  Microsoft Project Binary (.mpp)
+                </p>
+                <p className="text-[10px] text-[var(--text-secondary)]">
+                  Requires configured Aspose.Tasks sidecar (never fakes XML)
+                </p>
               </button>
               <button
                 type="button"
                 onClick={() => {
                   exportProjectToTraxsJson(activeProject, activeProjectTasks);
                   setOpenMenu(null);
-                  pushToast('Saved native file', `${activeProject.name}.traxs.json downloaded.`, 'accent');
+                  pushToast(
+                    'Saved native file',
+                    `${activeProject.name}.traxs.json downloaded.`,
+                    'accent'
+                  );
                 }}
                 className="w-full px-3.5 py-2 text-left hover:bg-[var(--bg-surface-hover)]"
               >
-                <p className="font-medium text-[var(--text-primary)]">Totale Traxs Native (.traxs.json)</p>
-                <p className="text-[10px] text-[var(--text-secondary)]">Full lossless V2 canonical snapshot</p>
+                <p className="font-medium text-[var(--text-primary)]">
+                  Totale Traxs Native (.traxs.json)
+                </p>
+                <p className="text-[10px] text-[var(--text-secondary)]">
+                  Full lossless V2 canonical snapshot
+                </p>
               </button>
               <div className="border-t border-[var(--border-subtle)] my-1" />
               <button
@@ -592,14 +630,19 @@ export const FileMenuBar: React.FC<FileMenuBarProps> = ({
                   Native Binary .mpp Writer Requires External Sidecar
                 </h3>
               </div>
-              <button type="button" onClick={() => setMppNotice(null)} className="text-[var(--text-secondary)]">
+              <button
+                type="button"
+                onClick={() => setMppNotice(null)}
+                className="text-[var(--text-secondary)]"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
             <p className="text-xs text-[var(--text-secondary)] leading-relaxed">{mppNotice}</p>
             <div className="p-3 rounded-[6px] bg-[var(--ink-3)] text-[11px] font-mono text-[var(--text-primary)]">
-              Technology decision: Configure <span className="text-[var(--accent-11)]">MPP_SIDECAR_URL</span>{' '}
-              pointing to an Aspose.Tasks (.NET) service for binary .mpp write. MPXJ (Java) is read-only for .mpp.
+              Technology decision: Configure{' '}
+              <span className="text-[var(--accent-11)]">MPP_SIDECAR_URL</span> pointing to an
+              Aspose.Tasks (.NET) service for binary .mpp write. MPXJ (Java) is read-only for .mpp.
             </div>
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
@@ -640,10 +683,15 @@ export const FileMenuBar: React.FC<FileMenuBarProps> = ({
                   Version History &amp; Baselines — {activeProject.name}
                 </h3>
                 <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-                  Save manual checkpoints for rollback or capture named baselines for Tracking Gantt variance
+                  Save manual checkpoints for rollback or capture named baselines for Tracking Gantt
+                  variance
                 </p>
               </div>
-              <button type="button" onClick={() => setShowVersionModal(false)} className="text-[var(--text-secondary)]">
+              <button
+                type="button"
+                onClick={() => setShowVersionModal(false)}
+                className="text-[var(--text-secondary)]"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -687,10 +735,18 @@ export const FileMenuBar: React.FC<FileMenuBarProps> = ({
                     {(activeProject.baselines || []).map((b) => {
                       const isActive = activeProject.activeBaselineId === b.id;
                       return (
-                        <div key={b.id} className="px-4 py-2.5 flex items-center justify-between text-xs">
+                        <div
+                          key={b.id}
+                          className="px-4 py-2.5 flex items-center justify-between text-xs"
+                        >
                           <div>
                             <p className="font-medium text-[var(--text-primary)]">
-                              {b.name} {isActive && <span className="font-mono text-[var(--accent-primary)] ml-1">[Active]</span>}
+                              {b.name}{' '}
+                              {isActive && (
+                                <span className="font-mono text-[var(--accent-primary)] ml-1">
+                                  [Active]
+                                </span>
+                              )}
                             </p>
                             <p className="font-mono text-[11px] text-[var(--text-secondary)]">
                               {b.projectStartDate} → {b.projectEndDate} · {b.tasks.length} tasks ·{' '}
@@ -700,7 +756,9 @@ export const FileMenuBar: React.FC<FileMenuBarProps> = ({
                           {!isActive && (
                             <button
                               type="button"
-                              onClick={() => updateProject(activeProject.id, { activeBaselineId: b.id })}
+                              onClick={() =>
+                                updateProject(activeProject.id, { activeBaselineId: b.id })
+                              }
                               className="text-[var(--accent-primary)] hover:underline font-medium"
                             >
                               Compare against this
@@ -742,16 +800,22 @@ export const FileMenuBar: React.FC<FileMenuBarProps> = ({
                 </form>
 
                 {projectCheckpoints.length === 0 ? (
-                  <p className="text-xs text-[var(--text-secondary)]">No checkpoints saved yet for this project.</p>
+                  <p className="text-xs text-[var(--text-secondary)]">
+                    No checkpoints saved yet for this project.
+                  </p>
                 ) : (
                   <div className="divide-y divide-[var(--border-subtle)] border border-[var(--border-subtle)]">
                     {projectCheckpoints.map((cp) => (
-                      <div key={cp.id} className="px-4 py-2.5 flex items-center justify-between text-xs">
+                      <div
+                        key={cp.id}
+                        className="px-4 py-2.5 flex items-center justify-between text-xs"
+                      >
                         <div>
                           <p className="font-medium text-[var(--text-primary)]">{cp.label}</p>
                           <p className="font-mono text-[11px] text-[var(--text-secondary)] flex items-center gap-1.5">
                             <Clock className="w-3 h-3" />
-                            {new Date(cp.createdAtIso).toLocaleString()} · {cp.taskCount} tasks · {cp.authorName}
+                            {new Date(cp.createdAtIso).toLocaleString()} · {cp.taskCount} tasks ·{' '}
+                            {cp.authorName}
                           </p>
                         </div>
                         <button
@@ -796,7 +860,11 @@ export const FileMenuBar: React.FC<FileMenuBarProps> = ({
                   </p>
                 </div>
               </div>
-              <button type="button" onClick={() => setShowPropertiesModal(false)} className="text-[var(--text-secondary)]">
+              <button
+                type="button"
+                onClick={() => setShowPropertiesModal(false)}
+                className="text-[var(--text-secondary)]"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -817,7 +885,9 @@ export const FileMenuBar: React.FC<FileMenuBarProps> = ({
                   <input
                     type="date"
                     value={activeProject.targetEndDate}
-                    onChange={(e) => updateProject(activeProject.id, { targetEndDate: e.target.value })}
+                    onChange={(e) =>
+                      updateProject(activeProject.id, { targetEndDate: e.target.value })
+                    }
                     className="w-full px-2.5 py-1.5 font-mono border border-[var(--border-subtle)]"
                   />
                 </div>
@@ -826,7 +896,9 @@ export const FileMenuBar: React.FC<FileMenuBarProps> = ({
                   <input
                     type="date"
                     value={activeProject.statusDate || todayIsoDate()}
-                    onChange={(e) => updateProject(activeProject.id, { statusDate: e.target.value })}
+                    onChange={(e) =>
+                      updateProject(activeProject.id, { statusDate: e.target.value })
+                    }
                     className="w-full px-2.5 py-1.5 font-mono border border-[var(--border-subtle)]"
                   />
                 </div>
@@ -851,7 +923,9 @@ export const FileMenuBar: React.FC<FileMenuBarProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 border-t border-[var(--border-subtle)] pt-4">
                 <div>
-                  <label className="block font-semibold text-[var(--text-primary)] mb-2">Working Days</label>
+                  <label className="block font-semibold text-[var(--text-primary)] mb-2">
+                    Working Days
+                  </label>
                   <div className="flex flex-wrap gap-1.5">
                     {[
                       { d: 0, label: 'Sun' },
@@ -882,7 +956,9 @@ export const FileMenuBar: React.FC<FileMenuBarProps> = ({
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-[var(--text-primary)] mb-2">Working Hours / Day</label>
+                  <label className="block font-semibold text-[var(--text-primary)] mb-2">
+                    Working Hours / Day
+                  </label>
                   <input
                     type="number"
                     min={1}
@@ -890,7 +966,10 @@ export const FileMenuBar: React.FC<FileMenuBarProps> = ({
                     value={activeCal.hoursPerDay}
                     onChange={(e) =>
                       updateProject(activeProject.id, {
-                        calendar: { ...activeCal, hoursPerDay: Math.max(1, Math.min(24, Number(e.target.value) || 8)) },
+                        calendar: {
+                          ...activeCal,
+                          hoursPerDay: Math.max(1, Math.min(24, Number(e.target.value) || 8)),
+                        },
                       })
                     }
                     className="w-28 px-3 py-1.5 font-mono border border-[var(--border-subtle)]"
@@ -930,7 +1009,9 @@ export const FileMenuBar: React.FC<FileMenuBarProps> = ({
                     {activeCal.holidays.map((h) => (
                       <div key={h.id} className="px-3 py-2 flex items-center justify-between">
                         <div>
-                          <span className="font-mono text-[var(--text-secondary)] mr-2.5">{h.date}</span>
+                          <span className="font-mono text-[var(--text-secondary)] mr-2.5">
+                            {h.date}
+                          </span>
                           <span className="font-medium text-[var(--text-primary)]">{h.name}</span>
                         </div>
                         <button

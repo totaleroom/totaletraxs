@@ -207,8 +207,8 @@ export const ProductivityContextMenu: React.FC<ProductivityContextMenuProps> = (
                 item.danger
                   ? 'text-[var(--red-11)] hover:bg-[var(--red-3)]'
                   : item.active
-                  ? 'text-[var(--accent-primary)] font-semibold bg-[var(--accent-tint)]/60'
-                  : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
+                    ? 'text-[var(--accent-primary)] font-semibold bg-[var(--accent-tint)]/60'
+                    : 'text-[var(--text-primary)] hover:bg-[var(--bg-surface-hover)]'
               }`}
             >
               <span className="inline-flex items-center gap-2 min-w-0">

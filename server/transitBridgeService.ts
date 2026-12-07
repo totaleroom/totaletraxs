@@ -44,7 +44,10 @@ const envSingleDropMb = Number(process.env.TRANSIT_MAX_DROP_MB);
 const envGlobalRamMb = Number(process.env.TRANSIT_MAX_GLOBAL_MB);
 // Measured on ciphertextBase64 bytes (~1.33x plaintext). Default 16 MiB base64 (~12 MiB plaintext); configurable up to 28 MiB (~21 MiB plaintext).
 const MAX_SINGLE_DROP_BYTES =
-  Math.max(2, Math.min(28, Number.isFinite(envSingleDropMb) && envSingleDropMb > 0 ? envSingleDropMb : 16)) *
+  Math.max(
+    2,
+    Math.min(28, Number.isFinite(envSingleDropMb) && envSingleDropMb > 0 ? envSingleDropMb : 16)
+  ) *
   1024 *
   1024;
 const MAX_GLOBAL_RAM_BYTES =
@@ -233,7 +236,8 @@ export function pullEncryptedTransitDrop(
     return {
       ok: false,
       status: 404,
-      error: 'Tidak ada paket transit aktif di RAM VPS. Kirim paket dari perangkat asal terlebih dahulu.',
+      error:
+        'Tidak ada paket transit aktif di RAM VPS. Kirim paket dari perangkat asal terlebih dahulu.',
     };
   }
 

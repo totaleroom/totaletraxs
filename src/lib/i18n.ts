@@ -113,7 +113,8 @@ const EN_DICT = {
   'sheet.expandAll': 'Expand All',
   'sheet.collapseAll': 'Collapse All',
   'sheet.dragLinkHint': 'Drag the link icon from one row to another to set a predecessor visually',
-  'sheet.linkHandleTooltip': 'Drag onto another task row to link predecessor without typing formulas',
+  'sheet.linkHandleTooltip':
+    'Drag onto another task row to link predecessor without typing formulas',
   'sheet.dropToLink': 'Drop onto target row to link predecessor',
   'sheet.connectPredecessor': 'Connect Predecessor',
   'sheet.relationType': 'Relationship',
@@ -149,7 +150,8 @@ const EN_DICT = {
 
   // Settings Categories
   'settings.title': 'Workspace Settings',
-  'settings.subtitle': 'Language, Gantt color studio, custom tabs, scheduling, resources, touch UX, and cloud sync',
+  'settings.subtitle':
+    'Language, Gantt color studio, custom tabs, scheduling, resources, touch UX, and cloud sync',
   'settings.cat.general': 'General & Language',
   'settings.cat.appearance': 'Appearance & Gantt Studio',
   'settings.cat.workspace': 'Workspace & Tab Order',
@@ -159,14 +161,18 @@ const EN_DICT = {
   'settings.cat.notifications': 'Notifications & PWA',
   'settings.cat.sync': 'Vault & Device Sync',
   'settings.languageLabel': 'Interface Language',
-  'settings.languageDesc': 'Switch navigation, controls, tooltips, and settings between English and Bahasa Indonesia.',
+  'settings.languageDesc':
+    'Switch navigation, controls, tooltips, and settings between English and Bahasa Indonesia.',
   'settings.resetOrder': 'Reset Default Order',
   'settings.sidebarDefault': 'Compact Icon Sidebar',
-  'settings.sidebarDefaultDesc': 'Minimize the left sidebar to a 64px icon rail for distraction-free Gantt and sheet work.',
+  'settings.sidebarDefaultDesc':
+    'Minimize the left sidebar to a 64px icon rail for distraction-free Gantt and sheet work.',
   'settings.showTooltips': 'Contextual Tooltips',
-  'settings.showTooltipsDesc': 'Display helpful hover and focus explanations on toolbar buttons, handles, and icons.',
+  'settings.showTooltipsDesc':
+    'Display helpful hover and focus explanations on toolbar buttons, handles, and icons.',
   'settings.touchMode': 'Touchscreen Ergonomics',
-  'settings.touchModeDesc': 'Use generous ≥44px touch hitboxes and larger drag handles for tablet and touch displays.',
+  'settings.touchModeDesc':
+    'Use generous ≥44px touch hitboxes and larger drag handles for tablet and touch displays.',
 } as const;
 
 export type TranslationKey = keyof typeof EN_DICT;
@@ -216,7 +222,8 @@ const ID_DICT: Record<TranslationKey, string> = {
   'gantt.addTask': 'Tambah Task',
   'gantt.addTaskPlaceholder': 'Buat task langsung di Gantt (0h = milestone)…',
   'gantt.trackingOverlay': 'Mode Tracking',
-  'gantt.trackingTooltip': 'Bandingkan bar Baseline vs Aktual dan selisih hari langsung di tab Gantt',
+  'gantt.trackingTooltip':
+    'Bandingkan bar Baseline vs Aktual dan selisih hari langsung di tab Gantt',
   'gantt.criticalPath': 'Jalur Kritis',
   'gantt.criticalTooltip': 'Sorot aktivitas jalur kritis (slack nol) beserta konektornya',
   'gantt.dependencies': 'Dependensi',
@@ -241,7 +248,8 @@ const ID_DICT: Record<TranslationKey, string> = {
   // Task Sheet
   'sheet.expandAll': 'Buka Semua',
   'sheet.collapseAll': 'Tutup Semua',
-  'sheet.dragLinkHint': 'Seret ikon tautan dari satu baris ke baris lain untuk atur predecessor secara visual',
+  'sheet.dragLinkHint':
+    'Seret ikon tautan dari satu baris ke baris lain untuk atur predecessor secara visual',
   'sheet.linkHandleTooltip': 'Seret ke baris task lain untuk menghubungkan predecessor tanpa rumus',
   'sheet.dropToLink': 'Lepas di baris tujuan untuk membuat predecessor',
   'sheet.connectPredecessor': 'Hubungkan Predecessor',
@@ -253,7 +261,8 @@ const ID_DICT: Record<TranslationKey, string> = {
 
   // Resources
   'res.title': 'Lembar Resources',
-  'res.subtitle': 'Kustomisasi kolom parameter, tambah tipe resource manual, dan kelola kapasitas & biaya',
+  'res.subtitle':
+    'Kustomisasi kolom parameter, tambah tipe resource manual, dan kelola kapasitas & biaya',
   'res.customizeColumns': 'Atur Kolom',
   'res.manageTypes': 'Tipe Resource',
   'res.addCustomColumn': 'Tambah Kolom Parameter Baru',
@@ -278,7 +287,8 @@ const ID_DICT: Record<TranslationKey, string> = {
 
   // Settings Categories
   'settings.title': 'Pengaturan Workspace',
-  'settings.subtitle': 'Bahasa, studio warna Gantt, urutan tab kustom, penjadwalan, resources, sentuhan, dan cloud sync',
+  'settings.subtitle':
+    'Bahasa, studio warna Gantt, urutan tab kustom, penjadwalan, resources, sentuhan, dan cloud sync',
   'settings.cat.general': 'Umum & Bahasa',
   'settings.cat.appearance': 'Tampilan & Warna Gantt',
   'settings.cat.workspace': 'Workspace & Urutan Tab',
@@ -288,21 +298,21 @@ const ID_DICT: Record<TranslationKey, string> = {
   'settings.cat.notifications': 'Notifikasi & PWA',
   'settings.cat.sync': 'Vault & Sync Perangkat',
   'settings.languageLabel': 'Bahasa Antarmuka',
-  'settings.languageDesc': 'Ubah bahasa navigasi, tombol, tooltip, dan pengaturan antara Bahasa Inggris dan Bahasa Indonesia.',
+  'settings.languageDesc':
+    'Ubah bahasa navigasi, tombol, tooltip, dan pengaturan antara Bahasa Inggris dan Bahasa Indonesia.',
   'settings.resetOrder': 'Kembalikan Urutan Default',
   'settings.sidebarDefault': 'Sidebar Ikon Ringkas',
-  'settings.sidebarDefaultDesc': 'Perkecil sidebar kiri menjadi bilah ikon 64px agar lebih fokus saat mengedit Gantt & jadwal.',
+  'settings.sidebarDefaultDesc':
+    'Perkecil sidebar kiri menjadi bilah ikon 64px agar lebih fokus saat mengedit Gantt & jadwal.',
   'settings.showTooltips': 'Tooltip Kontekstual',
-  'settings.showTooltipsDesc': 'Tampilkan penjelasan singkat saat mengarahkan kursor pada tombol, ikon, dan handle.',
+  'settings.showTooltipsDesc':
+    'Tampilkan penjelasan singkat saat mengarahkan kursor pada tombol, ikon, dan handle.',
   'settings.touchMode': 'Ergonomi Layar Sentuh',
-  'settings.touchModeDesc': 'Gunakan area sentuh ≥44px dan pegangan seret lebih besar untuk tablet & layar sentuh.',
+  'settings.touchModeDesc':
+    'Gunakan area sentuh ≥44px dan pegangan seret lebih besar untuk tablet & layar sentuh.',
 };
 
-export function translate(
-  lang: AppLanguage | undefined,
-  key: string,
-  fallback?: string
-): string {
+export function translate(lang: AppLanguage | undefined, key: string, fallback?: string): string {
   const dictKey = key as TranslationKey;
   if (lang === 'id') {
     return ID_DICT[dictKey] || EN_DICT[dictKey] || fallback || key;

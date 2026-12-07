@@ -93,7 +93,10 @@ export const ResourceSheetView: React.FC<ResourceSheetViewProps> = ({ project, t
     e.preventDefault();
     const label = newColLabel.trim();
     if (!label) return;
-    const id = `cf_${label.toLowerCase().replace(/[^a-z0-9]+/g, '_').slice(0, 20)}_${Date.now().toString(36).slice(-3)}`;
+    const id = `cf_${label
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .slice(0, 20)}_${Date.now().toString(36).slice(-3)}`;
     const nextCols: CustomResourceColumn[] = [
       ...customColumns,
       { id, label: label.slice(0, 40), type: newColType },
@@ -173,9 +176,7 @@ export const ResourceSheetView: React.FC<ResourceSheetViewProps> = ({ project, t
   const handleUpdateCustomField = (resId: string, colId: string, val: string | number) => {
     saveResources(
       resources.map((r) =>
-        r.id === resId
-          ? { ...r, customFields: { ...r.customFields, [colId]: val } }
-          : r
+        r.id === resId ? { ...r, customFields: { ...r.customFields, [colId]: val } } : r
       )
     );
   };
@@ -203,7 +204,10 @@ export const ResourceSheetView: React.FC<ResourceSheetViewProps> = ({ project, t
             {resources.length} resources
           </span>
 
-          <Tooltip content="Hide/show built-in fields (Std Rate, Peak Load, etc.) or add custom columns" side="bottom">
+          <Tooltip
+            content="Hide/show built-in fields (Std Rate, Peak Load, etc.) or add custom columns"
+            side="bottom"
+          >
             <button
               type="button"
               onClick={() => {
@@ -246,7 +250,9 @@ export const ResourceSheetView: React.FC<ResourceSheetViewProps> = ({ project, t
         <div className="px-5 py-4 border-b border-[var(--border-subtle)] bg-[#FAFBFD] grid grid-cols-1 lg:grid-cols-2 gap-6 text-xs">
           <div>
             <div className="flex items-center justify-between mb-2">
-              <p className="font-semibold text-[var(--text-primary)]">Visible Built-in Parameters</p>
+              <p className="font-semibold text-[var(--text-primary)]">
+                Visible Built-in Parameters
+              </p>
               {hiddenColumns.size > 0 && (
                 <button
                   type="button"
@@ -358,7 +364,10 @@ export const ResourceSheetView: React.FC<ResourceSheetViewProps> = ({ project, t
             </button>
           </div>
 
-          <form onSubmit={handleAddCustomType} className="flex flex-wrap items-center gap-2 max-w-md">
+          <form
+            onSubmit={handleAddCustomType}
+            className="flex flex-wrap items-center gap-2 max-w-md"
+          >
             <input
               type="text"
               value={newTypeName}
@@ -453,7 +462,9 @@ export const ResourceSheetView: React.FC<ResourceSheetViewProps> = ({ project, t
 
               return (
                 <tr key={res.id} className="hover:bg-[var(--bg-surface-hover)]">
-                  <td className="py-2.5 pl-5 pr-3 font-medium text-[var(--text-primary)]">{res.name}</td>
+                  <td className="py-2.5 pl-5 pr-3 font-medium text-[var(--text-primary)]">
+                    {res.name}
+                  </td>
 
                   {isColVisible('role') && (
                     <td className="py-2.5 px-3">
@@ -550,7 +561,13 @@ export const ResourceSheetView: React.FC<ResourceSheetViewProps> = ({ project, t
 
                   {isColVisible('peakLoad') && (
                     <td className="py-2.5 px-3 font-mono text-right tabular-nums">
-                      <span className={isOver ? 'text-red-600 dark:text-red-400 font-semibold' : 'text-[var(--text-primary)]'}>
+                      <span
+                        className={
+                          isOver
+                            ? 'text-red-600 dark:text-red-400 font-semibold'
+                            : 'text-[var(--text-primary)]'
+                        }
+                      >
                         {wl?.peakUnits ?? 0}%
                       </span>
                     </td>

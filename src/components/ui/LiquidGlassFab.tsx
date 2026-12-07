@@ -74,13 +74,7 @@ export const LiquidGlassFab: React.FC<LiquidGlassFabProps> = ({
         setIsOpen(false);
         return;
       }
-      if (
-        e.key.toLowerCase() === 'n' &&
-        !e.metaKey &&
-        !e.ctrlKey &&
-        !e.altKey &&
-        !isOpen
-      ) {
+      if (e.key.toLowerCase() === 'n' && !e.metaKey && !e.ctrlKey && !e.altKey && !isOpen) {
         const tag = (e.target as HTMLElement | null)?.tagName;
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
         if ((e.target as HTMLElement | null)?.isContentEditable) return;
@@ -180,8 +174,8 @@ export const LiquidGlassFab: React.FC<LiquidGlassFabProps> = ({
             ? 'Milestone ditambahkan'
             : 'Milestone pinned'
           : lang === 'id'
-          ? 'Item kerja ditambahkan'
-          : 'Added to sheet',
+            ? 'Item kerja ditambahkan'
+            : 'Added to sheet',
         `"${cleaned}"`,
         'accent'
       );
@@ -228,7 +222,10 @@ export const LiquidGlassFab: React.FC<LiquidGlassFabProps> = ({
               whileTap={{ scale: 0.94 }}
               className="liquid-glass w-12 h-12 rounded-full flex items-center justify-center text-[var(--text-primary)] hover:text-[var(--accent-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent-primary)]"
             >
-              <motion.span layoutId="liquid-glass-plus-icon" className="flex items-center justify-center">
+              <motion.span
+                layoutId="liquid-glass-plus-icon"
+                className="flex items-center justify-center"
+              >
                 <Plus className="w-5 h-5 stroke-[2.2]" />
               </motion.span>
             </motion.button>
@@ -301,12 +298,12 @@ export const LiquidGlassFab: React.FC<LiquidGlassFabProps> = ({
                           ? 'Nama proyek baru…'
                           : 'Name your new studio project…'
                         : mode === 'milestone'
-                        ? lang === 'id'
-                          ? 'Nama milestone kunci…'
-                          : 'Name a key milestone…'
-                        : lang === 'id'
-                        ? 'Apa yang perlu dijadwalkan?'
-                        : 'What needs to be scheduled?'
+                          ? lang === 'id'
+                            ? 'Nama milestone kunci…'
+                            : 'Name a key milestone…'
+                          : lang === 'id'
+                            ? 'Apa yang perlu dijadwalkan?'
+                            : 'What needs to be scheduled?'
                     }
                     className={TACTILE_WELL_INPUT}
                   />
@@ -337,8 +334,8 @@ export const LiquidGlassFab: React.FC<LiquidGlassFabProps> = ({
                           ? 'Tanggal Target'
                           : 'Target Date'
                         : lang === 'id'
-                        ? 'Mulai'
-                        : 'Start Date'}
+                          ? 'Mulai'
+                          : 'Start Date'}
                     </label>
                     <input
                       type="date"
@@ -387,8 +384,8 @@ export const LiquidGlassFab: React.FC<LiquidGlassFabProps> = ({
                         ? 'Menyimpan…'
                         : 'Saving…'
                       : lang === 'id'
-                      ? 'Simpan'
-                      : 'Add'}
+                        ? 'Simpan'
+                        : 'Add'}
                   </button>
                 </div>
               </form>

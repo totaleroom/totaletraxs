@@ -80,7 +80,8 @@ User Request:
               properties: {
                 type: {
                   type: Type.STRING,
-                  description: 'One of: shift_task, update_task, add_task, add_dependency, filter_view',
+                  description:
+                    'One of: shift_task, update_task, add_task, add_dependency, filter_view',
                 },
                 taskId: { type: Type.STRING },
                 taskName: { type: Type.STRING },
@@ -113,9 +114,12 @@ User Request:
   const parsed = JSON.parse(text) as AssistantProposedCommand;
   return {
     intent: parsed.intent || 'schedule_action',
-    plainLanguageExplanation: parsed.plainLanguageExplanation || 'Proposed schedule update ready for review.',
+    plainLanguageExplanation:
+      parsed.plainLanguageExplanation || 'Proposed schedule update ready for review.',
     requiresApproval: Boolean(parsed.requiresApproval),
     mutations: Array.isArray(parsed.mutations) ? parsed.mutations : [],
-    filterResponseTaskIds: Array.isArray(parsed.filterResponseTaskIds) ? parsed.filterResponseTaskIds : [],
+    filterResponseTaskIds: Array.isArray(parsed.filterResponseTaskIds)
+      ? parsed.filterResponseTaskIds
+      : [],
   };
 }

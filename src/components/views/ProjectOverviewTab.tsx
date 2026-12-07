@@ -28,10 +28,7 @@ import {
   getProjectCalendar,
   todayIsoDate,
 } from '../../lib/scheduler';
-import {
-  runBackendRoundTripCheck,
-  validateAndExportMsProjectXml,
-} from '../../lib/importers';
+import { runBackendRoundTripCheck, validateAndExportMsProjectXml } from '../../lib/importers';
 import { AsciiProgress, StatusText } from '../ui/EditorialPrimitives';
 import { KineticNumber } from '../ui/KineticPrimitives';
 import { OrbitMap } from '../ui/OrbitMap';
@@ -105,7 +102,10 @@ export const ProjectOverviewTab: React.FC<ProjectOverviewTabProps> = ({
   const weekAgo = addDays(today, -7);
 
   const activeTasks = useMemo(() => tasks.filter((t) => t.status !== 'archived'), [tasks]);
-  const openTasks = useMemo(() => activeTasks.filter((t) => t.status !== 'completed'), [activeTasks]);
+  const openTasks = useMemo(
+    () => activeTasks.filter((t) => t.status !== 'completed'),
+    [activeTasks]
+  );
   const overdueTasks = useMemo(
     () => openTasks.filter((t) => t.endDate < today),
     [openTasks, today]
@@ -126,17 +126,17 @@ export const ProjectOverviewTab: React.FC<ProjectOverviewTabProps> = ({
           (t) =>
             t.status === 'in_progress' ||
             t.status === 'in_review' ||
-            (t.startDate <= today && t.endDate >= weekAgo && t.progress > 0 && t.status !== 'completed')
+            (t.startDate <= today &&
+              t.endDate >= weekAgo &&
+              t.progress > 0 &&
+              t.status !== 'completed')
         )
         .slice(0, 5),
     [activeTasks, today, weekAgo]
   );
 
   const completedThisWeek = useMemo(
-    () =>
-      activeTasks
-        .filter((t) => t.status === 'completed' && t.endDate >= weekAgo)
-        .slice(0, 5),
+    () => activeTasks.filter((t) => t.status === 'completed' && t.endDate >= weekAgo).slice(0, 5),
     [activeTasks, weekAgo]
   );
 
@@ -283,7 +283,9 @@ export const ProjectOverviewTab: React.FC<ProjectOverviewTabProps> = ({
         <div className="md:col-span-4 tactile-card p-5 flex flex-col justify-between min-h-[188px]">
           <h3 className="text-xs font-semibold text-[var(--text-primary)]">Workload by Status</h3>
           {statusBreakdown.length === 0 ? (
-            <p className="text-xs text-[var(--text-tertiary)] text-center my-auto py-6">No Results</p>
+            <p className="text-xs text-[var(--text-tertiary)] text-center my-auto py-6">
+              No Results
+            </p>
           ) : (
             <div className="space-y-2.5 mt-3">
               {statusBreakdown.map((item) => {
@@ -302,8 +304,8 @@ export const ProjectOverviewTab: React.FC<ProjectOverviewTabProps> = ({
                           item.status === 'blocked'
                             ? 'h-full bg-[var(--red-9)]'
                             : item.status === 'in_progress'
-                            ? 'h-full bg-[var(--accent-primary)]'
-                            : 'h-full bg-[var(--text-primary)]'
+                              ? 'h-full bg-[var(--accent-primary)]'
+                              : 'h-full bg-[var(--text-primary)]'
                         }
                         style={{ width: `${pct}%` }}
                       />
@@ -317,18 +319,27 @@ export const ProjectOverviewTab: React.FC<ProjectOverviewTabProps> = ({
 
         {/* Open Tasks by Assignee */}
         <div className="md:col-span-4 tactile-card p-5 flex flex-col justify-between min-h-[188px]">
-          <h3 className="text-xs font-semibold text-[var(--text-primary)]">Open Tasks by Assignee</h3>
+          <h3 className="text-xs font-semibold text-[var(--text-primary)]">
+            Open Tasks by Assignee
+          </h3>
           {openByAssignee.length === 0 ? (
-            <p className="text-xs text-[var(--text-tertiary)] text-center my-auto py-6">No Results</p>
+            <p className="text-xs text-[var(--text-tertiary)] text-center my-auto py-6">
+              No Results
+            </p>
           ) : (
             <div className="space-y-2 mt-3">
               {openByAssignee.map((row) => {
                 const pct = Math.round((row.count / Math.max(1, openTasks.length)) * 100);
                 return (
                   <div key={row.name} className="flex items-center gap-3 text-[11px]">
-                    <span className="w-28 truncate text-[var(--text-primary)] font-medium">{row.name}</span>
+                    <span className="w-28 truncate text-[var(--text-primary)] font-medium">
+                      {row.name}
+                    </span>
                     <div className="flex-1 h-1.5 bg-[var(--ink-3)] overflow-hidden rounded-full">
-                      <div className="h-full bg-[var(--accent-primary)]" style={{ width: `${pct}%` }} />
+                      <div
+                        className="h-full bg-[var(--accent-primary)]"
+                        style={{ width: `${pct}%` }}
+                      />
                     </div>
                     <span className="font-mono text-[var(--text-secondary)] w-6 text-right tabular-nums">
                       {row.count}
@@ -346,7 +357,9 @@ export const ProjectOverviewTab: React.FC<ProjectOverviewTabProps> = ({
           <div className="my-auto text-center">
             <span
               className={`font-editorial text-4xl font-medium ${
-                overdueTasks.length > 0 ? 'text-[var(--accent-primary)]' : 'text-[var(--text-primary)]'
+                overdueTasks.length > 0
+                  ? 'text-[var(--accent-primary)]'
+                  : 'text-[var(--text-primary)]'
               }`}
             >
               <KineticNumber value={overdueTasks.length} />
@@ -377,7 +390,9 @@ export const ProjectOverviewTab: React.FC<ProjectOverviewTabProps> = ({
         <div className="md:col-span-4 tactile-card p-5 flex flex-col justify-between min-h-[188px]">
           <h3 className="text-xs font-semibold text-[var(--text-primary)]">Priority Breakdown</h3>
           {priorityBreakdown.length === 0 ? (
-            <p className="text-xs text-[var(--text-tertiary)] text-center my-auto py-6">No Results</p>
+            <p className="text-xs text-[var(--text-tertiary)] text-center my-auto py-6">
+              No Results
+            </p>
           ) : (
             <div className="space-y-2.5 mt-3">
               {priorityBreakdown.map((item) => {
@@ -386,7 +401,9 @@ export const ProjectOverviewTab: React.FC<ProjectOverviewTabProps> = ({
                   <div key={item.priority} className="space-y-1">
                     <div className="flex items-center justify-between text-[11px]">
                       <span className="text-[var(--text-primary)] font-medium">{item.label}</span>
-                      <span className="font-mono text-[var(--text-secondary)] tabular-nums">{item.count}</span>
+                      <span className="font-mono text-[var(--text-secondary)] tabular-nums">
+                        {item.count}
+                      </span>
                     </div>
                     <div className="h-1.5 bg-[var(--ink-3)] overflow-hidden rounded-full">
                       <div
@@ -394,8 +411,8 @@ export const ProjectOverviewTab: React.FC<ProjectOverviewTabProps> = ({
                           item.priority === 'critical'
                             ? 'h-full bg-[var(--red-9)]'
                             : item.priority === 'high'
-                            ? 'h-full bg-[var(--accent-primary)]'
-                            : 'h-full bg-[var(--text-secondary)]'
+                              ? 'h-full bg-[var(--accent-primary)]'
+                              : 'h-full bg-[var(--text-secondary)]'
                         }
                         style={{ width: `${pct}%` }}
                       />
@@ -410,7 +427,9 @@ export const ProjectOverviewTab: React.FC<ProjectOverviewTabProps> = ({
         {/* Tasks Due This Week (with + Create task) */}
         <div className="md:col-span-8 bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-5 flex flex-col min-h-[188px]">
           <div className="flex items-center justify-between gap-2 mb-3">
-            <h3 className="text-xs font-semibold text-[var(--text-primary)]">Tasks Due This Week</h3>
+            <h3 className="text-xs font-semibold text-[var(--text-primary)]">
+              Tasks Due This Week
+            </h3>
             <button
               type="button"
               onClick={() => setShowQuickCreate((v) => !v)}
@@ -430,10 +449,7 @@ export const ProjectOverviewTab: React.FC<ProjectOverviewTabProps> = ({
                 placeholder="New task due this week…"
                 className="tactile-well flex-1 px-2.5 py-1.5 text-xs"
               />
-              <button
-                type="submit"
-                className="tactile-btn-primary px-3 py-1.5 text-xs"
-              >
+              <button type="submit" className="tactile-btn-primary px-3 py-1.5 text-xs">
                 Add
               </button>
             </form>
@@ -441,7 +457,9 @@ export const ProjectOverviewTab: React.FC<ProjectOverviewTabProps> = ({
 
           {dueThisWeek.length === 0 ? (
             <div className="my-auto py-4 text-center space-y-2">
-              <p className="text-xs font-medium text-[var(--text-primary)]">No tasks due in the next 7 days.</p>
+              <p className="text-xs font-medium text-[var(--text-primary)]">
+                No tasks due in the next 7 days.
+              </p>
               <button
                 type="button"
                 onClick={() => setShowQuickCreate(true)}
@@ -474,7 +492,9 @@ export const ProjectOverviewTab: React.FC<ProjectOverviewTabProps> = ({
 
         {/* Row 3: Worked On This Week / Completed This Week / Latest Activity */}
         <div className="md:col-span-4 tactile-card p-5 min-h-[156px] flex flex-col">
-          <h3 className="text-xs font-semibold text-[var(--text-primary)] mb-2.5">Worked On This Week</h3>
+          <h3 className="text-xs font-semibold text-[var(--text-primary)] mb-2.5">
+            Worked On This Week
+          </h3>
           {workedOnThisWeek.length === 0 ? (
             <p className="text-xs text-[var(--text-tertiary)] text-center my-auto">No Results</p>
           ) : (
@@ -487,7 +507,9 @@ export const ProjectOverviewTab: React.FC<ProjectOverviewTabProps> = ({
                   className="w-full py-2 text-left hover:bg-[var(--bg-surface-hover)] flex items-center justify-between gap-2 text-xs"
                 >
                   <span className="truncate text-[var(--text-primary)]">{tk.name}</span>
-                  <span className="font-mono text-[11px] text-[var(--accent-primary)] shrink-0">{tk.progress}%</span>
+                  <span className="font-mono text-[11px] text-[var(--accent-primary)] shrink-0">
+                    {tk.progress}%
+                  </span>
                 </button>
               ))}
             </div>
@@ -495,7 +517,9 @@ export const ProjectOverviewTab: React.FC<ProjectOverviewTabProps> = ({
         </div>
 
         <div className="md:col-span-4 tactile-card p-5 min-h-[156px] flex flex-col">
-          <h3 className="text-xs font-semibold text-[var(--text-primary)] mb-2.5">Completed This Week</h3>
+          <h3 className="text-xs font-semibold text-[var(--text-primary)] mb-2.5">
+            Completed This Week
+          </h3>
           {completedThisWeek.length === 0 ? (
             <p className="text-xs text-[var(--text-tertiary)] text-center my-auto">No Results</p>
           ) : (
@@ -507,7 +531,9 @@ export const ProjectOverviewTab: React.FC<ProjectOverviewTabProps> = ({
                   onClick={() => onSelectTask(tk)}
                   className="w-full py-2 text-left hover:bg-[var(--bg-surface-hover)] flex items-center justify-between gap-2 text-xs"
                 >
-                  <span className="truncate text-[var(--text-primary)] line-through">{tk.name}</span>
+                  <span className="truncate text-[var(--text-primary)] line-through">
+                    {tk.name}
+                  </span>
                   <StatusText status={tk.status} />
                 </button>
               ))}
@@ -521,13 +547,17 @@ export const ProjectOverviewTab: React.FC<ProjectOverviewTabProps> = ({
             <Activity className="w-3.5 h-3.5 text-[var(--text-tertiary)]" />
           </div>
           {projectActivity.length === 0 ? (
-            <p className="text-xs text-[var(--text-tertiary)] text-center my-auto">No recent updates</p>
+            <p className="text-xs text-[var(--text-tertiary)] text-center my-auto">
+              No recent updates
+            </p>
           ) : (
             <div className="divide-y divide-[var(--border-subtle)]">
               {projectActivity.map((log) => (
                 <div key={log.id} className="py-1.5 text-[11px]">
                   <p className="text-[var(--text-primary)] line-clamp-1">{log.summary}</p>
-                  <p className="font-mono text-[10px] text-[var(--text-tertiary)]">{log.actorName}</p>
+                  <p className="font-mono text-[10px] text-[var(--text-tertiary)]">
+                    {log.actorName}
+                  </p>
                 </div>
               ))}
             </div>
@@ -552,10 +582,7 @@ export const ProjectOverviewTab: React.FC<ProjectOverviewTabProps> = ({
             <button
               type="button"
               onClick={() =>
-                saveBaselineSnapshot(
-                  project.id,
-                  `Baseline ${(project.baselines?.length || 0) + 1}`
-                )
+                saveBaselineSnapshot(project.id, `Baseline ${(project.baselines?.length || 0) + 1}`)
               }
               className="tactile-btn-primary px-3 py-1.5 text-xs"
             >
@@ -582,7 +609,9 @@ export const ProjectOverviewTab: React.FC<ProjectOverviewTabProps> = ({
                     onClick={() => onSelectTask(task)}
                     className="hover:bg-[var(--bg-surface-hover)] cursor-pointer"
                   >
-                    <td className="py-2.5 pl-5 pr-2 font-mono text-[var(--text-secondary)]">{task.wbsCode}</td>
+                    <td className="py-2.5 pl-5 pr-2 font-mono text-[var(--text-secondary)]">
+                      {task.wbsCode}
+                    </td>
                     <td className="py-2.5 px-2 font-medium text-[var(--text-primary)]">
                       <span className="inline-flex items-center gap-1.5">
                         {task.isMilestone && (
@@ -602,15 +631,15 @@ export const ProjectOverviewTab: React.FC<ProjectOverviewTabProps> = ({
                         varianceDays > 0
                           ? 'text-red-600 dark:text-red-400 font-semibold'
                           : varianceDays < 0
-                          ? 'text-[var(--accent-primary)] font-medium'
-                          : 'text-[var(--text-secondary)]'
+                            ? 'text-[var(--accent-primary)] font-medium'
+                            : 'text-[var(--text-secondary)]'
                       }`}
                     >
                       {varianceDays > 0
                         ? `+${varianceDays}d`
                         : varianceDays < 0
-                        ? `${varianceDays}d`
-                        : '0d'}
+                          ? `${varianceDays}d`
+                          : '0d'}
                     </td>
                     <td className="py-2.5 pl-2 pr-5 text-right">
                       <AsciiProgress
@@ -631,7 +660,9 @@ export const ProjectOverviewTab: React.FC<ProjectOverviewTabProps> = ({
         <div className="lg:col-span-5 space-y-5">
           <div className="tactile-card p-5 space-y-3 text-xs">
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-[var(--text-primary)]">Schedule &amp; Calendar Profile</h3>
+              <h3 className="text-sm font-semibold text-[var(--text-primary)]">
+                Schedule &amp; Calendar Profile
+              </h3>
               <button
                 type="button"
                 onClick={onOpenAssistant}
@@ -653,7 +684,9 @@ export const ProjectOverviewTab: React.FC<ProjectOverviewTabProps> = ({
               </div>
               <div>
                 <span className="text-[var(--text-secondary)] block">Public Holidays</span>
-                <span className="font-mono text-[var(--text-primary)]">{calendar.holidays.length} configured</span>
+                <span className="font-mono text-[var(--text-primary)]">
+                  {calendar.holidays.length} configured
+                </span>
               </div>
               <div>
                 <span className="text-[var(--text-secondary)] block">Planned Cost</span>
@@ -679,12 +712,25 @@ export const ProjectOverviewTab: React.FC<ProjectOverviewTabProps> = ({
 
             {engineStatus && (
               <div className="grid grid-cols-2 gap-2 p-3 rounded-[7px] bg-[var(--bg-surface-subtle)] border border-[var(--border-subtle)] font-mono text-[11px]">
-                <div>MSPDI .xml: <strong className="text-[var(--text-primary)]">Native</strong></div>
-                <div>Binary .mpp Import: <strong className="text-[var(--accent-primary)]">Native CFBF</strong></div>
-                <div>Excel / CSV / SVG: <strong className="text-[var(--text-primary)]">Native</strong></div>
+                <div>
+                  MSPDI .xml: <strong className="text-[var(--text-primary)]">Native</strong>
+                </div>
+                <div>
+                  Binary .mpp Import:{' '}
+                  <strong className="text-[var(--accent-primary)]">Native CFBF</strong>
+                </div>
+                <div>
+                  Excel / CSV / SVG: <strong className="text-[var(--text-primary)]">Native</strong>
+                </div>
                 <div>
                   Binary .mpp Export:{' '}
-                  <strong className={engineStatus.mppSidecarConfigured ? 'text-[var(--accent-primary)]' : 'text-amber-600 dark:text-amber-400'}>
+                  <strong
+                    className={
+                      engineStatus.mppSidecarConfigured
+                        ? 'text-[var(--accent-primary)]'
+                        : 'text-amber-600 dark:text-amber-400'
+                    }
+                  >
                     {engineStatus.mppSidecarConfigured ? 'Sidecar Connected' : 'Sidecar Optional'}
                   </strong>
                 </div>
@@ -747,12 +793,18 @@ export const ProjectOverviewTab: React.FC<ProjectOverviewTabProps> = ({
 
                 <div className="grid grid-cols-3 gap-2 font-mono text-[11px] pt-1 border-t border-[var(--border-subtle)]">
                   <div>
-                    Tasks: <strong>{rtReport.report.matchedTasks}/{rtReport.report.sourceTaskCount}</strong>
+                    Tasks:{' '}
+                    <strong>
+                      {rtReport.report.matchedTasks}/{rtReport.report.sourceTaskCount}
+                    </strong>
                   </div>
                   <div>
                     Links: <strong>{rtReport.report.dependencyMatchCount}</strong> ok
                     {rtReport.report.dependencyMismatchCount > 0 && (
-                      <span className="text-red-600 dark:text-red-400"> ({rtReport.report.dependencyMismatchCount} diff)</span>
+                      <span className="text-red-600 dark:text-red-400">
+                        {' '}
+                        ({rtReport.report.dependencyMismatchCount} diff)
+                      </span>
                     )}
                   </div>
                   <div>

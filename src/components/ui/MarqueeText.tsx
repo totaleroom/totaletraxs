@@ -14,11 +14,7 @@ interface MarqueeTextProps {
  * when overflowing, hovering or focusing glides the clipped label smoothly
  * with soft edge masks. Labels that already fit remain completely static.
  */
-export const MarqueeText: React.FC<MarqueeTextProps> = ({
-  children,
-  className = '',
-  title,
-}) => {
+export const MarqueeText: React.FC<MarqueeTextProps> = ({ children, className = '', title }) => {
   const { settings } = useVisualStudio();
   const containerRef = useRef<HTMLSpanElement | null>(null);
   const contentRef = useRef<HTMLSpanElement | null>(null);
@@ -48,18 +44,16 @@ export const MarqueeText: React.FC<MarqueeTextProps> = ({
 
   const isOverflowing = overflowPx > 0 && settings.marqueeEnabled;
   const pxPerSec =
-    settings.marqueeSpeed === 'slow'
-      ? 26
-      : settings.marqueeSpeed === 'brisk'
-      ? 56
-      : 38;
+    settings.marqueeSpeed === 'slow' ? 26 : settings.marqueeSpeed === 'brisk' ? 56 : 38;
   const travelPx = overflowPx + 18;
   const durationSec = Math.max(2.6, Math.min(12, travelPx / pxPerSec));
 
   return (
     <span
       ref={containerRef}
-      title={overflowPx > 0 ? title || (typeof children === 'string' ? children : undefined) : undefined}
+      title={
+        overflowPx > 0 ? title || (typeof children === 'string' ? children : undefined) : undefined
+      }
       className={`marquee-shell ${isOverflowing ? 'is-overflowing' : ''} ${className}`}
       style={
         isOverflowing

@@ -52,7 +52,8 @@ export const ResourceUsageView: React.FC<ResourceUsageViewProps> = ({
             </h3>
           </div>
           <span className="font-mono text-xs text-[var(--text-secondary)]">
-            {levelingSuggestions.length} conflict{levelingSuggestions.length === 1 ? '' : 's'} detected
+            {levelingSuggestions.length} conflict{levelingSuggestions.length === 1 ? '' : 's'}{' '}
+            detected
           </span>
         </div>
 
@@ -108,7 +109,9 @@ export const ResourceUsageView: React.FC<ResourceUsageViewProps> = ({
           <span className="font-semibold text-[var(--text-primary)]">
             Time-Phased Resource Usage Matrix (% Allocation per Working Day)
           </span>
-          <span className="font-mono text-[11px] text-red-600 dark:text-red-400">Red = Over Max Capacity</span>
+          <span className="font-mono text-[11px] text-red-600 dark:text-red-400">
+            Red = Over Max Capacity
+          </span>
         </div>
 
         <div className="overflow-x-auto">
@@ -122,7 +125,10 @@ export const ResourceUsageView: React.FC<ResourceUsageViewProps> = ({
                   Peak / Max
                 </th>
                 {dateColumns.map((dt) => (
-                  <th key={dt} className="py-2.5 px-1.5 text-center border-r border-[var(--border-subtle)] whitespace-nowrap">
+                  <th
+                    key={dt}
+                    className="py-2.5 px-1.5 text-center border-r border-[var(--border-subtle)] whitespace-nowrap"
+                  >
                     {formatShortDate(dt)}
                   </th>
                 ))}
@@ -135,7 +141,9 @@ export const ResourceUsageView: React.FC<ResourceUsageViewProps> = ({
                   <React.Fragment key={rw.resource.id}>
                     <tr className="hover:bg-[var(--bg-surface-hover)]">
                       <td className="py-2.5 pl-4 pr-3 sticky left-0 bg-[var(--bg-surface)] border-r border-[var(--border-subtle)]">
-                        <p className="font-semibold text-[var(--text-primary)]">{rw.resource.name}</p>
+                        <p className="font-semibold text-[var(--text-primary)]">
+                          {rw.resource.name}
+                        </p>
                         <p className="text-[10px] text-[var(--text-secondary)]">
                           {rw.assignedTaskIds.length} active tasks · {rw.totalHours}h
                         </p>
@@ -150,7 +158,9 @@ export const ResourceUsageView: React.FC<ResourceUsageViewProps> = ({
                         >
                           {rw.peakUnits}%
                         </span>
-                        <span className="text-[var(--text-tertiary)]">/{rw.resource.maxUnits}%</span>
+                        <span className="text-[var(--text-tertiary)]">
+                          /{rw.resource.maxUnits}%
+                        </span>
                       </td>
                       {dateColumns.map((dt) => {
                         const cell = dailyMap.get(dt);
@@ -198,7 +208,9 @@ export const ResourceUsageView: React.FC<ResourceUsageViewProps> = ({
                                   onClick={() => onSelectTask(t)}
                                   className="hover:text-[var(--accent-primary)] hover:underline"
                                 >
-                                  <span className="font-mono text-[var(--text-tertiary)] mr-1">{t.wbsCode}</span>
+                                  <span className="font-mono text-[var(--text-tertiary)] mr-1">
+                                    {t.wbsCode}
+                                  </span>
                                   {t.name}
                                 </button>
                               );
