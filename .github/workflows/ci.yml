@@ -31,18 +31,6 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: TypeScript type check
-        run: bun run check:types
-
-      - name: Oxlint static analysis
-        run: bun run check:lint
-
-      - name: Oxfmt check
-        run: bun run format:check
-
-      - name: Vitest unit tests
-        run: bun run test
-
       - name: Production Vite build & asset hygiene check
         run: |
           bun run build
@@ -64,6 +52,18 @@ jobs:
             echo "Client/SSR CSS parity check failed: CSS_HREF=$CSS_HREF"
             exit 1
           fi
+
+      - name: TypeScript type check
+        run: bun run check:types
+
+      - name: Oxlint static analysis
+        run: bun run check:lint
+
+      - name: Oxfmt check
+        run: bun run format:check
+
+      - name: Vitest unit tests
+        run: bun run test
 
       - name: Production Bun server smoke test (/api/health, CSP nonce, CSS, oRPC, 403 & 429)
         env:
