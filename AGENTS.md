@@ -1,7 +1,7 @@
 # AGENTS.md — AI Agent Operations & Deployment Runbook
 
 > **Target Agents**: **Antigravity CLI**, **Hermes**, and any autonomous/assisted coding or DevOps CLI agent operating on **Totale Traxs**.  
-> **Target Fleet**: **`vps2`** (`traxs.totale.web.id` · Debian 13 · 7.5 GiB RAM + 4.0 GiB Swap · Docker + Traefik) · **Instabox `metal`** (Node `v22.23.3` · Dedicated E2EE RAM Transit Relay · `SERVER_ROLE=transit` · **port `3090`**).  
+> **Target Fleet**: **`vps2`** (`traxs.totale.web.id` · Debian 13 · 7.5 GiB RAM + 4.0 GiB Swap · Bun `1.4.5` + Docker Compose + standalone Traefik v3) · **Transit Relay** (`transit.totale.web.id` · `SERVER_ROLE=transit` · port `3090` · Bun + Hono 5).  
 > **Multi-VPS Audit Spec**: [`HERMES_INFRA_AND_SCHEMA_AUDIT.md`](./HERMES_INFRA_AND_SCHEMA_AUDIT.md)
 
 Read this file first before modifying code, opening Pull Requests, or executing deployments.
@@ -20,20 +20,21 @@ Read this file first before modifying code, opening Pull Requests, or executing 
 
 | Layer | Responsibility | Key Entry Points |
 | :--- | :--- | :--- |
-| **Layer 1 (Frontend UI)** | 10 synchronized project views, Inkpress Editorial UI, Welcome Portal (CLI bootstrap lock in prod), Admin Panel, Cross-Device E2EE Sync UI (10-char passphrase + verified burn retry), Local Vault + Go-Live Clear Data, Self-Hosted `.woff2` Fonts | `src/App.tsx`, `src/context/AuthContext.tsx`, `src/context/WorkspaceContext.tsx`, `src/components/WelcomePortalPage.tsx`, `src/components/AdminPanelPage.tsx`, `src/components/CrossDeviceSyncCard.tsx`, `src/components/SettingsPage.tsx`, `src/index.css`, `public/fonts/*` |
+| **Layer 1 (Frontend UI)** | 10 synchronized project views, Inkpress Editorial UI, TanStack Start + React 19.3 (React Compiler) shell with per-request CSP nonce, Welcome Portal, Admin Panel, Cross-Device E2EE Sync UI, Local Vault + Go-Live Clear Data, Static PWA (`/manifest.webmanifest` + `/sw.js`), Self-Hosted `.woff2` Fonts | `vite.config.ts`, `src/router.tsx`, `src/server.ts`, `src/routes/__root.tsx`, `src/App.tsx`, `src/index.css`, `public/manifest.webmanifest`, `public/sw.js`, `public/fonts/*` |
 | **Layer 2 (Scheduling & Local Vault)** | Deterministic calendar-aware CPM pass, per-account IndexedDB + `Traxs-Vault-<accountId>` OPFS Vault, cryptographic device fingerprint identity, client-side AES-256-GCM sync & conflict merge engine | `src/lib/scheduler.ts`, `src/lib/localVault.ts`, `src/lib/deviceIdentity.ts`, `src/lib/e2eeSync.ts`, `src/types/project.ts` |
-| **Layer 3 (Express Server & Relay)** | Fail-closed Auth/Admin registry (`auth-registry.json`) with domain-separated HMAC subkeys & CLI bootstrap (`server/bootstrapAdminCli.ts`), Instabox split-node RAM transit relay (`SERVER_ROLE=transit`, port `3090`), auth-gated native OLE2 `.mpp`/`.pdf`/`.xml` engine, auth-gated Gemini NL proxy (`/api/assistant/command`) | `server.ts`, `server/authService.ts`, `server/bootstrapAdminCli.ts`, `server/transitBridgeService.ts`, `server/documentEngine.ts`, `server/assistantService.ts` |
+| **Layer 3 (Hono + oRPC Server & Relay)** | Bun `1.4+` + Hono `5` + `@hono/bun` + oRPC `/rpc/*` & `/api/openapi.json` + Zod 4, fail-closed Auth/Admin registry (`auth-registry.json`) with CLI bootstrap (`bun run admin:bootstrap`), dedicated lightweight RAM transit node (`SERVER_ROLE=transit` via `server/transitApp.ts`), auth-gated native OLE2 `.mpp`/`.pdf`/`.xml` engine, auth-gated Gemini NL proxy (`/api/assistant/command`) | `server.ts`, `server/app.ts`, `server/transitApp.ts`, `server/orpc.ts`, `server/security.ts`, `server/authService.ts`, `server/bootstrapAdminCli.ts`, `server/transitBridgeService.ts`, `server/documentEngine.ts`, `server/assistantService.ts` |
 | **Design, Audit & Security Specs** | Inkpress Print & Dither tokens, Multi-VPS Hermes compatibility & schema audit handbook, deployment runbook, security boundaries | `DESIGN.md`, `HERMES_INFRA_AND_SCHEMA_AUDIT.md`, `DEPLOYMENT.md`, `security_spec.md` |
 
 ### Hard Invariants
 1. **Never persist user project data on any VPS**: `vps2` persists ONLY lightweight auth/device/code metadata (`$AUTH_DATA_DIR/auth-registry.json`) and processes document uploads/AI commands statelessly in memory. Instabox `metal` holds ONLY ephemeral AES-256-GCM ciphertext in RAM (`burn-after-read`, 15-min TTL, 0 bytes on disk).
 2. **Always mount a persistent `/app/data` volume on `vps2`**: Every live `vps2` container must mount a persistent volume (`traxs_auth_data:/app/data` or dedicated host bind). On **routine incremental upgrades**, preserve `/app/data`; on **operator-requested Clean-Slate Redeploy (Playbook F)**, delete the old volume directly and recreate a fresh persistent volume for the new version.
-3. **Enforce CLI-only production Super Admin bootstrap**: Never re-enable unauthenticated HTTP first-run setup (`POST /api/auth/admin/setup`) in `NODE_ENV=production`. Production Super Admin initialization must run locally via `npm run admin:bootstrap` on `vps2`.
+3. **Enforce CLI-only production Super Admin bootstrap**: Never re-enable unauthenticated HTTP first-run setup (`POST /api/auth/admin/setup`) in `NODE_ENV=production`. Production Super Admin initialization must run locally via `bun run admin:bootstrap` on `vps2`.
 4. **Never break `.gitignore` for `src/data/`**: Keep root-anchored `/data/` in `.gitignore` (NEVER bare `data/`), so `src/data/sampleData.ts` is always tracked in Git and CI builds succeed cleanly.
 5. **Never fake `.mpp` support**: Never export `.xml` or `.json` with a `.mpp` extension. Binary `.mpp` writing requires `MPP_SIDECAR_URL` and must return HTTP `501` if unconfigured.
 6. **Preserve server-side secret isolation & controlled rotation**: `GEMINI_API_KEY`, `SESSION_SECRET`, `ADMIN_BOOTSTRAP_SECRET`, `TRANSIT_SHARED_SECRET`, and `MPP_SIDECAR_URL` belong exclusively in server `process.env`. Do not rotate `SESSION_SECRET` silently during routine patches; **do** generate fresh secrets cleanly during an operator-requested Clean-Slate Redeploy (Playbook F).
 7. **Preserve Inkpress design system & self-hosted fonts**: Maintain Light (`:root`) and Dark (`.dark`) tokens in `src/index.css` and keep all 44 self-hosted `.woff2` files under `public/fonts/`.
-8. **Respect verification gates & host isolation**: Pass `npm run lint` and `npm run build` before deploying, deploy immutable SHA-tagged Docker images, and **never** disrupt Traefik, TLS certificates, or sibling apps on `vps2` / Instabox `metal`.
+8. **Enforce Golden Stack 2026 & Docker build invariants**: Keep Express 4 / `dotenv` / `tsx` / `vite-plugin-pwa` / `rollupOptions.output.manualChunks` removed; preserve `@source not '../dist'` and `.gitignore` in Docker `builder`, keep the build-time client/SSR CSS parity check plus 404 guards for missing `/assets/*` and `/fonts/*`, preserve per-request CSP nonce via TanStack Start (`src/routes/__root.tsx`) without middleware overwrite, use static PWA assets (`/manifest.webmanifest` + `/sw.js`), and never `RUN chown -R` over `node_modules`.
+9. **Respect verification gates & host isolation**: Pass `bun run check` (`tsgo`, `oxlint --type-aware`, `oxfmt --check`, `vitest run`) and `bun run build` before deploying, deploy immutable images via `/home/dev/services/totaletraxs/compose.yaml`, and **never** disrupt Traefik, TLS certificates, or sibling apps on `vps2`.
 
 ---
 
@@ -41,22 +42,21 @@ Read this file first before modifying code, opening Pull Requests, or executing 
 
 ```bash
 # 1. Install dependencies cleanly
-if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
+bun install --frozen-lockfile
 
-# 2. Static verification (TypeScript + Oxlint — target: 0 errors, 0 warnings)
-npm run check:types
-npm run check:lint
+# 2. Static & unit verification (TypeScript 7 + Oxlint type-aware + Oxfmt + Vitest 5.1)
+bun run check
 
-# 3. Production SPA build & self-hosted font verification
-npm run build
-ls -1 dist/fonts/*.woff2 | wc -l   # Expect 44 bundled .woff2 files
+# 3. Production build & self-hosted asset verification
+bun run build
+ls -1 dist/client/fonts/*.woff2 | wc -l   # Expect 44 bundled .woff2 files
 
 # 4. Production server smoke check (ephemeral port 3100)
-NODE_ENV=production PORT=3100 node server.ts &
+NODE_ENV=production PORT=3100 bun server.ts &
 SMOKE_PID=$!
 sleep 2
 curl -fsS http://127.0.0.1:3100/api/health
-curl -fsSI http://127.0.0.1:3100/fonts/dm-sans-normal-400-latin.woff2 | head -n 3
+curl -fsSI http://127.0.0.1:3100/fonts/dm-sans-normal-400-700-latin.woff2 | head -n 3
 kill $SMOKE_PID
 ```
 
@@ -211,7 +211,7 @@ docker images --format '{{.Repository}}:{{.Tag}} {{.ID}}' \
 
    # 3. Confirm self-hosted fonts serve HTTP 200
    test "$(curl -s -o /dev/null -w '%{http_code}' \
-     https://traxs.totale.web.id/fonts/dm-sans-normal-400-latin.woff2)" -eq 200
+     https://traxs.totale.web.id/fonts/dm-sans-normal-400-700-latin.woff2)" -eq 200
 
    # 4. Confirm fresh /app/data persistent volume is attached
    docker inspect totale-traxs --format '{{range .Mounts}}{{.Destination}} -> {{.Source}} ({{.Type}}){{"\n"}}{{end}}'

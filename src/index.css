@@ -1,4 +1,8 @@
 @import 'tailwindcss';
+@source not '../dist';
+@source not '../.tanstack';
+@source not '../public';
+@source not '../tests';
 @custom-variant dark (&:where(.dark, .dark *));
 
 /* ============================================================================

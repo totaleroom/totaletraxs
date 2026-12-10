@@ -1,4 +1,4 @@
-name: CI — Typecheck, Lint, Build & Health Smoke
+name: CI — Typecheck, Lint, Format, Build & Health Smoke
 
 on:
   pull_request:
@@ -37,44 +37,43 @@ jobs:
       - name: Oxlint static analysis
         run: bun run check:lint
 
+      - name: Oxfmt check
+        run: bun run format:check
+
       - name: Vitest unit tests
         run: bun run test
 
       - name: Production Vite build & asset hygiene check
         run: |
           bun run build
-          FONT_COUNT=$(ls -1 dist/fonts/*.woff2 | wc -l)
+          FONT_COUNT=$(ls -1 dist/client/fonts/*.woff2 | wc -l)
           if [ "$FONT_COUNT" -ne 44 ]; then
             echo "Expected 44 bundled .woff2 fonts, found $FONT_COUNT"
             exit 1
           fi
-          if [ -d dist/assets/aistudio ]; then
-            echo "Leaked AI Studio upload artifacts detected in dist/assets/aistudio!"
+          if [ -d dist/client/assets/aistudio ]; then
+            echo "Leaked AI Studio upload artifacts detected in dist/client/assets/aistudio!"
             exit 1
           fi
-          if [ ! -f dist/theme-init.js ]; then
-            echo "Missing external theme-init.js in dist/"
+          test -f dist/client/theme-init.js
+          test -f dist/client/manifest.webmanifest
+          test -f dist/client/sw.js
+          test -f dist/client/src/assets/images/cover_architecture_studio_1796023044873.jpg
+          CSS_HREF=$(grep -ohE '/assets/index-[^"]+\.css' dist/server/assets/*.js | head -n1)
+          if [ -z "$CSS_HREF" ] || [ ! -f "dist/client${CSS_HREF}" ]; then
+            echo "Client/SSR CSS parity check failed: CSS_HREF=$CSS_HREF"
             exit 1
           fi
-          node -e "
-            const fs = require('fs');
-            const html = fs.readFileSync('dist/index.html', 'utf8');
-            const inline = [...html.matchAll(/<script\b([^>]*)>/gi)].filter((m) => !/\bsrc\s*=/i.test(m[1]));
-            if (inline.length > 0) {
-              console.error('Inline script tag detected in dist/index.html:', inline);
-              process.exit(1);
-            }
-          "
 
-      - name: Production server smoke test (/api/health, headers, 403 guard & 429 rate limit)
+      - name: Production Bun server smoke test (/api/health, CSP nonce, CSS, oRPC, 403 & 429)
         env:
           NODE_ENV: production
           PORT: 3000
           AUTH_DATA_DIR: /tmp/traxs-ci-auth
         run: |
-          node server.ts &
+          bun server.ts &
           SERVER_PID=$!
-          trap "kill $SERVER_PID 2>/dev/null || true; rm -rf /tmp/traxs-ci-auth" EXIT
+          trap "kill $SERVER_PID 2>/dev/null || true; rm -rf /tmp/traxs-ci-auth /tmp/traxs-ci-hdr /tmp/traxs-ci-html" EXIT
           HEALTH_OK=0
           for i in $(seq 1 20); do
             if curl -fsS http://127.0.0.1:3000/api/health | grep -q '"ok":true'; then
@@ -92,15 +91,28 @@ jobs:
             echo "Expected minimal public /api/health {\"ok\":true}, got: $PUBLIC_HEALTH"
             exit 1
           fi
-          HEADERS=$(curl -fsSI http://127.0.0.1:3000/ | tr -d '\r')
+          curl -fsS -D /tmp/traxs-ci-hdr -o /tmp/traxs-ci-html http://127.0.0.1:3000/
+          HEADERS=$(tr -d '\r' < /tmp/traxs-ci-hdr)
           echo "$HEADERS" | grep -qi '^x-frame-options: *DENY$'
           echo "$HEADERS" | grep -qi '^x-content-type-options: *nosniff$'
           echo "$HEADERS" | grep -qi '^strict-transport-security:'
-          echo "$HEADERS" | grep -qi '^content-security-policy:'
+          CSP_LINE=$(echo "$HEADERS" | grep -i '^content-security-policy:' || true)
+          echo "$CSP_LINE" | grep -qi "script-src 'self' 'nonce-"
           if echo "$HEADERS" | grep -qi '^x-powered-by:'; then
             echo "Unexpected X-Powered-By header exposed"
             exit 1
           fi
+          NONCE=$(printf '%s\n' "$CSP_LINE" | sed -n "s/.*'nonce-\([a-f0-9]\+\)'.*/\1/p")
+          test -n "$NONCE"
+          grep -q "nonce=\"$NONCE\"" /tmp/traxs-ci-html
+          CSS_PATH=$(grep -ohE '/assets/index-[^"]+\.css' /tmp/traxs-ci-html | head -n1)
+          test -n "$CSS_PATH"
+          CSS_HEADERS=$(curl -fsSI "http://127.0.0.1:3000${CSS_PATH}" | tr -d '\r')
+          echo "$CSS_HEADERS" | grep -qi '^content-type: *text/css'
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/assets/does-not-exist.css)" -eq 404
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/fonts/dm-sans-normal-400-700-latin.woff2)" -eq 200
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/openapi.json)" -eq 200
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:3000/rpc/health)" -eq 200
           SETUP_RES=$(curl -s -w "\n%{http_code}" \
             -X POST -H "Content-Type: application/json" \
             -d '{"email":"attacker@example.com","password":"Password123!"}' \
@@ -133,4 +145,4 @@ jobs:
             echo "Expected HTTP 429 on 6th admin login attempt, got $SIXTH_CODE"
             exit 1
           fi
-          echo "Production health, security headers, 403 guard & 429 rate-limit smoke tests passed."
+          echo "Production health, CSP nonce, CSS parity, oRPC, 403 guard & 429 rate-limit smoke tests passed."

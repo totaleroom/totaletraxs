@@ -6,9 +6,9 @@
 
 **Microsoft Project scheduling depth without the Windows lock-in. Modern multi-view velocity without the per-seat SaaS tax.**
 
-[![Node.js 22 LTS](https://img.shields.io/badge/Node.js-22_LTS-141312?style=flat-square&logo=node.js&logoColor=fdfbf7)](https://nodejs.org/)
-[![React 19 + Vite 8](https://img.shields.io/badge/React_19-Vite_8-141312?style=flat-square&logo=react&logoColor=fdfbf7)](https://react.dev/)
-[![PWA Offline Ready](https://img.shields.io/badge/PWA-Offline_Ready-d9411e?style=flat-square)](./vite.config.ts)
+[![Bun 1.4 + Hono 5 + oRPC](https://img.shields.io/badge/Bun_1.4-Hono_5_+_oRPC-141312?style=flat-square&logo=bun&logoColor=fdfbf7)](https://bun.sh/)
+[![TanStack Start + React 19.3 + Vite 8](https://img.shields.io/badge/TanStack_Start-React_19.3_+_Vite_8-141312?style=flat-square&logo=react&logoColor=fdfbf7)](https://tanstack.com/start)
+[![PWA Offline Ready](https://img.shields.io/badge/PWA-Offline_Ready-d9411e?style=flat-square)](./public/manifest.webmanifest)
 [![Self-Hostable](https://img.shields.io/badge/Deploy-vps2_%7C_Instabox_3090-141312?style=flat-square)](./DEPLOYMENT.md)
 [![AI Agent Ready](https://img.shields.io/badge/Ops-Antigravity_CLI_%7C_Hermes-d9411e?style=flat-square)](./AGENTS.md)
 
@@ -59,7 +59,7 @@ Every view in Totale Traxs is backed by one reactive canonical state store. Drag
 10. **Kanban Board** — Status-driven execution board synchronized directly with task progress, row highlight colors, and WBS metadata.
 
 ### Built-In Privacy, Identity & Governance
-- **Invite-Only Portal & CLI-Locked Production Bootstrap**: Access requests, Unique Code issuance (`TRXS-XXXX-XXXX-XXXX`), cryptographic device binding, immediate server-side logout revocation, and non-resurrectable device revocation. First-run production Super Admin setup runs exclusively via local server CLI (`npm run admin:bootstrap`).
+- **Invite-Only Portal & CLI-Locked Production Bootstrap**: Access requests, Unique Code issuance (`TRXS-XXXX-XXXX-XXXX`), cryptographic device binding, immediate server-side logout revocation, and non-resurrectable device revocation. First-run production Super Admin setup runs exclusively via local server CLI (`bun run admin:bootstrap`).
 - **Cross-Device E2EE RAM Transit Sync**: Client-side `PBKDF2-SHA256` (250k iterations, min. 10-character passphrase) + `AES-256-GCM` sync over stateless Instabox `metal:3090` RAM with 15-minute TTL, verified burn-after-read confirmation, and explicit retry controls.
 - **Account-Isolated Local Vault & Go-Live Clear Data**: Per-account IndexedDB (`acct:<accountId>:*`) + OPFS (`Traxs-Vault-<accountId>`) + optional OS folder sync, portable `.json` backup/restore, and clean Go-Live data reset.
 - **Intelligent Project Assistant (`AssistantDrawer`)**: Deterministic **Schedule Audit**, non-destructive **What-If Simulator**, **Smart CPM Recovery**, and authenticated server-side **Natural-Language Commands** (`/api/assistant/command`) with mandatory preview before apply.
@@ -85,17 +85,17 @@ Totale Traxs never fakes `.mpp` support by renaming `.xml` or `.json`. All docum
 
 ```text
 ┌───────────────────────────────────────────────────────────────────────────┐
-│ Layer 1 — Frontend Workspace & Synchronized Views (React 19 + Tailwind 4) │
-│   10 Views · Account-Isolated Local Vault · E2EE Sync UI · 44 .woff2 Fonts│
+│ Layer 1 — TanStack Start UI & Workspace Views (React 19.3 + Tailwind 4.3) │
+│   10 Views · Per-Request CSP Nonce · Static PWA · Local Vault · 44 Fonts  │
 ├───────────────────────────────────────────────────────────────────────────┤
-│ Layer 2 — Canonical Scheduling & CPM Engine (TypeScript · Deterministic)  │
+│ Layer 2 — Canonical Scheduling & CPM Engine (TypeScript 7 · Deterministic)│
 │   Working Calendars · 8 Constraints · Forward/Backward CPM · WBS Tree     │
 ├───────────────────────────────────────────────────────────────────────────┤
-│ Layer 3 — Express Backend on vps2 (Node.js 22 LTS · Port 3000)            │
-│   Fail-Closed Auth Registry (/app/data) · OLE2 .mpp/PDF/XML · AI Proxy    │
+│ Layer 3 — Bun + Hono 5 + oRPC Backend (vps2 · Port 3000)                  │
+│   REST & /rpc/* · /api/openapi.json · Auth (/app/data) · .mpp/PDF/XML     │
 ├───────────────────────────────────────────────────────────────────────────┤
-│ Optional Split-Node Relay — Instabox `metal` (SERVER_ROLE=transit · :3090)│
-│   Stateless E2EE AES-256-GCM RAM Drop-Box · Burn-After-Read · 0 Disk I/O  │
+│ Optional Split-Node Relay — Transit Node (SERVER_ROLE=transit · :3090)    │
+│   Isolated Hono RAM Drop-Box (transitApp.ts) · Burn-After-Read · 0 Disk   │
 └───────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -103,41 +103,42 @@ Totale Traxs never fakes `.mpp` support by renaming `.xml` or `.json`. All docum
 
 ## Quick Start
 
-### Option 1 — Local Development (Node.js 22 LTS)
+### Option 1 — Local Development (Bun 1.4.5 via Mise)
 
 ```bash
 git clone <your-repo-url> totale-traxs
 cd totale-traxs
 cp .env.example .env
 
-npm install
-npm run dev
+bun install --frozen-lockfile
+bun run dev
 ```
 
-Open **`http://localhost:3000`** and verify health at **`http://localhost:3000/api/health`**.
+Open **`http://localhost:3000`** and verify health at **`http://localhost:3000/api/health`** or **`http://localhost:3000/api/openapi.json`**.
 
-### Option 2 — Production Container (`vps2` + Optional Instabox `metal:3090`)
+### Option 2 — Production Container (`vps2` + Optional `transit:3090`)
 
 ```bash
 cp .env.example .env
 # Edit .env with APP_URL, SESSION_SECRET, TRUST_PROXY=1, and optional TRANSIT_BRIDGE_URL
-GIT_SHA=$(git rev-parse --short HEAD)
-docker build -t "totale-traxs:${GIT_SHA}" .
-TRAXS_IMAGE="totale-traxs:${GIT_SHA}" docker compose up -d --no-build totale-traxs
+docker build -t "totale-traxs:vps2" .
+docker compose -f /home/dev/services/totaletraxs/compose.yaml up -d --wait
 
 # Mandatory first-run Super Admin bootstrap via local container CLI:
-docker exec -it totale-traxs npm run admin:bootstrap -- --email admin@totale.web.id
+docker exec -it totale-traxs bun run admin:bootstrap -- --email admin@totale.web.id
 ```
 
 ### Verification Commands
 
 ```bash
-npm run check:types     # Strict TypeScript check (tsc --noEmit)
-npm run check:lint      # Oxlint static analysis across src/ and server/
-npm run lint            # Combined typecheck + lint gate
-npm run build           # Production Vite bundle -> dist/
-npm run admin:bootstrap # Local CLI Super Admin setup / password reset
-npm start               # Production Node 22 server (NODE_ENV=production)
+bun run check:types     # TypeScript 7 check (tsc --noEmit)
+bun run check:lint      # Oxlint type-aware analysis across src/, server/, tests/
+bun run format:check    # Oxfmt formatting check
+bun run test            # Vitest 5.1 test suites (22 tests)
+bun run check           # Full combined verification gate
+bun run build           # Vite 8 rolldownOptions client + SSR build -> dist/
+bun run admin:bootstrap # Local CLI Super Admin setup / password reset
+bun start               # Production Bun + Hono server (NODE_ENV=production)
 ```
 
 ---
@@ -166,7 +167,9 @@ All variables are templated in [`.env.example`](./.env.example). Never commit a 
 
 | Document | Audience | Purpose |
 | :--- | :--- | :--- |
-| **[`DEPLOYMENT.md`](./DEPLOYMENT.md)** | DevOps / Infrastructure | Routine SHA-pinned Docker upgrades & **Clean-Slate Fresh Redeploy (Major Upgrade Cutover)** on **`vps2`** (`traxs.totale.web.id`), CLI bootstrap, **Instabox `metal` port `3090`** setup, and instant rollback |
+| **[`SPEC.md`](./SPEC.md)** | Engineers & AI Builders | Locked v3.0 architecture specification (Bun 1.4, Hono 5, oRPC, TanStack Start, Vite 8 `rolldownOptions`, CSP nonce, static PWA) |
+| **[`HANDOFF.md`](./HANDOFF.md)** | Cross-Builder Operators | Live VPS 2 deployment summary, verification commands, rollback image tags, and Tailwind v4 Docker build invariants |
+| **[`DEPLOYMENT.md`](./DEPLOYMENT.md)** | DevOps / Infrastructure | Routine Docker Compose upgrades & Clean-Slate Fresh Redeploy on `vps2` (`traxs.totale.web.id` + `transit.totale.web.id`), CLI bootstrap, and instant rollback |
 | **[`HERMES_INFRA_AND_SCHEMA_AUDIT.md`](./HERMES_INFRA_AND_SCHEMA_AUDIT.md)** | Hermes / Ops Auditors | Full multi-VPS topology, port allocation map, cryptographic & storage schemas, HTTP API contract, and Go/No-Go audit protocol |
 | **[`security_spec.md`](./security_spec.md)** | Security & Compliance | Production security invariants, CLI bootstrap lock, HMAC key separation, revocation guarantees, and verification matrix |
 | **[`AGENTS.md`](./AGENTS.md)** | AI CLI Agents (**Antigravity CLI**, **Hermes**) | Machine-actionable operational runbook, **Operator Chat Override Rule**, Clean-Slate Pull/Merge/Redeploy (`Playbook F`), and copy-paste operator prompts |
