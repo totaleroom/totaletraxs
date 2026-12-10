@@ -19,5 +19,5 @@
     "unicorn/no-array-reduce": "off",
     "unicorn/prefer-query-selector": "off"
   },
-  "ignorePatterns": ["dist", "node_modules", "firestore.rules.test.ts"]
+  "ignorePatterns": ["dist", ".tanstack", "src/routeTree.gen.ts", "node_modules", "firestore.rules.test.ts"]
 }

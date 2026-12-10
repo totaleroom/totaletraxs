@@ -8,6 +8,8 @@
   "trailingComma": "es5",
   "ignorePatterns": [
     "dist/**",
+    ".tanstack/**",
+    "src/routeTree.gen.ts",
     "node_modules/**",
     "bun.lock",
     "public/**",

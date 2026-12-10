@@ -1,16 +1,15 @@
 # Dependencies, lockfiles & build artifacts
 node_modules
 dist
+.tanstack
 server.js
-bun.lock
 
 # Local runtime auth state & temporary uploads (never bake into image layers)
-data
+/data
 public/assets/aistudio
 
 # Version control & editor metadata
 .git
-.gitignore
 .github
 .vscode
 .idea

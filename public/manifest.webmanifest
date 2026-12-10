@@ -1,0 +1,33 @@
+{
+  "id": "/",
+  "name": "Totale Traxs",
+  "short_name": "Totale Traxs",
+  "description": "Precision project management, critical-path Gantt scheduling, calendar, and time tracking workspace.",
+  "theme_color": "#F6F3EC",
+  "background_color": "#F6F3EC",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "categories": ["productivity", "business", "utilities"],
+  "start_url": "/",
+  "scope": "/",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

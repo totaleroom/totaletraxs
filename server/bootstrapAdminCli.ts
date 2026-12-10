@@ -1,4 +1,3 @@
-import 'dotenv/config';
 import readline from 'readline';
 import { bootstrapSuperAdminFromCli, getBootstrapStatus } from './authService.ts';
 

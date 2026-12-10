@@ -1,8 +1,8 @@
 # Totale Traxs — VPS Deployment & Operations Guide
 
 > **Target Production Fleet**:
-> - **`vps2` (App + Auth + Docs)**: `traxs.totale.web.id` · **Debian 13 (Trixie)** · **7.5 GiB RAM + 4.0 GiB Swap** · Docker + Traefik ingress
-> - **Instabox `metal` (Dedicated E2EE RAM Transit Relay)**: Node.js `v22.23.3` · **~7.0 GiB RAM** · Stateless `SERVER_ROLE=transit` on **dedicated port `3090`**
+> - **`vps2` (App + Auth + Docs)**: `traxs.totale.web.id` · **Debian 13 (Trixie)** · **7.5 GiB RAM + 4.0 GiB Swap** · Bun `1.4.5` (`oven/bun:1-slim`) + Docker Compose + Traefik ingress
+> - **Transit Relay (`transit.totale.web.id`)**: Bun `1.4.5` (`oven/bun:1-slim`) · Stateless `SERVER_ROLE=transit` (`server/transitApp.ts`) on **port `3090`**
 > - **Full Schema & Hermes Audit Spec**: See [`HERMES_INFRA_AND_SCHEMA_AUDIT.md`](./HERMES_INFRA_AND_SCHEMA_AUDIT.md)
 > - **AI Agent Operations & Clean-Slate Override**: See [`AGENTS.md`](./AGENTS.md)
 
@@ -17,8 +17,8 @@ This guide covers both **routine incremental SHA-pinned upgrades** (Track A) and
 
 | Host / Container | Recommended Limits | Key Env Settings |
 | :--- | :--- | :--- |
-| `vps2` — `totale-traxs` | `1.5 vCPU` · `1536M` RAM (`384M` reservation) | `NODE_ENV=production`, `PORT=3000`, `SERVER_ROLE=app`, `TRUST_PROXY=1`, `NODE_OPTIONS=--max-old-space-size=1024`, `AUTH_DATA_DIR=/app/data` |
-| Instabox `metal` — `totale-traxs-transit` | `1.0 vCPU` · `768M` RAM (`128M` reservation) | `NODE_ENV=production`, `PORT=3090`, `SERVER_ROLE=transit`, `NODE_OPTIONS=--max-old-space-size=512`, `TRANSIT_MAX_GLOBAL_MB=256` |
+| `vps2` — `totale-traxs` | `1.5 vCPU` · `1536M` RAM (`384M` reservation) | `NODE_ENV=production`, `PORT=3000`, `SERVER_ROLE=app`, `TRUST_PROXY=1`, `AUTH_DATA_DIR=/app/data` |
+| `vps2` — `totale-traxs-transit` | `1.0 vCPU` · `768M` RAM (`128M` reservation) | `NODE_ENV=production`, `PORT=3090`, `SERVER_ROLE=transit`, `TRANSIT_MAX_GLOBAL_MB=256` |
 
 ---
 
@@ -39,7 +39,7 @@ This guide covers both **routine incremental SHA-pinned upgrades** (Track A) and
    - `.mpp`/`.pdf` document uploads accept up to 20 MB binary (~28 MB base64 JSON).
    - E2EE transit snapshots default to `TRANSIT_MAX_DROP_MB=16` (~12 MiB plaintext).
    - Configure Traefik (`buffering.maxRequestBodyBytes=33554432`), Caddy (`request_body { max_size 32MB }`), or Nginx (`client_max_body_size 32M`).
-4. **Self-Hosted Typography**: All 44 `.woff2` font files live under `public/fonts/` and copy into `dist/fonts/` during `npm run build` (zero external CDN required).
+4. **Self-Hosted Typography**: All 44 `.woff2` font files live under `public/fonts/` and copy into `dist/client/fonts/` during `bun run build` (zero external CDN required).
 
 ---
 
@@ -61,7 +61,6 @@ PORT=3000
 SERVER_ROLE=app
 TRUST_PROXY=1
 APP_URL=https://traxs.totale.web.id
-NODE_OPTIONS=--max-old-space-size=1024
 SUPER_ADMIN_EMAIL=seseruan8@gmail.com
 SESSION_SECRET=<64-char-hex-secret-keep-stable-for-routine-upgrades>
 AUTH_DATA_DIR=/app/data
@@ -73,7 +72,7 @@ MPP_SIDECAR_URL=
 ```
 
 ### Step 3 — Attach Persistent `/app/data` Volume & Start
-Ensure your `vps2` service mounts `traxs_auth_data:/app/data` (or a host bind directory owned by UID `1000` / `node` with mode `0700`):
+Ensure your `vps2` service mounts `traxs_auth_data:/app/data` (or a host bind directory owned by UID `1000` / `bun` with mode `0700`):
 ```bash
 TRAXS_IMAGE="totale-traxs:${GIT_SHA}" docker compose up -d --no-build totale-traxs
 ```
@@ -81,15 +80,15 @@ TRAXS_IMAGE="totale-traxs:${GIT_SHA}" docker compose up -d --no-build totale-tra
 ### Step 4 — Mandatory Production CLI Super Admin Bootstrap (First-Time Only)
 In `NODE_ENV=production`, public HTTP setup (`POST /api/auth/admin/setup`) is permanently blocked (`HTTP 403`). Initialize Super Admin locally on `vps2`:
 ```bash
-docker exec -it totale-traxs npm run admin:bootstrap -- --email seseruan8@gmail.com
+docker exec -it totale-traxs bun run admin:bootstrap -- --email seseruan8@gmail.com
 ```
 *(Prompts securely for a password >= 10 characters; pass `--force` only when intentionally resetting admin credentials and rotating admin device sessions.)*
 
 ### Step 5 — Strict Split-Node Health Verification
 ```bash
 # Assert BOTH split_remote_relay AND live remoteRelayReachable === true (or ok:true in single-node full mode)
-curl -fsS "https://traxs.totale.web.id/api/health?probe=1" | node -e "
-  const d = JSON.parse(require('fs').readFileSync(0,'utf8'));
+curl -fsS "https://traxs.totale.web.id/api/health?probe=1" | bun -e "
+  const d = await Bun.stdin.json();
   const tb = d.transitBridge || {};
   if (!d.ok || (tb.topology === 'split_remote_relay' && tb.remoteRelayReachable !== true)) {
     console.error('HEALTH CHECK FAILED:', JSON.stringify(d, null, 2));
@@ -98,8 +97,9 @@ curl -fsS "https://traxs.totale.web.id/api/health?probe=1" | node -e "
   console.log('LIVE OK · topology:', tb.topology, '· RTT:', tb.remoteRelayLatencyMs ?? 'local', 'ms');
 "
 
-# Verify self-hosted fonts
-curl -fsSI https://traxs.totale.web.id/fonts/dm-sans-normal-400-latin.woff2 | head -n 5
+# Verify self-hosted fonts & OpenAPI
+curl -fsSI https://traxs.totale.web.id/fonts/dm-sans-normal-400-700-latin.woff2 | head -n 5
+curl -fsSI https://traxs.totale.web.id/api/openapi.json | head -n 3
 ```
 
 ### Step 6 — Instant Rollback (Zero Rebuild)
@@ -179,7 +179,7 @@ TRAXS_IMAGE="totale-traxs:${GIT_SHA}" docker compose up -d --no-build --force-re
 
 ### Step 5 — Bootstrap Fresh Super Admin via Local CLI
 ```bash
-docker exec -it totale-traxs npm run admin:bootstrap -- --email seseruan8@gmail.com
+docker exec -it totale-traxs bun run admin:bootstrap -- --email seseruan8@gmail.com
 ```
 
 ### Step 6 — Strict Post-Cutover Verification
@@ -195,7 +195,7 @@ curl -s -o /dev/null -w "ADMIN_SETUP_HTTP=%{http_code}\n" \
 
 # 3. Verify self-hosted fonts serve HTTP 200
 curl -s -o /dev/null -w "FONT_HTTP=%{http_code}\n" \
-  https://traxs.totale.web.id/fonts/dm-sans-normal-400-latin.woff2
+  https://traxs.totale.web.id/fonts/dm-sans-normal-400-700-latin.woff2
 ```
 
 > [!NOTE]
@@ -212,22 +212,20 @@ NODE_ENV=production
 PORT=3090
 SERVER_ROLE=transit
 TRUST_PROXY=1
-NODE_OPTIONS=--max-old-space-size=512
 TRANSIT_SHARED_SECRET=<exact_same_64_char_secret_as_vps2>
 TRANSIT_MAX_DROP_MB=16
 TRANSIT_MAX_GLOBAL_MB=256
 ```
 
-- **Start via Docker Compose profile**:
+- **Start via Docker Compose**:
   ```bash
-  TRAXS_IMAGE="totale-traxs:${GIT_SHA}" docker compose --profile transit up -d --no-build --force-recreate transit-relay
+  docker compose -f /home/dev/services/totaletraxs/compose.yaml up -d --no-build --force-recreate transit
   ```
-- **Or direct Node 22 (`v22.23.3`)**:
+- **Or direct Bun (`1.4.5`)**:
   ```bash
   NODE_ENV=production PORT=3090 SERVER_ROLE=transit \
-    NODE_OPTIONS="--max-old-space-size=512" \
     TRANSIT_SHARED_SECRET="<64-char-hex>" \
-    node server.ts
+    bun server.ts
   ```
 - **Verify Instabox Relay**:
   ```bash
@@ -241,8 +239,8 @@ TRANSIT_MAX_GLOBAL_MB=256
 ## 6. Track C — Manual Bare-Metal (`systemd` + Caddy/Nginx)
 
 For bare-metal Debian 13 installs without Docker:
-1. Install Node.js `v22.18+`, build cleanly (`npm ci || npm install --no-audit --no-fund && npm run build`), and store `.env` with `chmod 600`.
-2. Run `NODE_ENV=production node server/bootstrapAdminCli.ts --email seseruan8@gmail.com` once as the service user.
+1. Install Bun `1.4+` via Mise, build cleanly (`bun install --frozen-lockfile && bun run build`), and store `.env` with `chmod 600`.
+2. Run `NODE_ENV=production bun server/bootstrapAdminCli.ts --email seseruan8@gmail.com` once as the service user.
 3. Configure Caddy (`request_body { max_size 32MB }`) or Nginx (`client_max_body_size 32M`) forwarding to `127.0.0.1:3000` with `TRUST_PROXY=1`.
 
 ---
@@ -251,7 +249,7 @@ For bare-metal Debian 13 installs without Docker:
 
 | Symptom | Root Cause | Fix |
 | :--- | :--- | :--- |
-| `403` on `POST /api/auth/admin/setup` | Production CLI-only bootstrap guardrail active | Run `docker exec -it totale-traxs npm run admin:bootstrap` locally on `vps2` |
+| `403` on `POST /api/auth/admin/setup` | Production CLI-only bootstrap guardrail active | Run `docker exec -it totale-traxs bun run admin:bootstrap` locally on `vps2` |
 | `503` on `/api/auth/bootstrap-status` | Corrupt `auth-registry.json` (fail-closed protection) | Restore backup on routine upgrades, or run Section 4 clean-slate wipe if resetting intentionally |
 | `remoteRelayReachable: false` on `/api/health?probe=1` | Instabox `metal:3090` unreachable, suspended, or secret mismatch | Check Instabox process on port `3090`, firewall/TLS proxy, and synchronized `TRANSIT_SHARED_SECRET` |
 | `413 Request Entity Too Large` | Reverse proxy body limit below 32 MB | Increase Traefik/Caddy/Nginx body limit to `32MB` |
