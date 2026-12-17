@@ -51,14 +51,16 @@ git checkout -b fix/short-descriptive-slug
 ### Step 2 — Develop & Run Local Verification Gates
 Run the exact checks enforced by CI:
 ```bash
-npm run check:types   # Must exit 0
-npm run check:lint    # Must exit 0 (0 errors, 0 warnings)
-npm run build         # Must produce clean dist/ with 44 .woff2 fonts
+bun run check:types    # TypeScript 7 (tsgo) — must exit 0
+bun run check:lint     # Oxlint --type-aware — must exit 0
+bun run format:check   # Oxfmt — must exit 0
+bun run test           # Vitest 5.1 — all suites green
+bun run build          # Vite 8 client + SSR build (44 .woff2 fonts in dist/client/fonts/)
 ```
 
 Before committing, also verify:
 - Both **Light** and **Dark** themes comply with [`DESIGN.md`](./DESIGN.md) when UI changes.
-- Type-only imports in `server.ts` and `server/*.ts` use explicit `import type` for Node 22 native strip-types compatibility.
+- Type-only imports in `server.ts` and `server/*.ts` use explicit `import type`, and `@source not '../dist'` stays intact in `src/index.css`.
 - Zero secrets, `.env` files, or stray upload assets (`public/assets/aistudio/`) are staged.
 
 ### Step 3 — Push & Open Pull Request
@@ -71,14 +73,14 @@ Open a Pull Request into `main`:
 - Complete every checkbox in `.github/pull_request_template.md`, including **`vps2` / Instabox Deployment Impact** and **Rollback Plan**.
 
 ### Step 4 — Review & CI Gate
-1. Wait for **`CI — Typecheck, Lint, Build & Health Smoke`** to pass.
+1. Wait for **`CI — Typecheck, Lint, Format, Build & Health Smoke`** to pass.
 2. Verify Layer 1/2/3 boundaries, backward compatibility with existing Local Vault `.traxs.json` snapshots and `/app/data/auth-registry.json`, and updated docs when routes or env vars change.
 
-### Step 5 — Squash & Merge, Then Deploy (`vps2` + Instabox)
+### Step 5 — Squash & Merge, Then Deploy (`vps2` + Transit Relay)
 1. Click **Squash and merge** on GitHub and delete the merged branch.
 2. Choose the matching deployment track from [`DEPLOYMENT.md`](./DEPLOYMENT.md) and [`AGENTS.md`](./AGENTS.md):
-   - **Routine Incremental Rollout (Playbook B)**: Back up `traxs_auth_data` (`/app/data`), build/tag `totale-traxs:<git-sha>`, swap `TRAXS_IMAGE`, and verify `GET /api/health?probe=1`.
-   - **Clean-Slate Major Upgrade Cutover (Playbook F)**: When requested by the operator in chat, sync cleanly to `origin/main`, surgically delete old Totale Traxs containers/images/auth volume directly (without touching Traefik or sibling apps), rotate fresh secrets, build with `--no-cache`, run CLI `npm run admin:bootstrap`, and verify live health.
+   - **Routine Incremental Rollout (Playbook B)**: Back up `traxs_auth_data` (`/app/data`), build/tag `totale-traxs:<git-sha>`, swap `TRAXS_IMAGE`, and verify `GET /api/health?probe=1` (with `X-Transit-Secret`).
+   - **Clean-Slate Major Upgrade Cutover (Playbook F)**: When requested by the operator in chat, sync cleanly to `origin/main`, surgically delete old Totale Traxs containers/images/auth volume directly (without touching Traefik or sibling apps), rotate fresh secrets, build with `--no-cache`, run CLI `bun run admin:bootstrap`, and verify live health.
 
 ---
 
@@ -87,7 +89,7 @@ Open a Pull Request into `main`:
 ```bash
 git fetch origin main
 git rebase origin/main
-npm run lint && npm run build
+bun run check && bun run build
 git push --force-with-lease
 ```
 
@@ -107,6 +109,6 @@ TRAXS_IMAGE="totale-traxs:${PREV_GOOD_SHA}" docker compose up -d --no-build tota
 git checkout main && git pull --ff-only origin main
 git checkout -b hotfix/revert-bad-release
 git revert <bad-squash-sha>
-npm run lint && npm run build
+bun run check && bun run build
 git push -u origin HEAD
 ```

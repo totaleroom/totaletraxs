@@ -7,7 +7,7 @@
     "dev": "vite dev --port 3000",
     "start": "NODE_ENV=production bun server.ts",
     "admin:bootstrap": "bun server/bootstrapAdminCli.ts",
-    "build": "vite build",
+    "build": "NODE_ENV=production vite build",
     "preview": "vite preview",
     "clean": "rm -rf dist .tanstack server.js",
     "check": "bun run check:types && bun run check:lint && bun run format:check && bun run test",

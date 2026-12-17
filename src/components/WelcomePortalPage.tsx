@@ -1,9 +1,12 @@
 import React, { useState } from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
   ArrowRight,
   CheckCircle2,
   Download,
+  Eye,
+  EyeOff,
   Fingerprint,
   KeyRound,
   Laptop,
@@ -58,9 +61,10 @@ export const WelcomePortalPage: React.FC<WelcomePortalPageProps> = ({
     requestAccess,
     setupSuperAdmin,
     loginAdmin,
+    resetAdminPasswordWithRecoveryCode,
   } = useAuth();
 
-  const { preferences, updatePreferences } = useWorkspace();
+  const { preferences, updatePreferences, pushToast } = useWorkspace();
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
 
   const lang = preferences.language || 'en';
@@ -89,11 +93,16 @@ export const WelcomePortalPage: React.FC<WelcomePortalPageProps> = ({
   const [reqNote, setReqNote] = useState('');
   const [requestSubmitted, setRequestSubmitted] = useState(false);
 
-  // Tab 3: Super Admin Login / First-time Setup
+  // Tab 3: Super Admin Login / First-time Setup / Recovery Code Reset
   const [adminEmailInput, setAdminEmailInput] = useState<string | null>(null);
   const [adminDisplayName, setAdminDisplayName] = useState('Super Administrator');
   const [adminPassword, setAdminPassword] = useState('');
   const [adminConfirmPassword, setAdminConfirmPassword] = useState('');
+  const [adminRecoveryMode, setAdminRecoveryMode] = useState(false);
+  const [recoveryCodeInput, setRecoveryCodeInput] = useState('');
+  const [recoveryNewPassword, setRecoveryNewPassword] = useState('');
+  const [recoveryConfirmPassword, setRecoveryConfirmPassword] = useState('');
+  const [showRecoveryNewPw, setShowRecoveryNewPw] = useState(false);
 
   const adminEmail = adminEmailInput !== null ? adminEmailInput : '';
 
@@ -302,6 +311,86 @@ export const WelcomePortalPage: React.FC<WelcomePortalPageProps> = ({
       return;
     }
 
+    onEnterWorkspace();
+  };
+
+  const handleAdminRecoverySubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPortalNotice(null);
+    clearSessionNotice();
+
+    const trimmedEmail = adminEmail.trim();
+    const cleanedRecoveryCode = recoveryCodeInput.trim().toUpperCase();
+    const trimmedNewPw = recoveryNewPassword.trim();
+
+    if (!trimmedEmail || !cleanedRecoveryCode) {
+      setPortalNotice({
+        tone: 'error',
+        text: isId
+          ? 'Masukkan email Super Admin dan salah satu Kode Pemulihan cadangan Anda.'
+          : 'Please enter the Super Admin email and one of your backup Recovery Codes.',
+      });
+      return;
+    }
+
+    if (trimmedNewPw.length < 10) {
+      setPortalNotice({
+        tone: 'error',
+        text: isId
+          ? 'Kata sandi baru minimal 10 karakter.'
+          : 'New password must be at least 10 characters.',
+      });
+      return;
+    }
+
+    if (recoveryNewPassword !== recoveryConfirmPassword) {
+      setPortalNotice({
+        tone: 'error',
+        text: isId
+          ? 'Konfirmasi kata sandi baru tidak cocok.'
+          : 'New password confirmation does not match.',
+      });
+      return;
+    }
+
+    if (!(await ensureOnline())) return;
+
+    setBusyAction('admin_recovery');
+    const res = await resetAdminPasswordWithRecoveryCode({
+      email: trimmedEmail,
+      recoveryCode: cleanedRecoveryCode,
+      newPassword: trimmedNewPw,
+    });
+    setBusyAction(null);
+
+    if (!res.ok) {
+      setPortalNotice({
+        tone: 'error',
+        text:
+          res.error ||
+          (isId
+            ? 'Email atau Kode Pemulihan tidak valid, atau kode sudah pernah digunakan.'
+            : 'Invalid email or Recovery Code, or the code has already been used.'),
+      });
+      return;
+    }
+
+    const remaining = res.remainingRecoveryCodes;
+    pushToast(
+      isId ? 'Kata Sandi Super Admin Direset' : 'Super Admin Password Reset',
+      typeof remaining === 'number'
+        ? isId
+          ? `Akses berhasil dipulihkan. Sisa Kode Pemulihan cadangan: ${remaining}.`
+          : `Access restored. Remaining backup recovery codes: ${remaining}.`
+        : isId
+          ? 'Kata sandi baru sudah aktif dan perangkat ini telah masuk.'
+          : 'Your new password is active and this device is signed in.',
+      typeof remaining === 'number' && remaining <= 2 ? 'warning' : 'accent'
+    );
+    setRecoveryCodeInput('');
+    setRecoveryNewPassword('');
+    setRecoveryConfirmPassword('');
+    setAdminRecoveryMode(false);
     onEnterWorkspace();
   };
 
@@ -1028,140 +1117,308 @@ export const WelcomePortalPage: React.FC<WelcomePortalPageProps> = ({
                   </div>
                 )}
 
-                {activeTab === 'admin' && !cliBootstrapLocked && (
-                  <form onSubmit={handleAdminSubmit} className="space-y-3.5">
-                    <div className="space-y-1">
-                      <h2 className="font-display text-xl tracking-tight text-[var(--text-primary)]">
-                        {needsAdminSetup
-                          ? isId
-                            ? 'Aktifkan Super Admin'
-                            : 'Initialize Super Admin'
-                          : isId
-                            ? 'Masuk Administrator'
-                            : 'Administrator Sign-In'}
-                      </h2>
-                      <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                        {needsAdminSetup
-                          ? isId
-                            ? 'Tetapkan kata sandi awal (min. 10 karakter) untuk akun Super Administrator utama guna mengelola undangan dan perangkat pengguna.'
-                            : 'Set the initial password (min. 10 characters) for your primary Super Administrator account to approve members and issue Unique Codes.'
-                          : isId
-                            ? 'Kelola permintaan akses pengguna, terbitkan Kode Unik, dan pantau perangkat aktif.'
-                            : 'Manage member access requests, issue Unique Codes, and monitor active devices.'}
-                      </p>
-                    </div>
+                {activeTab === 'admin' &&
+                  !cliBootstrapLocked &&
+                  adminRecoveryMode &&
+                  !needsAdminSetup && (
+                    <form onSubmit={handleAdminRecoverySubmit} className="space-y-3.5">
+                      <div className="space-y-1">
+                        <h2 className="font-display text-xl tracking-tight text-[var(--text-primary)]">
+                          {isId ? 'Pulihkan Akses Administrator' : 'Recover Administrator Access'}
+                        </h2>
+                        <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                          {isId
+                            ? 'Gunakan salah satu Kode Pemulihan cadangan sekali pakai Anda untuk menetapkan kata sandi baru. Perangkat lain yang sedang login tetap aktif.'
+                            : 'Use one of your one-time backup Recovery Codes to set a new password. Other signed-in devices stay logged in.'}
+                        </p>
+                      </div>
 
-                    {needsAdminSetup && (
                       <div>
                         <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
-                          {isId ? 'Nama Administrator' : 'Administrator Name'}
+                          {isId ? 'Email Super Admin' : 'Super Admin Email'}
                         </label>
                         <div className="relative">
-                          <User className="w-3.5 h-3.5 text-[var(--text-tertiary)] absolute left-3 top-1/2 -translate-y-1/2" />
+                          <Mail className="w-3.5 h-3.5 text-[var(--text-tertiary)] absolute left-3 top-1/2 -translate-y-1/2" />
                           <input
-                            type="text"
-                            value={adminDisplayName}
-                            onChange={(e) => setAdminDisplayName(e.target.value)}
-                            placeholder="Super Administrator"
+                            type="email"
+                            required
+                            value={adminEmail}
+                            onChange={(e) => setAdminEmailInput(e.target.value)}
+                            placeholder={bootstrapStatus?.superAdminEmailHint || 'admin@domain.com'}
                             className={`w-full h-9 pl-8 pr-3 text-xs ${TACTILE_WELL_INPUT}`}
                           />
                         </div>
                       </div>
-                    )}
 
-                    <div>
-                      <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
-                        {isId ? 'Email Super Admin' : 'Super Admin Email'}
-                      </label>
-                      <div className="relative">
-                        <Mail className="w-3.5 h-3.5 text-[var(--text-tertiary)] absolute left-3 top-1/2 -translate-y-1/2" />
-                        <input
-                          type="email"
-                          required
-                          value={adminEmail}
-                          onChange={(e) => setAdminEmailInput(e.target.value)}
-                          placeholder={bootstrapStatus?.superAdminEmailHint || 'admin@domain.com'}
-                          className={`w-full h-9 pl-8 pr-3 text-xs ${TACTILE_WELL_INPUT}`}
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
-                        {isId ? 'Kata Sandi' : 'Password'}
-                      </label>
-                      <div className="relative">
-                        <Lock className="w-3.5 h-3.5 text-[var(--text-tertiary)] absolute left-3 top-1/2 -translate-y-1/2" />
-                        <input
-                          type="password"
-                          required
-                          value={adminPassword}
-                          onChange={(e) => setAdminPassword(e.target.value)}
-                          placeholder="••••••••••••"
-                          className={`w-full h-9 pl-8 pr-3 text-xs ${TACTILE_WELL_INPUT}`}
-                        />
-                      </div>
-                    </div>
-
-                    {needsAdminSetup && (
                       <div>
                         <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
-                          {isId ? 'Konfirmasi Kata Sandi' : 'Confirm Password'}
+                          {isId ? 'Kode Pemulihan Cadangan' : 'Backup Recovery Code'}
+                        </label>
+                        <div className="relative">
+                          <KeyRound className="w-3.5 h-3.5 text-[var(--text-tertiary)] absolute left-3 top-1/2 -translate-y-1/2" />
+                          <input
+                            type="text"
+                            required
+                            autoComplete="one-time-code"
+                            value={recoveryCodeInput}
+                            onChange={(e) =>
+                              setRecoveryCodeInput(formatUniqueCodeInput(e.target.value))
+                            }
+                            placeholder="TRXS-XXXX-XXXX"
+                            className={`w-full h-9 pl-8 pr-3 font-mono text-xs uppercase tracking-[0.06em] ${TACTILE_WELL_INPUT}`}
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="text-[11px] font-medium text-[var(--text-secondary)]">
+                            {isId ? 'Kata Sandi Baru' : 'New Password'}
+                          </label>
+                          <span
+                            className={`font-mono text-[10px] tabular-nums ${
+                              recoveryNewPassword.trim().length >= 10
+                                ? 'text-emerald-700 dark:text-emerald-400'
+                                : 'text-[var(--text-tertiary)]'
+                            }`}
+                          >
+                            {recoveryNewPassword.trim().length}/10+ {isId ? 'karakter' : 'chars'}
+                          </span>
+                        </div>
+                        <div className="relative">
+                          <Lock className="w-3.5 h-3.5 text-[var(--text-tertiary)] absolute left-3 top-1/2 -translate-y-1/2" />
+                          <input
+                            type={showRecoveryNewPw ? 'text' : 'password'}
+                            required
+                            minLength={10}
+                            autoComplete="new-password"
+                            value={recoveryNewPassword}
+                            onChange={(e) => setRecoveryNewPassword(e.target.value)}
+                            placeholder={isId ? 'Minimal 10 karakter' : 'At least 10 characters'}
+                            className={`w-full h-9 pl-8 pr-9 text-xs ${TACTILE_WELL_INPUT}`}
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowRecoveryNewPw((v) => !v)}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-tertiary)] hover:text-[var(--text-primary)]"
+                            aria-label={
+                              isId ? 'Tampilkan kata sandi' : 'Toggle password visibility'
+                            }
+                          >
+                            {showRecoveryNewPw ? (
+                              <EyeOff className="w-3.5 h-3.5" />
+                            ) : (
+                              <Eye className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
+                          {isId ? 'Konfirmasi Kata Sandi Baru' : 'Confirm New Password'}
+                        </label>
+                        <div className="relative">
+                          <Lock className="w-3.5 h-3.5 text-[var(--text-tertiary)] absolute left-3 top-1/2 -translate-y-1/2" />
+                          <input
+                            type={showRecoveryNewPw ? 'text' : 'password'}
+                            required
+                            minLength={10}
+                            autoComplete="new-password"
+                            value={recoveryConfirmPassword}
+                            onChange={(e) => setRecoveryConfirmPassword(e.target.value)}
+                            placeholder="••••••••••••"
+                            className={`w-full h-9 pl-8 pr-3 text-xs ${TACTILE_WELL_INPUT}`}
+                          />
+                        </div>
+                      </div>
+
+                      <button
+                        type="submit"
+                        disabled={!onlineGate.isOnline || busyAction !== null}
+                        className="w-full h-10 px-4 text-xs font-semibold tactile-btn-primary inline-flex items-center justify-center gap-2 disabled:opacity-55"
+                      >
+                        <Shield className="w-4 h-4 shrink-0" />
+                        <span>
+                          {busyAction === 'admin_recovery'
+                            ? isId
+                              ? 'Memulihkan Akses…'
+                              : 'Restoring Access…'
+                            : isId
+                              ? 'Reset Kata Sandi & Masuk'
+                              : 'Reset Password & Sign In'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={busyAction !== null}
+                        onClick={() => {
+                          setAdminRecoveryMode(false);
+                          setPortalNotice(null);
+                        }}
+                        className="w-full py-1.5 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)] inline-flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <ArrowLeft className="w-3.5 h-3.5" />
+                        <span>
+                          {isId ? 'Kembali ke Masuk dengan Kata Sandi' : 'Back to Password Sign-In'}
+                        </span>
+                      </button>
+                    </form>
+                  )}
+
+                {activeTab === 'admin' &&
+                  !cliBootstrapLocked &&
+                  (!adminRecoveryMode || needsAdminSetup) && (
+                    <form onSubmit={handleAdminSubmit} className="space-y-3.5">
+                      <div className="space-y-1">
+                        <h2 className="font-display text-xl tracking-tight text-[var(--text-primary)]">
+                          {needsAdminSetup
+                            ? isId
+                              ? 'Aktifkan Super Admin'
+                              : 'Initialize Super Admin'
+                            : isId
+                              ? 'Masuk Administrator'
+                              : 'Administrator Sign-In'}
+                        </h2>
+                        <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                          {needsAdminSetup
+                            ? isId
+                              ? 'Tetapkan kata sandi awal (min. 10 karakter) untuk akun Super Administrator utama guna mengelola undangan dan perangkat pengguna.'
+                              : 'Set the initial password (min. 10 characters) for your primary Super Administrator account to approve members and issue Unique Codes.'
+                            : isId
+                              ? 'Kelola permintaan akses pengguna, terbitkan Kode Unik, dan pantau perangkat aktif.'
+                              : 'Manage member access requests, issue Unique Codes, and monitor active devices.'}
+                        </p>
+                      </div>
+
+                      {needsAdminSetup && (
+                        <div>
+                          <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
+                            {isId ? 'Nama Administrator' : 'Administrator Name'}
+                          </label>
+                          <div className="relative">
+                            <User className="w-3.5 h-3.5 text-[var(--text-tertiary)] absolute left-3 top-1/2 -translate-y-1/2" />
+                            <input
+                              type="text"
+                              value={adminDisplayName}
+                              onChange={(e) => setAdminDisplayName(e.target.value)}
+                              placeholder="Super Administrator"
+                              className={`w-full h-9 pl-8 pr-3 text-xs ${TACTILE_WELL_INPUT}`}
+                            />
+                          </div>
+                        </div>
+                      )}
+
+                      <div>
+                        <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
+                          {isId ? 'Email Super Admin' : 'Super Admin Email'}
+                        </label>
+                        <div className="relative">
+                          <Mail className="w-3.5 h-3.5 text-[var(--text-tertiary)] absolute left-3 top-1/2 -translate-y-1/2" />
+                          <input
+                            type="email"
+                            required
+                            value={adminEmail}
+                            onChange={(e) => setAdminEmailInput(e.target.value)}
+                            placeholder={bootstrapStatus?.superAdminEmailHint || 'admin@domain.com'}
+                            className={`w-full h-9 pl-8 pr-3 text-xs ${TACTILE_WELL_INPUT}`}
+                          />
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
+                          {isId ? 'Kata Sandi' : 'Password'}
                         </label>
                         <div className="relative">
                           <Lock className="w-3.5 h-3.5 text-[var(--text-tertiary)] absolute left-3 top-1/2 -translate-y-1/2" />
                           <input
                             type="password"
                             required
-                            value={adminConfirmPassword}
-                            onChange={(e) => setAdminConfirmPassword(e.target.value)}
+                            value={adminPassword}
+                            onChange={(e) => setAdminPassword(e.target.value)}
                             placeholder="••••••••••••"
                             className={`w-full h-9 pl-8 pr-3 text-xs ${TACTILE_WELL_INPUT}`}
                           />
                         </div>
                       </div>
-                    )}
 
-                    <button
-                      type="submit"
-                      disabled={!onlineGate.isOnline || busyAction !== null}
-                      className="w-full h-10 px-4 text-xs font-semibold tactile-btn-primary inline-flex items-center justify-center gap-2 disabled:opacity-55"
-                    >
-                      <Shield className="w-4 h-4 shrink-0" />
-                      <span>
-                        {busyAction === 'admin_auth'
-                          ? isId
-                            ? 'Memverifikasi…'
-                            : 'Verifying…'
-                          : needsAdminSetup
-                            ? isId
-                              ? 'Simpan & Masuk sebagai Admin'
-                              : 'Initialize & Enter as Admin'
-                            : isId
-                              ? 'Masuk Panel Administrator'
-                              : 'Sign In as Administrator'}
-                      </span>
-                    </button>
+                      {needsAdminSetup && (
+                        <div>
+                          <label className="block text-[11px] font-medium text-[var(--text-secondary)] mb-1">
+                            {isId ? 'Konfirmasi Kata Sandi' : 'Confirm Password'}
+                          </label>
+                          <div className="relative">
+                            <Lock className="w-3.5 h-3.5 text-[var(--text-tertiary)] absolute left-3 top-1/2 -translate-y-1/2" />
+                            <input
+                              type="password"
+                              required
+                              value={adminConfirmPassword}
+                              onChange={(e) => setAdminConfirmPassword(e.target.value)}
+                              placeholder="••••••••••••"
+                              className={`w-full h-9 pl-8 pr-3 text-xs ${TACTILE_WELL_INPUT}`}
+                            />
+                          </div>
+                        </div>
+                      )}
 
-                    {!needsAdminSetup && lastAccountHint?.role === 'super_admin' && (
                       <button
-                        type="button"
+                        type="submit"
                         disabled={!onlineGate.isOnline || busyAction !== null}
-                        onClick={() => {
-                          void handleFingerprintLogin(lastAccountHint.email);
-                        }}
-                        className="w-full h-9 px-3 text-xs font-medium tactile-btn-secondary inline-flex items-center justify-center gap-1.5"
+                        className="w-full h-10 px-4 text-xs font-semibold tactile-btn-primary inline-flex items-center justify-center gap-2 disabled:opacity-55"
                       >
-                        <Fingerprint className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+                        <Shield className="w-4 h-4 shrink-0" />
                         <span>
-                          {isId
-                            ? 'Masuk Instan dengan Perangkat Admin Ini'
-                            : 'Instant Sign-In on This Admin Device'}
+                          {busyAction === 'admin_auth'
+                            ? isId
+                              ? 'Memverifikasi…'
+                              : 'Verifying…'
+                            : needsAdminSetup
+                              ? isId
+                                ? 'Simpan & Masuk sebagai Admin'
+                                : 'Initialize & Enter as Admin'
+                              : isId
+                                ? 'Masuk Panel Administrator'
+                                : 'Sign In as Administrator'}
                         </span>
                       </button>
-                    )}
-                  </form>
-                )}
+
+                      {!needsAdminSetup && lastAccountHint?.role === 'super_admin' && (
+                        <button
+                          type="button"
+                          disabled={!onlineGate.isOnline || busyAction !== null}
+                          onClick={() => {
+                            void handleFingerprintLogin(lastAccountHint.email);
+                          }}
+                          className="w-full h-9 px-3 text-xs font-medium tactile-btn-secondary inline-flex items-center justify-center gap-1.5"
+                        >
+                          <Fingerprint className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+                          <span>
+                            {isId
+                              ? 'Masuk Instan dengan Perangkat Admin Ini'
+                              : 'Instant Sign-In on This Admin Device'}
+                          </span>
+                        </button>
+                      )}
+
+                      {!needsAdminSetup && (
+                        <button
+                          type="button"
+                          disabled={busyAction !== null}
+                          onClick={() => {
+                            setAdminRecoveryMode(true);
+                            setPortalNotice(null);
+                          }}
+                          className="w-full pt-1 text-xs text-[var(--text-secondary)] hover:text-[var(--accent-primary)] transition-colors text-center"
+                        >
+                          {isId
+                            ? 'Lupa kata sandi? Gunakan Kode Pemulihan'
+                            : 'Forgot password? Use a Recovery Code'}
+                        </button>
+                      )}
+                    </form>
+                  )}
 
                 {/* Calm Device Footer */}
                 {deviceIdentity && (

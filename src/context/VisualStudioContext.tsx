@@ -134,19 +134,24 @@ interface StoredFontBlob {
 
 function openFontDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    if (typeof indexedDB === 'undefined') {
-      reject(new Error('IndexedDB unavailable'));
-      return;
-    }
-    const req = indexedDB.open(FONT_DB_NAME, 1);
-    req.onupgradeneeded = () => {
-      const db = req.result;
-      if (!db.objectStoreNames.contains(FONT_STORE_NAME)) {
-        db.createObjectStore(FONT_STORE_NAME, { keyPath: 'slot' });
+    try {
+      if (typeof indexedDB === 'undefined') {
+        reject(new Error('IndexedDB unavailable'));
+        return;
       }
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.addEventListener('error', () => reject(req.error));
+      const req = indexedDB.open(FONT_DB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(FONT_STORE_NAME)) {
+          db.createObjectStore(FONT_STORE_NAME, { keyPath: 'slot' });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onblocked = () => reject(new Error('Custom fonts database open blocked'));
+      req.addEventListener('error', () => reject(req.error));
+    } catch (err) {
+      reject(err instanceof Error ? err : new Error('IndexedDB access denied'));
+    }
   });
 }
 

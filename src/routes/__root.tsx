@@ -61,8 +61,28 @@ export const Route = createRootRoute({
 
 function RootComponent() {
   useEffect(() => {
-    if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+    try {
+      if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
+      if (import.meta.env.DEV) {
+        void navigator.serviceWorker
+          .getRegistrations()
+          .then((regs) => Promise.all(regs.map((reg) => reg.unregister())))
+          .catch(() => {});
+        try {
+          if ('caches' in window && window.caches) {
+            void window.caches
+              .keys()
+              .then((keys) => Promise.all(keys.map((key) => window.caches.delete(key))))
+              .catch(() => {});
+          }
+        } catch {
+          // Ignore CacheStorage SecurityError in restricted cross-site iframes
+        }
+        return;
+      }
       void navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+    } catch {
+      // Ignore ServiceWorker SecurityError in restricted cross-site iframes
     }
   }, []);
 

@@ -76,7 +76,7 @@ kill $SMOKE_PID
 ### Playbook A — Feature / Bugfix to Pull Request
 1. Sync trunk and branch (`git checkout -b fix/<slug> origin/main`).
 2. Implement surgical changes respecting Layer 1/2/3 boundaries and `type`-only imports in `server*.ts`.
-3. Pass `npm run lint && npm run build`.
+3. Pass `bun run check && bun run build`.
 4. Confirm `git status` contains zero secrets or `.env` files, commit with Conventional Commits, open a PR, and wait for CI + operator review.
 
 ### Playbook B — Routine Incremental SHA-Pinned Deployment on `vps2`
@@ -84,21 +84,21 @@ kill $SMOKE_PID
 1. **Confirm `main` CI is green** and record the previous healthy image SHA (`PREV_SHA`).
 2. **Back up `/app/data`** (`auth-registry.json` + `.session-secret`) before swapping containers.
 3. **Build immutable SHA-tagged image** (`docker build -t totale-traxs:<sha> .`) and update `TRAXS_IMAGE` without overwriting existing Traefik labels or volume mounts.
-4. **Strict Post-Deploy Live Verification** (`GET /api/health?probe=1`).
+4. **Strict Post-Deploy Live Verification** (`GET /api/health?probe=1` with `-H "X-Transit-Secret: $TRANSIT_SHARED_SECRET"`, plus unauthenticated `/api/health` returning minimal `{"ok":true}`).
 5. **Instant Rollback on Failure**: Swap `TRAXS_IMAGE` back to `totale-traxs:${PREV_SHA}` and restart immediately.
 
-### Playbook C — Instabox `metal` Dedicated Transit Relay (`PORT=3090`)
+### Playbook C — Dedicated Transit Relay (`PORT=3090`, `SERVER_ROLE=transit`)
 1. Verify ports `3000`/`3001`/`8088` are untouched and port **`3090`** is free.
-2. Start `SERVER_ROLE=transit PORT=3090` with identical `TRANSIT_SHARED_SECRET` as `vps2`.
-3. Verify `curl -fsS http://127.0.0.1:3090/api/health` returns `"serverRole":"transit"` and unauthorized `/internal/transit/status` returns `401`.
+2. Start `SERVER_ROLE=transit PORT=3090` (`bun server.ts` or `totale-traxs-transit` container) with identical `TRANSIT_SHARED_SECRET` as `vps2`.
+3. Verify `curl -fsS -H "X-Transit-Secret: $TRANSIT_SHARED_SECRET" http://127.0.0.1:3090/api/health` returns `"serverRole":"transit"`, unauthenticated `/api/health` returns `{"ok":true}`, and unauthorized `/internal/transit/status` returns `401`.
 
 ### Playbook D — Diagnosing `.mpp` / PDF Parser Regressions
 1. Inspect `server/documentEngine.ts` and test against authenticated `POST /api/documents/mpp-diagnostics` or `POST /api/documents/inspect`.
 2. Verify Row 0 / UID `0` handling, skipped deleted constraint records (`flag === 2`), and verbatim start/finish dates + FS predecessor links.
 
-### Playbook E — Hermes Multi-VPS Compatibility & Schema Audit (`vps2` + Instabox `metal`)
+### Playbook E — Hermes Multi-VPS Compatibility & Schema Audit (`vps2` + Transit Relay)
 1. Read [`HERMES_INFRA_AND_SCHEMA_AUDIT.md`](./HERMES_INFRA_AND_SCHEMA_AUDIT.md) in full.
-2. Run Stages 1–4 (Node 22+ check, port `3090` check, `/app/data` persistent volume verification, production HTTP `403` admin setup check, `X-Transit-Secret` `401` check, and strict `GET /api/health?probe=1` split-node verification).
+2. Run Stages 1–4 (Bun 1.4+ check, port `3090` check, `/app/data` persistent volume verification, production HTTP `403` admin setup check, `X-Transit-Secret` `401` check, and authenticated `GET /api/health?probe=1` split-node verification).
 3. Output the filled **Go / No-Go Verdict Table**.
 
 ### Playbook F — Clean-Slate Pull, Merge & Fresh Redeploy (Major Upgrade Cutover)
@@ -188,32 +188,38 @@ docker images --format '{{.Repository}}:{{.Tag}} {{.ID}}' \
 #### Phase 5 — Fresh Super Admin CLI Bootstrap & Live Verification
 1. Initialize the fresh Super Admin account locally via CLI (production HTTP setup is blocked with `403`):
    ```bash
-   docker exec -it totale-traxs npm run admin:bootstrap -- --email seseruan8@gmail.com
+   docker exec -it totale-traxs bun run admin:bootstrap -- --email seseruan8@gmail.com
    ```
    *(If running non-interactively in an automated shell, prompt the operator for the password or execute the CLI step directly with the operator.)*
 2. Run strict post-deploy verification:
    ```bash
-   # 1. Health + split-node probe
-   curl -fsS "https://traxs.totale.web.id/api/health?probe=1" | node -e "
-     const d = JSON.parse(require('fs').readFileSync(0,'utf8'));
+   # 1. Confirm public /api/health returns minimal {"ok":true}
+   test "$(curl -fsS https://traxs.totale.web.id/api/health)" = '{"ok":true}'
+
+   # 2. Operator health + live split-node probe (requires X-Transit-Secret header)
+   curl -fsS -H "X-Transit-Secret: ${TRANSIT_SHARED_SECRET}" \
+     "https://traxs.totale.web.id/api/health?probe=1" | bun -e "
+     const d = await Bun.stdin.json();
      const tb = d.transitBridge || {};
-     if (!d.ok || (tb.topology === 'split_remote_relay' && tb.remoteRelayReachable !== true)) {
+     if (!d.ok || !d.serverRole || (tb.topology === 'split_remote_relay' && tb.remoteRelayReachable !== true)) {
        console.error('CLEAN-SLATE HEALTH FAILED:', JSON.stringify(d, null, 2));
        process.exit(1);
      }
      console.log('CLEAN-SLATE LIVE OK · role:', d.serverRole, '· topology:', tb.topology);
    "
 
-   # 2. Confirm production HTTP admin setup is blocked (MUST be 403)
+   # 3. Confirm production HTTP admin setup is blocked (MUST be 403)
    test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' \
      -d '{"email":"x@y.test","password":"Password123!"}' \
      https://traxs.totale.web.id/api/auth/admin/setup)" -eq 403
 
-   # 3. Confirm self-hosted fonts serve HTTP 200
+   # 4. Confirm self-hosted fonts & OpenAPI serve HTTP 200
    test "$(curl -s -o /dev/null -w '%{http_code}' \
      https://traxs.totale.web.id/fonts/dm-sans-normal-400-700-latin.woff2)" -eq 200
+   test "$(curl -s -o /dev/null -w '%{http_code}' \
+     https://traxs.totale.web.id/api/openapi.json)" -eq 200
 
-   # 4. Confirm fresh /app/data persistent volume is attached
+   # 5. Confirm fresh /app/data persistent volume is attached
    docker inspect totale-traxs --format '{{range .Mounts}}{{.Destination}} -> {{.Source}} ({{.Type}}){{"\n"}}{{end}}'
    ```
 3. Report concisely to the operator: deployed `GIT_SHA`, confirmed surgical wipe of old Traxs artifacts, Traefik/sibling apps untouched, and live verification pass status.

@@ -86,18 +86,22 @@ docker exec -it totale-traxs bun run admin:bootstrap -- --email seseruan8@gmail.
 
 ### Step 5 — Strict Split-Node Health Verification
 ```bash
-# Assert BOTH split_remote_relay AND live remoteRelayReachable === true (or ok:true in single-node full mode)
-curl -fsS "https://traxs.totale.web.id/api/health?probe=1" | bun -e "
+# 1. Confirm public /api/health stays minimal
+test "$(curl -fsS https://traxs.totale.web.id/api/health)" = '{"ok":true}'
+
+# 2. Assert BOTH split_remote_relay AND live remoteRelayReachable === true (requires X-Transit-Secret)
+curl -fsS -H "X-Transit-Secret: ${TRANSIT_SHARED_SECRET}" \
+  "https://traxs.totale.web.id/api/health?probe=1" | bun -e "
   const d = await Bun.stdin.json();
   const tb = d.transitBridge || {};
-  if (!d.ok || (tb.topology === 'split_remote_relay' && tb.remoteRelayReachable !== true)) {
+  if (!d.ok || !d.serverRole || (tb.topology === 'split_remote_relay' && tb.remoteRelayReachable !== true)) {
     console.error('HEALTH CHECK FAILED:', JSON.stringify(d, null, 2));
     process.exit(1);
   }
   console.log('LIVE OK · topology:', tb.topology, '· RTT:', tb.remoteRelayLatencyMs ?? 'local', 'ms');
 "
 
-# Verify self-hosted fonts & OpenAPI
+# 3. Verify self-hosted fonts & OpenAPI
 curl -fsSI https://traxs.totale.web.id/fonts/dm-sans-normal-400-700-latin.woff2 | head -n 5
 curl -fsSI https://traxs.totale.web.id/api/openapi.json | head -n 3
 ```
@@ -184,8 +188,10 @@ docker exec -it totale-traxs bun run admin:bootstrap -- --email seseruan8@gmail.
 
 ### Step 6 — Strict Post-Cutover Verification
 ```bash
-# 1. Verify live health & split-node topology
-curl -fsS "https://traxs.totale.web.id/api/health?probe=1"
+# 1. Verify minimal public /api/health & authenticated split-node probe
+curl -fsS "https://traxs.totale.web.id/api/health"
+curl -fsS -H "X-Transit-Secret: ${TRANSIT_SHARED_SECRET}" \
+  "https://traxs.totale.web.id/api/health?probe=1"
 
 # 2. Verify public web admin setup is blocked (MUST be 403)
 curl -s -o /dev/null -w "ADMIN_SETUP_HTTP=%{http_code}\n" \
@@ -193,9 +199,11 @@ curl -s -o /dev/null -w "ADMIN_SETUP_HTTP=%{http_code}\n" \
   -d '{"email":"x@y.test","password":"Password123!"}' \
   https://traxs.totale.web.id/api/auth/admin/setup
 
-# 3. Verify self-hosted fonts serve HTTP 200
+# 3. Verify self-hosted fonts & OpenAPI serve HTTP 200
 curl -s -o /dev/null -w "FONT_HTTP=%{http_code}\n" \
   https://traxs.totale.web.id/fonts/dm-sans-normal-400-700-latin.woff2
+curl -s -o /dev/null -w "OPENAPI_HTTP=%{http_code}\n" \
+  https://traxs.totale.web.id/api/openapi.json
 ```
 
 > [!NOTE]
@@ -227,10 +235,12 @@ TRANSIT_MAX_GLOBAL_MB=256
     TRANSIT_SHARED_SECRET="<64-char-hex>" \
     bun server.ts
   ```
-- **Verify Instabox Relay**:
+- **Verify Transit Relay**:
   ```bash
+  # Public health returns minimal {"ok":true}; operator health requires X-Transit-Secret
   curl -fsS http://127.0.0.1:3090/api/health
-  # Expected: {"ok":true,"serverRole":"transit","transitBridge":{"topology":"dedicated_transit_node","secretConfigured":true,...}}
+  curl -fsS -H "X-Transit-Secret: ${TRANSIT_SHARED_SECRET}" http://127.0.0.1:3090/api/health
+  # Expected (with secret): {"ok":true,"serverRole":"transit","transitBridge":{"topology":"dedicated_transit_node","secretConfigured":true,...}}
   ```
 - **1800s Auto-Suspend Note**: If Instabox `metal` auto-suspends idle processes after 30 minutes and causes unexpected cold-start timeouts or lost 15-minute drops, you can seamlessly fall back to local RAM transit on `vps2` by setting `TRANSIT_BRIDGE_URL=""` and `SERVER_ROLE=full` on `vps2`.
 

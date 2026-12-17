@@ -6,8 +6,10 @@ import {
   type AccountStatus,
   activateDeviceWithUniqueCode,
   adminActivateMemberAndIssueCode,
+  adminChangePassword,
   adminCreateUniqueCode,
   adminDeleteAccount,
+  adminRegenerateRecoveryCodes,
   adminRevealCode,
   adminRevokeCode,
   adminRevokeDevice,
@@ -16,6 +18,7 @@ import {
   checkAdminLoginLockout,
   checkAuthRateLimit,
   getAdminOverview,
+  getAdminSecurityStatus,
   getBootstrapStatus,
   loginByDeviceFingerprint,
   loginSuperAdmin,
@@ -24,6 +27,7 @@ import {
   recordAdminLoginFailure,
   requestMemberAccess,
   resetAdminLoginFailures,
+  resetSuperAdminPasswordWithRecoveryCode,
   revokeAuthenticatedSession,
   type SessionTokenPayload,
   setupInitialSuperAdmin,
@@ -475,6 +479,53 @@ export function createApiApp(): Hono<{ Variables: AppVariables }> {
     return c.json(result);
   });
 
+  app.post('/api/auth/admin/reset-password-with-recovery-code', async (c) => {
+    c.header('Cache-Control', 'no-store');
+    const clientIp = clientIpFor(c);
+    const rl = checkAuthRateLimit(`adm_recovery:${clientIp}`, 5, 15 * 60 * 1000);
+    if (!rl.allowed) {
+      return sendRateLimitError(
+        c,
+        rl.retryAfterSec,
+        `Terlalu banyak percobaan pemulihan Admin. Coba lagi dalam ${rl.retryAfterSec} detik.`
+      );
+    }
+    const lockout = checkAdminLoginLockout();
+    if (lockout.locked) {
+      return sendRateLimitError(
+        c,
+        lockout.retryAfterSec,
+        `Pemulihan Admin dikunci sementara karena terlalu banyak percobaan gagal. Coba lagi dalam ${lockout.retryAfterSec} detik.`
+      );
+    }
+    const body = await readJsonBody<{
+      email?: string;
+      recoveryCode?: string;
+      newPassword?: string;
+      deviceId?: string;
+      deviceFingerprint?: string;
+      deviceLabel?: string;
+      platform?: string;
+    }>(c);
+    const result = resetSuperAdminPasswordWithRecoveryCode({
+      email: body.email || '',
+      recoveryCode: body.recoveryCode || '',
+      newPassword: body.newPassword || '',
+      deviceId: body.deviceId || '',
+      deviceFingerprint: body.deviceFingerprint || '',
+      deviceLabel: body.deviceLabel,
+      platform: body.platform,
+    });
+    if (!result.ok) {
+      if (result.status === 401) {
+        recordAdminLoginFailure(clientIp);
+      }
+      return c.json({ error: result.error }, result.status as ContentfulStatusCode);
+    }
+    resetAdminLoginFailures();
+    return c.json(result);
+  });
+
   app.post('/api/auth/logout', (c) => {
     const rl = checkAuthRateLimit(`logout:${clientIpFor(c)}`, 30, 10 * 60 * 1000);
     if (!rl.allowed) {
@@ -617,6 +668,59 @@ export function createApiApp(): Hono<{ Variables: AppVariables }> {
     const result = adminRevealCode(c.req.param('codeId'));
     if (!result.ok) {
       return c.json({ error: result.error }, 404);
+    }
+    return c.json(result);
+  });
+
+  app.get('/api/admin/security', requireSuperAdmin, (c) => {
+    c.header('Cache-Control', 'no-store');
+    return c.json({ ok: true, security: getAdminSecurityStatus() });
+  });
+
+  app.post('/api/admin/security/change-password', requireSuperAdmin, async (c) => {
+    c.header('Cache-Control', 'no-store');
+    const clientIp = clientIpFor(c);
+    const rl = checkAuthRateLimit(`adm_sec:${clientIp}`, 10, 15 * 60 * 1000);
+    if (!rl.allowed) {
+      return sendRateLimitError(
+        c,
+        rl.retryAfterSec,
+        `Terlalu banyak percobaan perubahan keamanan. Coba lagi dalam ${rl.retryAfterSec} detik.`
+      );
+    }
+    const body = await readJsonBody<{
+      currentPassword?: string;
+      newPassword?: string;
+    }>(c);
+    const result = adminChangePassword({
+      currentPassword: body.currentPassword || '',
+      newPassword: body.newPassword || '',
+    });
+    if (!result.ok) {
+      return c.json({ error: result.error }, result.status as ContentfulStatusCode);
+    }
+    return c.json(result);
+  });
+
+  app.post('/api/admin/security/recovery-codes/regenerate', requireSuperAdmin, async (c) => {
+    c.header('Cache-Control', 'no-store');
+    const clientIp = clientIpFor(c);
+    const rl = checkAuthRateLimit(`adm_sec:${clientIp}`, 10, 15 * 60 * 1000);
+    if (!rl.allowed) {
+      return sendRateLimitError(
+        c,
+        rl.retryAfterSec,
+        `Terlalu banyak percobaan pembuatan kode pemulihan. Coba lagi dalam ${rl.retryAfterSec} detik.`
+      );
+    }
+    const body = await readJsonBody<{
+      currentPassword?: string;
+    }>(c);
+    const result = adminRegenerateRecoveryCodes({
+      currentPassword: body.currentPassword || '',
+    });
+    if (!result.ok) {
+      return c.json({ error: result.error }, result.status as ContentfulStatusCode);
     }
     return c.json(result);
   });

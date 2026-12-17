@@ -237,4 +237,232 @@ describe('Totale Traxs Hono v5 + oRPC server', () => {
     const bootstrap = await client.auth.bootstrapStatus();
     expect(bootstrap.adminInitialized).toBe(true);
   });
+
+  it('supports Super Admin password change, scrypt-hashed recovery codes, and one-time recovery reset while keeping other devices signed in', async () => {
+    process.env.NODE_ENV = 'production';
+    const apiApp = createApiApp();
+
+    // Unauthenticated access to admin security endpoints must be rejected
+    expect((await apiApp.request('/api/admin/security')).status).toBe(401);
+    expect(
+      (
+        await apiApp.request('/api/admin/security/change-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ currentPassword: 'x', newPassword: 'NewStrongPassword123!' }),
+        })
+      ).status
+    ).toBe(401);
+
+    // Log in on Device A (existing admin initialized in previous test)
+    const loginDevARes = await apiApp.request('/api/auth/admin/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'admin@totale.test',
+        password: 'StrongTestPassword123!',
+        deviceId: 'dev_admin_laptop_a',
+        deviceFingerprint: 'fp_laptop_a_1234567890abcdef',
+        deviceLabel: 'Admin Laptop A',
+      }),
+    });
+    expect(loginDevARes.status).toBe(200);
+    const loginDevA = (await loginDevARes.json()) as { ok: boolean; token: string };
+    expect(loginDevA.ok).toBe(true);
+
+    // Check initial security status (no recovery codes generated yet)
+    const initialSecRes = await apiApp.request('/api/admin/security', {
+      headers: { Authorization: `Bearer ${loginDevA.token}` },
+    });
+    expect(initialSecRes.status).toBe(200);
+    const initialSec = (await initialSecRes.json()) as {
+      ok: boolean;
+      security: { recoveryCodes: { total: number; remaining: number } };
+    };
+    expect(initialSec.security.recoveryCodes.total).toBe(0);
+    expect(initialSec.security.recoveryCodes.remaining).toBe(0);
+
+    // Generate 8 recovery codes (requires valid current password)
+    const badRegenRes = await apiApp.request('/api/admin/security/recovery-codes/regenerate', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${loginDevA.token}`,
+      },
+      body: JSON.stringify({ currentPassword: 'WrongPassword123!' }),
+    });
+    expect(badRegenRes.status).toBe(401);
+
+    const regenRes = await apiApp.request('/api/admin/security/recovery-codes/regenerate', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${loginDevA.token}`,
+      },
+      body: JSON.stringify({ currentPassword: 'StrongTestPassword123!' }),
+    });
+    expect(regenRes.status).toBe(200);
+    const regenBody = (await regenRes.json()) as {
+      ok: boolean;
+      plainCodes: string[];
+      security: { recoveryCodes: { total: number; remaining: number } };
+    };
+    expect(regenBody.ok).toBe(true);
+    expect(regenBody.plainCodes).toHaveLength(8);
+    expect(regenBody.plainCodes[0]).toMatch(/^TRXS-[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+    expect(regenBody.security.recoveryCodes.total).toBe(8);
+    expect(regenBody.security.recoveryCodes.remaining).toBe(8);
+
+    // Verify recovery codes are NEVER stored in plaintext on disk
+    const registryDiskText = fs.readFileSync(path.join(tempDir, 'auth-registry.json'), 'utf8');
+    for (const code of regenBody.plainCodes) {
+      expect(registryDiskText).not.toContain(code);
+    }
+
+    // Change password in-app (reject wrong current password, accept valid new password)
+    const badChangeRes = await apiApp.request('/api/admin/security/change-password', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${loginDevA.token}`,
+      },
+      body: JSON.stringify({
+        currentPassword: 'WrongPassword123!',
+        newPassword: 'UpdatedPassword456!',
+      }),
+    });
+    expect(badChangeRes.status).toBe(401);
+
+    const changeRes = await apiApp.request('/api/admin/security/change-password', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${loginDevA.token}`,
+      },
+      body: JSON.stringify({
+        currentPassword: 'StrongTestPassword123!',
+        newPassword: 'UpdatedPassword456!',
+      }),
+    });
+    expect(changeRes.status).toBe(200);
+
+    // Device A's existing session must stay signed in after password change
+    const verifyAfterChangeRes = await apiApp.request('/api/auth/verify-session', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${loginDevA.token}`,
+      },
+      body: JSON.stringify({
+        deviceId: 'dev_admin_laptop_a',
+        deviceFingerprint: 'fp_laptop_a_1234567890abcdef',
+      }),
+    });
+    expect(verifyAfterChangeRes.status).toBe(200);
+
+    // Forgot Password flow on Device B: invalid recovery code rejected
+    const badResetRes = await apiApp.request('/api/auth/admin/reset-password-with-recovery-code', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'admin@totale.test',
+        recoveryCode: 'TRXS-AAAA-BBBB',
+        newPassword: 'RecoveredPassword789!',
+        deviceId: 'dev_admin_phone_b',
+        deviceFingerprint: 'fp_phone_b_abcdef1234567890',
+      }),
+    });
+    expect(badResetRes.status).toBe(401);
+
+    // Valid one-time recovery code (even typed lowercase without dashes) resets password & signs in Device B
+    const firstCodeCompact = regenBody.plainCodes[0].replace(/-/g, '').toLowerCase();
+    const okResetRes = await apiApp.request('/api/auth/admin/reset-password-with-recovery-code', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'admin@totale.test',
+        recoveryCode: firstCodeCompact,
+        newPassword: 'RecoveredPassword789!',
+        deviceId: 'dev_admin_phone_b',
+        deviceFingerprint: 'fp_phone_b_abcdef1234567890',
+        deviceLabel: 'Admin Phone B',
+      }),
+    });
+    expect(okResetRes.status).toBe(200);
+    const okReset = (await okResetRes.json()) as {
+      ok: boolean;
+      token: string;
+      remainingRecoveryCodes: number;
+    };
+    expect(okReset.ok).toBe(true);
+    expect(typeof okReset.token).toBe('string');
+    expect(okReset.remainingRecoveryCodes).toBe(7);
+
+    // Reusing the exact same recovery code must fail
+    const reuseResetRes = await apiApp.request(
+      '/api/auth/admin/reset-password-with-recovery-code',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: 'admin@totale.test',
+          recoveryCode: regenBody.plainCodes[0],
+          newPassword: 'AnotherPassword999!',
+          deviceId: 'dev_admin_phone_b',
+          deviceFingerprint: 'fp_phone_b_abcdef1234567890',
+        }),
+      }
+    );
+    expect(reuseResetRes.status).toBe(401);
+
+    // Device A must STILL remain logged in after recovery reset on Device B
+    const verifyDevAAfterReset = await apiApp.request('/api/auth/verify-session', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${loginDevA.token}`,
+      },
+      body: JSON.stringify({
+        deviceId: 'dev_admin_laptop_a',
+        deviceFingerprint: 'fp_laptop_a_1234567890abcdef',
+      }),
+    });
+    expect(verifyDevAAfterReset.status).toBe(200);
+
+    // Logging in with the newly recovered password works
+    const loginNewPwRes = await apiApp.request('/api/auth/admin/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'admin@totale.test',
+        password: 'RecoveredPassword789!',
+        deviceId: 'dev_admin_phone_b',
+        deviceFingerprint: 'fp_phone_b_abcdef1234567890',
+      }),
+    });
+    expect(loginNewPwRes.status).toBe(200);
+
+    // Regenerating recovery codes invalidates unused old codes
+    const regen2Res = await apiApp.request('/api/admin/security/recovery-codes/regenerate', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${okReset.token}`,
+      },
+      body: JSON.stringify({ currentPassword: 'RecoveredPassword789!' }),
+    });
+    expect(regen2Res.status).toBe(200);
+    const oldUnusedRes = await apiApp.request('/api/auth/admin/reset-password-with-recovery-code', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'admin@totale.test',
+        recoveryCode: regenBody.plainCodes[1],
+        newPassword: 'ShouldNotWork1234!',
+        deviceId: 'dev_admin_phone_b',
+        deviceFingerprint: 'fp_phone_b_abcdef1234567890',
+      }),
+    });
+    expect(oldUnusedRes.status).toBe(401);
+  });
 });

@@ -102,11 +102,11 @@ function detectDeviceMeta(): { label: string; platform: string } {
 
 function openIdentityDb(): Promise<IDBDatabase | null> {
   return new Promise((resolve) => {
-    if (typeof indexedDB === 'undefined') {
-      resolve(null);
-      return;
-    }
     try {
+      if (typeof indexedDB === 'undefined') {
+        resolve(null);
+        return;
+      }
       const req = indexedDB.open(IDB_NAME, 1);
       req.onupgradeneeded = () => {
         const db = req.result;
@@ -115,6 +115,7 @@ function openIdentityDb(): Promise<IDBDatabase | null> {
         }
       };
       req.onsuccess = () => resolve(req.result);
+      req.onblocked = () => resolve(null);
       req.addEventListener('error', () => resolve(null));
     } catch {
       resolve(null);

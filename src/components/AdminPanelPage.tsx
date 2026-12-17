@@ -12,6 +12,7 @@ import {
   Search,
   Shield,
   ShieldAlert,
+  ShieldCheck,
   Trash2,
   UserCheck,
   Users,
@@ -20,6 +21,7 @@ import {
 import { AuthAccountSummary, useAuth } from '../context/AuthContext';
 import { useWorkspace } from '../context/WorkspaceContext';
 import { TACTILE_WELL_COMPACT, TACTILE_WELL_INPUT } from './ui/TactileUI';
+import { AdminSecurityPanel, type AdminSecurityStatusData } from './AdminSecurityPanel';
 
 interface AdminCodeSummary {
   id: string;
@@ -47,6 +49,7 @@ interface AdminOverviewData {
   };
   accounts: AuthAccountSummary[];
   codes: AdminCodeSummary[];
+  security?: AdminSecurityStatusData;
   serverTimeIso: string;
 }
 
@@ -72,7 +75,7 @@ export const AdminPanelPage: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'members' | 'codes'>('members');
+  const [activeTab, setActiveTab] = useState<'members' | 'codes' | 'security'>('members');
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'active' | 'suspended'>(
     'all'
@@ -729,7 +732,7 @@ export const AdminPanelPage: React.FC = () => {
       )}
 
       {/* Section Switch Tabs */}
-      <div className="flex items-center gap-2 border-b border-[var(--border-subtle)] pb-2">
+      <div className="flex items-center gap-2 border-b border-[var(--border-subtle)] pb-2 flex-wrap">
         <button
           type="button"
           onClick={() => setActiveTab('members')}
@@ -753,6 +756,28 @@ export const AdminPanelPage: React.FC = () => {
         >
           <KeyRound className="w-3.5 h-3.5" />
           <span>{isId ? 'Kode Unik Aktivasi' : 'Unique Activation Codes'}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('security')}
+          className={`px-3.5 py-2 rounded-[8px] text-xs font-semibold inline-flex items-center gap-2 transition-colors ${
+            activeTab === 'security'
+              ? 'bg-[var(--primary-bg)] text-[var(--primary-fg)]'
+              : 'text-[var(--text-secondary)] hover:bg-[var(--bg-surface-subtle)]'
+          }`}
+        >
+          <ShieldCheck className="w-3.5 h-3.5" />
+          <span>{isId ? 'Keamanan & Pemulihan' : 'Security & Recovery'}</span>
+          {overview?.security &&
+            (overview.security.recoveryCodes.total === 0 ||
+              overview.security.recoveryCodes.remaining <= 2) && (
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  activeTab === 'security' ? 'bg-amber-300' : 'bg-amber-500'
+                }`}
+                aria-hidden="true"
+              />
+            )}
         </button>
       </div>
 
@@ -1249,6 +1274,20 @@ export const AdminPanelPage: React.FC = () => {
             </div>
           </section>
         </div>
+      )}
+      {/* TAB 3: SUPER ADMIN SECURITY & RECOVERY */}
+      {activeTab === 'security' && sessionToken && (
+        <AdminSecurityPanel
+          sessionToken={sessionToken}
+          security={overview?.security ?? null}
+          isId={isId}
+          onSecurityUpdated={(nextSecurity) => {
+            setOverview((prev) => (prev ? { ...prev, security: nextSecurity } : prev));
+          }}
+          onNotify={(title, message, tone) => {
+            pushToast(title, message, tone);
+          }}
+        />
       )}
     </div>
   );

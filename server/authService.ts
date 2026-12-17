@@ -49,10 +49,31 @@ export interface UniqueCodeRecord {
   createdBy: string;
 }
 
+export interface AdminRecoveryCodeRecord {
+  id: string;
+  codeHash: string;
+  createdAtIso: string;
+  usedAtIso: string | null;
+}
+
 interface AdminCredentialRecord {
   email: string;
   passwordHash: string;
   updatedAtIso: string;
+  recoveryCodes?: AdminRecoveryCodeRecord[];
+  recoveryCodesGeneratedAtIso?: string | null;
+}
+
+export interface PublicAdminSecurityStatus {
+  adminEmail: string;
+  passwordUpdatedAtIso: string | null;
+  recoveryCodes: {
+    total: number;
+    remaining: number;
+    used: number;
+    generatedAtIso: string | null;
+    lastUsedAtIso: string | null;
+  };
 }
 
 interface AuthRegistryFile {
@@ -444,6 +465,71 @@ function buildCodePreview(plainCode: string): string {
     return `${parts[0]}-${parts[1]}-••••-${parts[3]}`;
   }
   return `${plainCode.slice(0, 6)}••••`;
+}
+
+const ADMIN_RECOVERY_CODE_COUNT = 8;
+
+export function normalizeAdminRecoveryCode(raw: string | undefined): string {
+  const stripped = (raw || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (stripped.startsWith('TRXS') && stripped.length === 12) {
+    return `TRXS-${stripped.slice(4, 8)}-${stripped.slice(8, 12)}`;
+  }
+  if (stripped.length === 8) {
+    return `TRXS-${stripped.slice(0, 4)}-${stripped.slice(4, 8)}`;
+  }
+  return (raw || '').trim().toUpperCase().slice(0, 64);
+}
+
+function generateAdminRecoveryCode(): string {
+  const bytes = crypto.randomBytes(8);
+  let chars = '';
+  for (let i = 0; i < 8; i += 1) {
+    chars += CODE_ALPHABET[bytes[i] % CODE_ALPHABET.length];
+  }
+  return `TRXS-${chars.slice(0, 4)}-${chars.slice(4, 8)}`;
+}
+
+function createAdminRecoveryCodeSet(nowIso: string): {
+  records: AdminRecoveryCodeRecord[];
+  plainCodes: string[];
+} {
+  const unique = new Set<string>();
+  while (unique.size < ADMIN_RECOVERY_CODE_COUNT) {
+    unique.add(generateAdminRecoveryCode());
+  }
+  const plainCodes = Array.from(unique);
+  const records: AdminRecoveryCodeRecord[] = plainCodes.map((plainCode, idx) => ({
+    id: `rec_${Date.now().toString(36)}_${idx}_${crypto.randomBytes(3).toString('hex')}`,
+    codeHash: hashPasswordScrypt(plainCode),
+    createdAtIso: nowIso,
+    usedAtIso: null,
+  }));
+  return { records, plainCodes };
+}
+
+function toPublicAdminSecurityStatus(
+  cred: AdminCredentialRecord | null
+): PublicAdminSecurityStatus {
+  const list = Array.isArray(cred?.recoveryCodes) ? cred.recoveryCodes : [];
+  const usedList = list.filter((item) => Boolean(item.usedAtIso));
+  const lastUsedAtIso =
+    usedList
+      .map((item) => item.usedAtIso)
+      .filter((v): v is string => typeof v === 'string' && v.length > 0)
+      .toSorted()
+      .at(-1) ?? null;
+
+  return {
+    adminEmail: cred?.email || DEFAULT_SUPER_ADMIN_EMAIL,
+    passwordUpdatedAtIso: cred?.updatedAtIso || null,
+    recoveryCodes: {
+      total: list.length,
+      remaining: list.length - usedList.length,
+      used: usedList.length,
+      generatedAtIso: cred?.recoveryCodesGeneratedAtIso || list[0]?.createdAtIso || null,
+      lastUsedAtIso,
+    },
+  };
 }
 
 export class AuthRegistryCorruptionError extends Error {
@@ -1280,10 +1366,14 @@ export function bootstrapSuperAdminFromCli(input: {
   }
 
   const nowIso = new Date().toISOString();
+  const prevRecoveryCodes = reg.adminCredential?.recoveryCodes;
+  const prevRecoveryGeneratedAt = reg.adminCredential?.recoveryCodesGeneratedAtIso ?? null;
   reg.adminCredential = {
     email,
     passwordHash: hashPasswordScrypt(password),
     updatedAtIso: nowIso,
+    ...(prevRecoveryCodes ? { recoveryCodes: prevRecoveryCodes } : {}),
+    ...(prevRecoveryGeneratedAt ? { recoveryCodesGeneratedAtIso: prevRecoveryGeneratedAt } : {}),
   };
 
   let adminAcc = reg.accounts.find((a) => a.role === 'super_admin' || a.email === email);
@@ -1518,6 +1608,232 @@ export function loginSuperAdmin(input: {
   return { ok: true, token, account: pubAcc, device: pubDev };
 }
 
+export function getAdminSecurityStatus(): PublicAdminSecurityStatus {
+  const reg = loadRegistry();
+  return toPublicAdminSecurityStatus(reg.adminCredential);
+}
+
+export function adminChangePassword(input: {
+  currentPassword: string;
+  newPassword: string;
+}):
+  | { ok: true; security: PublicAdminSecurityStatus }
+  | { ok: false; status: number; error: string } {
+  const reg = loadRegistry();
+  if (!reg.adminCredential) {
+    return {
+      ok: false,
+      status: 400,
+      error: 'Kredensial Super Admin belum dikonfigurasi.',
+    };
+  }
+
+  const currentPassword = (input.currentPassword || '').trim();
+  const newPassword = (input.newPassword || '').trim();
+
+  if (!currentPassword) {
+    return { ok: false, status: 400, error: 'Masukkan kata sandi saat ini terlebih dahulu.' };
+  }
+  if (newPassword.length < 10) {
+    return { ok: false, status: 400, error: 'Kata sandi baru minimal 10 karakter.' };
+  }
+
+  const validCurrent = verifyPasswordScrypt(currentPassword, reg.adminCredential.passwordHash);
+  if (!validCurrent) {
+    return { ok: false, status: 401, error: 'Kata sandi saat ini tidak sesuai.' };
+  }
+
+  if (currentPassword === newPassword) {
+    return {
+      ok: false,
+      status: 400,
+      error: 'Kata sandi baru harus berbeda dari kata sandi saat ini.',
+    };
+  }
+
+  const nowIso = new Date().toISOString();
+  reg.adminCredential = {
+    ...reg.adminCredential,
+    passwordHash: hashPasswordScrypt(newPassword),
+    updatedAtIso: nowIso,
+  };
+
+  // Preserve existing device sessionVersions so other trusted devices remain signed in.
+  saveRegistry(reg);
+  return {
+    ok: true,
+    security: toPublicAdminSecurityStatus(reg.adminCredential),
+  };
+}
+
+export function adminRegenerateRecoveryCodes(input: {
+  currentPassword: string;
+}):
+  | { ok: true; plainCodes: string[]; security: PublicAdminSecurityStatus }
+  | { ok: false; status: number; error: string } {
+  const reg = loadRegistry();
+  if (!reg.adminCredential) {
+    return {
+      ok: false,
+      status: 400,
+      error: 'Kredensial Super Admin belum dikonfigurasi.',
+    };
+  }
+
+  const currentPassword = (input.currentPassword || '').trim();
+  if (!currentPassword) {
+    return {
+      ok: false,
+      status: 400,
+      error: 'Konfirmasi kata sandi Super Admin saat ini diperlukan.',
+    };
+  }
+
+  const validCurrent = verifyPasswordScrypt(currentPassword, reg.adminCredential.passwordHash);
+  if (!validCurrent) {
+    return { ok: false, status: 401, error: 'Kata sandi Super Admin saat ini tidak sesuai.' };
+  }
+
+  const nowIso = new Date().toISOString();
+  const { records, plainCodes } = createAdminRecoveryCodeSet(nowIso);
+  reg.adminCredential = {
+    ...reg.adminCredential,
+    recoveryCodes: records,
+    recoveryCodesGeneratedAtIso: nowIso,
+  };
+
+  saveRegistry(reg);
+  return {
+    ok: true,
+    plainCodes,
+    security: toPublicAdminSecurityStatus(reg.adminCredential),
+  };
+}
+
+export function resetSuperAdminPasswordWithRecoveryCode(input: {
+  email: string;
+  recoveryCode: string;
+  newPassword: string;
+  deviceId: string;
+  deviceFingerprint: string;
+  deviceLabel?: string;
+  platform?: string;
+}):
+  | {
+      ok: true;
+      token: string;
+      account: PublicAccountSummary;
+      device: PublicDeviceSummary;
+      remainingRecoveryCodes: number;
+    }
+  | { ok: false; status: number; error: string } {
+  const reg = loadRegistry();
+  if (!reg.adminCredential) {
+    return {
+      ok: false,
+      status: 400,
+      error: 'Autentikasi Super Admin belum tersedia.',
+    };
+  }
+
+  const newPassword = (input.newPassword || '').trim();
+  if (newPassword.length < 10) {
+    return {
+      ok: false,
+      status: 400,
+      error: 'Kata sandi baru minimal 10 karakter.',
+    };
+  }
+
+  const deviceId = (input.deviceId || '').trim().slice(0, 128);
+  const rawFp = (input.deviceFingerprint || '').trim().slice(0, 256);
+  if (!deviceId || !rawFp) {
+    return { ok: false, status: 400, error: 'Fingerprint perangkat tidak terbaca.' };
+  }
+
+  const email = normalizeEmail(input.email);
+  const normalizedCode = normalizeAdminRecoveryCode(input.recoveryCode);
+  const emailMatches = email === normalizeEmail(reg.adminCredential.email);
+  const unusedCodes = (reg.adminCredential.recoveryCodes || []).filter((c) => !c.usedAtIso);
+
+  let matchedRecord: AdminRecoveryCodeRecord | null = null;
+  if (emailMatches && unusedCodes.length > 0 && normalizedCode.length >= 8) {
+    for (const candidate of unusedCodes) {
+      if (verifyPasswordScrypt(normalizedCode, candidate.codeHash)) {
+        matchedRecord = candidate;
+      }
+    }
+  } else {
+    // Perform constant-work dummy verification to reduce timing differences
+    verifyPasswordScrypt(normalizedCode || 'TRXS-0000-0000', getDummyScryptHash());
+  }
+
+  if (!emailMatches || !matchedRecord) {
+    return {
+      ok: false,
+      status: 401,
+      error: 'Email atau Kode Pemulihan tidak valid, atau kode sudah pernah digunakan.',
+    };
+  }
+
+  const adminAcc = reg.accounts.find((a) => a.email === email && a.role === 'super_admin');
+  if (!adminAcc) {
+    return { ok: false, status: 401, error: 'Email atau Kode Pemulihan tidak valid.' };
+  }
+
+  const nowIso = new Date().toISOString();
+  matchedRecord.usedAtIso = nowIso;
+  reg.adminCredential = {
+    ...reg.adminCredential,
+    passwordHash: hashPasswordScrypt(newPassword),
+    updatedAtIso: nowIso,
+  };
+
+  // Preserve existing device sessionVersions so other trusted devices remain signed in.
+  const fpHash = hashDeviceFingerprint(deviceId, rawFp);
+  const legacyFpHash = hashDeviceFingerprintLegacy(deviceId, rawFp);
+  const bindRes = upsertDeviceOnAccount(
+    adminAcc,
+    {
+      deviceId,
+      fingerprintHash: fpHash,
+      legacyFingerprintHash: legacyFpHash,
+      deviceLabel: (input.deviceLabel || 'Admin Workstation').trim().slice(0, 80),
+      platform: (input.platform || 'Web').trim().slice(0, 48),
+    },
+    Math.max(10, adminAcc.maxDevices),
+    { allowRevokedReactivation: true }
+  );
+  if (!bindRes.ok) return { ok: false, status: 400, error: bindRes.error };
+
+  adminAcc.lastLoginAtIso = nowIso;
+  saveRegistry(reg);
+
+  const token = signSessionToken({
+    sid: crypto.randomBytes(12).toString('hex'),
+    accountId: adminAcc.id,
+    role: 'super_admin',
+    deviceId,
+    fpHash,
+    sv: bindRes.device.sessionVersion ?? 1,
+    iat: Date.now(),
+  });
+
+  const remainingRecoveryCodes = (reg.adminCredential.recoveryCodes || []).filter(
+    (c) => !c.usedAtIso
+  ).length;
+
+  const pubAcc = toPublicAccount(adminAcc);
+  const pubDev = pubAcc.devices.find((d) => d.deviceId === deviceId)!;
+  return {
+    ok: true,
+    token,
+    account: pubAcc,
+    device: pubDev,
+    remainingRecoveryCodes,
+  };
+}
+
 // === Admin Management Operations ===
 
 export function getAdminOverview(): {
@@ -1531,6 +1847,7 @@ export function getAdminOverview(): {
   };
   accounts: PublicAccountSummary[];
   codes: PublicCodeSummary[];
+  security: PublicAdminSecurityStatus;
   serverTimeIso: string;
 } {
   const reg = loadRegistry();
@@ -1547,6 +1864,7 @@ export function getAdminOverview(): {
     },
     accounts,
     codes,
+    security: toPublicAdminSecurityStatus(reg.adminCredential),
     serverTimeIso: new Date().toISOString(),
   };
 }

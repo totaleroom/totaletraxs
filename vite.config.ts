@@ -53,6 +53,12 @@ export default defineConfig({
     sourcemap: false,
   },
   server: {
+    // Allow AI Studio preview / reverse-proxy dev hosts (dev-only; production runs Bun server.ts).
+    allowedHosts: true,
+    // Pre-transform core entry modules on dev boot so preview renders promptly after server restarts.
+    warmup: {
+      clientFiles: ['./src/routes/__root.tsx', './src/routes/index.tsx', './src/App.tsx'],
+    },
     // HMR is disabled in AI Studio via DISABLE_HMR env var.
     // Do not modify—file watching is disabled to prevent flickering during agent edits.
     hmr: process.env.DISABLE_HMR !== 'true',

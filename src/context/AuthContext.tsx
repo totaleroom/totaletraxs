@@ -81,6 +81,11 @@ interface AuthContextValue {
     email: string;
     password: string;
   }) => Promise<{ ok: boolean; error?: string }>;
+  resetAdminPasswordWithRecoveryCode: (input: {
+    email: string;
+    recoveryCode: string;
+    newPassword: string;
+  }) => Promise<{ ok: boolean; remainingRecoveryCodes?: number; error?: string }>;
   logout: () => Promise<void>;
   setPendingAccessRequestsCount: React.Dispatch<React.SetStateAction<number>>;
 }
@@ -113,14 +118,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const refreshBootstrapStatus = useCallback(async (): Promise<BootstrapStatus | null> => {
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 5000);
     try {
-      const res = await fetch('/api/auth/bootstrap-status', { cache: 'no-store' });
+      const res = await fetch('/api/auth/bootstrap-status', {
+        cache: 'no-store',
+        signal: controller.signal,
+      });
       if (!res.ok) return null;
       const data = (await res.json()) as BootstrapStatus;
       setBootstrapStatus(data);
       return data;
     } catch {
       return null;
+    } finally {
+      window.clearTimeout(timeoutId);
     }
   }, []);
 
@@ -157,6 +169,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return false;
     }
 
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 5000);
     try {
       const res = await fetch('/api/auth/verify-session', {
         method: 'POST',
@@ -168,6 +182,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           deviceId: id.deviceId,
           deviceFingerprint: id.deviceFingerprint,
         }),
+        signal: controller.signal,
       });
 
       if (!res.ok) {
@@ -207,6 +222,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     } catch {
       // Network offline: keep persisted token so OfflineLockScreen handles disconnect gracefully
       return false;
+    } finally {
+      window.clearTimeout(timeoutId);
     }
   }, [ensureIdentity]);
 
@@ -429,6 +446,51 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [ensureIdentity, applyAuthenticatedState, verifyCurrentSession]
   );
 
+  const resetAdminPasswordWithRecoveryCode = useCallback(
+    async (input: {
+      email: string;
+      recoveryCode: string;
+      newPassword: string;
+    }): Promise<{ ok: boolean; remainingRecoveryCodes?: number; error?: string }> => {
+      const id = await ensureIdentity();
+      try {
+        const res = await fetch('/api/auth/admin/reset-password-with-recovery-code', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: input.email,
+            recoveryCode: input.recoveryCode,
+            newPassword: input.newPassword,
+            deviceId: id.deviceId,
+            deviceFingerprint: id.deviceFingerprint,
+            deviceLabel: id.deviceLabel,
+            platform: id.platform,
+          }),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          token?: string;
+          account?: AuthAccountSummary;
+          device?: AuthDeviceSummary;
+          remainingRecoveryCodes?: number;
+          error?: string;
+        };
+        if (!res.ok || !data.ok || !data.token || !data.account || !data.device) {
+          return {
+            ok: false,
+            error: data.error || 'Pemulihan kata sandi Super Admin gagal.',
+          };
+        }
+        applyAuthenticatedState(data.token, data.account, data.device);
+        void verifyCurrentSession();
+        return { ok: true, remainingRecoveryCodes: data.remainingRecoveryCodes };
+      } catch {
+        return { ok: false, error: 'Gagal terhubung ke server VPS.' };
+      }
+    },
+    [ensureIdentity, applyAuthenticatedState, verifyCurrentSession]
+  );
+
   const logout = useCallback(async () => {
     const activeToken = sessionToken || loadPersistedAuthSession()?.token || null;
     try {
@@ -468,6 +530,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         requestAccess,
         setupSuperAdmin,
         loginAdmin,
+        resetAdminPasswordWithRecoveryCode,
         logout,
         setPendingAccessRequestsCount,
       }}

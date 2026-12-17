@@ -177,21 +177,26 @@ export function getVaultEnvironmentInfo(): VaultEnvironmentInfo {
 
 function openVaultDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    if (typeof indexedDB === 'undefined') {
-      reject(new Error('IndexedDB is unavailable in this browser.'));
-      return;
-    }
-    const request = indexedDB.open(VAULT_DB_NAME, VAULT_DB_VERSION);
-    request.onupgradeneeded = () => {
-      const db = request.result;
-      if (!db.objectStoreNames.contains(STORE_KV)) {
-        db.createObjectStore(STORE_KV);
+    try {
+      if (typeof indexedDB === 'undefined') {
+        reject(new Error('IndexedDB is unavailable in this browser.'));
+        return;
       }
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.addEventListener('error', () =>
-      reject(request.error || new Error('Failed to open Local Vault database.'))
-    );
+      const request = indexedDB.open(VAULT_DB_NAME, VAULT_DB_VERSION);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        if (!db.objectStoreNames.contains(STORE_KV)) {
+          db.createObjectStore(STORE_KV);
+        }
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onblocked = () => reject(new Error('Local Vault database open blocked.'));
+      request.addEventListener('error', () =>
+        reject(request.error || new Error('Failed to open Local Vault database.'))
+      );
+    } catch (err) {
+      reject(err instanceof Error ? err : new Error('IndexedDB access denied.'));
+    }
   });
 }
 
